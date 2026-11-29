@@ -198,25 +198,49 @@ normalizeRuns e =
     dupCounts : List RcOp -> List (LocalId, Nat)
     dupCounts = map (\(_, v, n) => (v, n)) . foldl addDup []
 
-    takeDups : List (LocalId, Nat) -> List RcOp -> List RcOp
-    takeDups _ [] = []
+    -- `ops` without the dups `hs` counts, and what of `hs` is left.
+    takeDups : List (LocalId, Nat) -> List RcOp -> (List RcOp, List (LocalId, Nat))
+    takeDups hs [] = ([], hs)
     takeDups hs (DupOp fc v n :: ops) =
         let t = min n (fromMaybe 0 (lookup v hs))
             hs' = map (\(w, m) => if w == v then (w, minus m t) else (w, m)) hs
-        in (if n == t then [] else [DupOp fc v (minus n t)]) ++ takeDups hs' ops
-    takeDups hs (op :: ops) = op :: takeDups hs ops
+        in mapFst ((if n == t then [] else [DupOp fc v (minus n t)]) ++) (takeDups hs' ops)
+    takeDups hs (op :: ops) = mapFst (op ::) (takeDups hs ops)
+
+    -- The run leading the value of a `let` that follows an arm's own run:
+    -- the value runs first in the arm, and PushDown puts a run there.
+    letRun : RCExp -> List RcOp
+    letRun (RLet _ _ (RInlineNative _) _ _) = []
+    letRun (RLet _ _ _ value _) = fst (spanRun value)
+    letRun _ = []
+
+    -- An arm's leading run and the run leading its first `let`'s value,
+    -- without the dups `hs` counts: from the arm's run first.
+    takeArmDups : List (LocalId, Nat) -> RCExp -> RCExp
+    takeArmDups hs b =
+        let (ops, rest) = spanRun b
+            (ops', hs') = takeDups hs ops
+            rest' = case rest of
+                         RLet fc x rep value body =>
+                             if null (letRun rest) then rest
+                             else let (vops, vrest) = spanRun value
+                                  in RLet fc x rep (rebuild (fst (takeDups hs' vops)) vrest) body
+                         _ => rest
+        in rebuild ops' rest'
 
     -- The dups that lead every arm of the `case` `c` (any number of times,
     -- the fewest of them), of locals bound outside it, moved in front of
     -- it: one copy instead of one per arm, and every path makes as many as
-    -- before. A drop is not moved: before the dispatch it could free a
+    -- before. An arm's dups are those of its leading run and of the run
+    -- leading its first `let`'s value (a dup moved earlier is always
+    -- safe). A drop is not moved: before the dispatch it could free a
     -- parent of what the dispatch reads.
     hoistDups : RCExp -> (List RcOp, RCExp)
     hoistDups c = fromMaybe ([], c) $ do
         (_, arms, put) <- caseParts c
         guard (length arms >= 2)
-        let runs = map spanRun arms
-        let common = case map (dupCounts . fst) runs of
+        let runs = map (\b => let (ops, rest) = spanRun b in ops ++ letRun rest) arms
+        let common = case map dupCounts runs of
                           r :: rs => mapMaybe (\(v, n) => do
                                                    ms <- traverse (lookup v) rs
                                                    pure (v, foldl min n ms)) r
@@ -226,8 +250,7 @@ normalizeRuns e =
         let free = freeLocalsR c
         let hs = filter (\(v, _) => contains (RCLoc v) free) common
         guard (not (null hs))
-        pure (map (\(v, n) => DupOp emptyFC v n) hs,
-              put (map (\(ops, rest) => rebuild (takeDups hs ops) rest) runs))
+        pure (map (\(v, n) => DupOp emptyFC v n) hs, put (map (takeArmDups hs) arms))
 
 ||| `normalizeRuns` over one top-level definition.
 export

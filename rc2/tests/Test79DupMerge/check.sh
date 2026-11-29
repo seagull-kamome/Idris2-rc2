@@ -233,6 +233,15 @@ common="$(awk '
                 for (k = j + 1; k <= NR && ind(L[k]) == ci + 4; k++) {
                     s = L[k]; sub(/^ */, "", s)
                     if (s ~ /^dup v[0-9]+/) { split(s, q, " "); here[q[2]] = 1 }
+                    else if (s ~ /^let v[0-9]+ : .* =$/) {
+                        # and the run leading its first let value (section 11)
+                        for (m = k + 1; m <= NR && ind(L[m]) == ci + 6; m++) {
+                            t = L[m]; sub(/^ */, "", t)
+                            if (t ~ /^dup v[0-9]+/) { split(t, q, " "); here[q[2]] = 1 }
+                            else if (t !~ /^drop \[/) break
+                        }
+                        break
+                    }
                     else if (s !~ /^drop \[/) break
                 }
                 if (first) { for (v in here) common[v] = 1; first = 0 }
@@ -259,4 +268,21 @@ if [ "$twice" = "0" ]; then
     pass "DupMerge across a one-alt case -- countLess dups each local in one place"
 else
     fail "DupMerge left $twice local(s) of countLess dup'd in two places in $TMP/${name}_rc2.rcexpr"
+fi
+
+# Section 11: a fill nothing reads the result of is only its statement:
+# no `var_N = NULL` right after a hole is filled (the fill's postDrop and
+# comment lines between).
+nullLets="$(awk '
+    { s = $0; sub(/^ */, "", s) }
+    s ~ /^\/\// || s ~ /^idris2rc2_drop[0-9]*\(/ { next }
+    filled && s ~ /^IDRIS2RC2_Value \* var_[0-9]+ = \(\(IDRIS2RC2_Value \*\)NULL\);/ { bad++ }
+    { filled = (s ~ /^\(\(IDRIS2RC2_Constructor \*\)var_[0-9]+\)->args\[[0-9a-z_]+\] = /) }
+    END { print bad + 0 }
+' "$TMP/${name}_rc2.c")"
+fills="$(grep -cE '^ *\(\(IDRIS2RC2_Constructor \*\)var_[0-9]+\)->args\[[0-9a-z_]+\] = ' "$TMP/${name}_rc2.c" || true)"
+if [ "$fills" -ge 1 ] && [ "$nullLets" = "0" ]; then
+    pass "Dead stores -- $fills fill(s), none bound to a NULL nothing reads"
+else
+    fail "$nullLets of $fills fill(s) bound to a NULL nothing reads in $TMP/${name}_rc2.c"
 fi

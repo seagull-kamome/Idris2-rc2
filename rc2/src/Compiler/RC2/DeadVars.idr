@@ -5,7 +5,10 @@
 ||| its own binding's body: not read, not even dropped.
 |||
 ||| Currently `RConAlt`'s own destructured fields (see
-||| `rc2/doc/dead-vars.md` for the motivating case), and, before that,
+||| `rc2/doc/dead-vars.md` for the motivating case), a `let` of a store
+||| (`RCExp.isStore`: a fill or a struct write, whose result is unit) that
+||| nothing reads, which `Emit` then writes as its statement alone, and,
+||| before that,
 ||| `let x = <constant>` with the `dup`s and `drop`s of `x`
 ||| (`propagateConstAliases`, "Constant aliases" there). Written generally
 ||| enough -- the module's own name, `eraseDeadVars`'s own whole-tree
@@ -67,8 +70,10 @@ eraseDeadConAltFields used args =
     map (\i => if contains (RCLoc i) used then i else deadId) args
 
 eraseDeadVars : SortedSet RCLocal -> RCExp -> RCExp
+-- A store nothing reads the result of (unit) keeps only its effect.
 eraseDeadVars used (RLet fc var rep value body) =
-    RLet fc var rep (eraseDeadVars used value) (eraseDeadVars used body)
+    let var' = if isStore value && not (contains (RCLoc var) used) then deadId else var
+    in RLet fc var' rep (eraseDeadVars used value) (eraseDeadVars used body)
 eraseDeadVars used (RCmpCase fc op args postDrop t f) =
     RCmpCase fc op args postDrop (eraseDeadVars used t) (eraseDeadVars used f)
 eraseDeadVars used (RConCase fc sc alts mDef) =

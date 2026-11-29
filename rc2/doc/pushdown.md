@@ -144,6 +144,16 @@ Every path makes as many dups as before; a dup only happens earlier, which
 is safe (see above). A `drop` is not moved: in front of the dispatch it could
 free a parent of what the dispatch reads.
 
+An arm's dups also include those in the run that leads the value of the
+`let` right after the arm's own run. The push into a `let`'s value above
+puts dups there, and the value is the first thing the arm runs. In a TRMC
+loop (`Prelude.Types.takeUntil`, say), the new cell is `dup`'d both where it
+starts the list and, inside `let v = (dup c; fill last . 1 = c)`, where it
+fills the hole. That `dup` is now written once, in front of the `case`.
+On rc2-norepl, together with the stores in `dead-vars.md` ("Stores nobody
+reads"), the dup calls in the C go from 64,572 to 63,487 and the object's
+text from 15,206,703 to 15,143,859 bytes.
+
 ## Measurements (idris2-lsp, final IR, static counts)
 
 Same compiler, `--directive nopushdown` against the default:

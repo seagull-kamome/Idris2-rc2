@@ -367,6 +367,28 @@ mergedDups = do
   let k = if length args > 100 then 0 else 1
   printLn (countLess [(([k], [2]), ([k], [3])), (([k, 1], [2]), ([2], [1]))])
 
+-- ============================================================
+-- Section 11: a dup in an arm's first let value, a fill nothing reads
+-- ============================================================
+-- TRMC makes `upTo` a loop that fills the last cell's hole with the new
+-- one, or starts the list with it. In both arms the new cell is `dup`'d
+-- (it is the loop's next last cell too); in the arm that fills, the
+-- `dup` sits in the value of the `let` that binds the fill, where
+-- PushDown put it. It still moves in front of the `case` (doc/pushdown.md,
+-- "Common dups"), and the fill, whose unit result nothing reads, is only
+-- its statement in the C (doc/dead-vars.md). check.sh asserts both.
+-- Prints [1, 2, 3, 4].
+
+upTo : Int -> List Int -> List Int
+upTo n [] = []
+upTo n (x :: xs) = if x > n then [x] else x :: upTo n xs
+
+storeOnly : IO ()
+storeOnly = do
+  args <- getArgs
+  let k = if length args > 100 then 0 else 3
+  printLn (upTo k [1, 2, 3, 4, 5, 6])
+
 main : IO ()
 main = do
   useThrice "dup-merge"
@@ -380,3 +402,4 @@ main = do
   letPushDown
   commonDups
   mergedDups
+  storeOnly

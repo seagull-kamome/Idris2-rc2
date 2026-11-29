@@ -121,6 +121,23 @@ matched constructor, just not one this alt itself ever needs to name.
 
 - Measured on idris2-lsp: asking per alt (`freeLocalsR` of the alt's own body) cost 2.74s of the pass's 2.82s; the single whole-definition `mentionedLocals` set replaces it.
 
+## Stores nobody reads
+
+A `let` whose value is a store (`RCExp.isStore`: an `RFill` or an
+`RStructSet`, after any leading dups and drops) has a unit result, C
+`NULL`. A TRMC loop binds every fill this way (`trmc.md`), and nothing
+reads the result. The binding cannot go, since the value is the store's
+effect, so the pass sets the binder to `0` instead, from the same
+whole-definition set as the fields. `Emit`'s `declareLet` then writes such
+a `let` as the store's statement alone, without the
+`IDRIS2RC2_Value *var_N = ((IDRIS2RC2_Value *)NULL);` after it. The dump
+shows it as `let v0`.
+
+On rc2-norepl this removes all 2,487 of those declarations. clang already
+dropped them as dead stores, so only the C gets shorter.
+`Test79DupMerge/check.sh` (section 11) asserts that no fill in its C is
+followed by one.
+
 ## Constant aliases
 
 The pass also removes `let x = <constant>`. `LateInline` binds a callee's

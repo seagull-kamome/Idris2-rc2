@@ -157,6 +157,10 @@ emitAppFFIInlineInto : EmitDeps (Sink -> TailPositionStatus -> FC -> List String
 ||| emitting anything would leave nowhere correct to put it.
 emitRC : EmitDeps (Sink -> RCExp -> TailPositionStatus -> Core ())
 
+||| The statement of an `RFill` or an `RStructSet`, whose value is C `NULL`,
+||| for a sink that takes that value or for none.
+emitStoreStmt : EmitDeps (RCExp -> Core ())
+
 mutual
     ||| A `let var = case sc of K .. f .. => <dup/drop>; f` that only
     ||| projects field `f` out of a Boxed `sc`: declare `var` as that
@@ -190,12 +194,20 @@ mutual
     |||
     ||| A `let` that only projects a field out of a single-alt case goes
     ||| through `emitFieldProjection` instead.
+    |||
+    ||| A store bound to `deadId` (`Compiler.RC2.DeadVars`: nothing reads its
+    ||| result) is only its statement, without a `var_0 = NULL`.
     declareLet : EmitDeps (FC -> LocalId -> Rep -> RCExp -> Core ())
     declareLet fc var rep value = do
         update RepMap (insert var rep)
-        projected <- case (rep, value) of
-             (RBoxed, RConCase _ sc [alt] Nothing) => emitFieldProjection var sc alt
-             _ => pure False
+        -- Whatever its `Rep`: every such binder is `var_0`.
+        projected <- if isDeadId var && isStore value
+            then do e <- peelWrappers value
+                    emitStoreStmt e
+                    pure True
+            else case (rep, value) of
+                      (RBoxed, RConCase _ sc [alt] Nothing) => emitFieldProjection var sc alt
+                      _ => pure False
         unless projected $ case (rep, value) of
              (RNative _, RPrimVal _ c) => update InlineMap (insert var (nativeLitExpr c, []))
              (RInlineNative ty, _) => inlineNative ty var value
@@ -1220,30 +1232,12 @@ emitRC sink (RStructGet fc structVar (MkStructField sn _ fn ty _) postDrop) _ = 
                       _         => "(IDRIS2RC2_Value*)" ++ packCFType ty "(\{cTypeOfCFType ty})(\{rawFieldExpr})"
     finalizeSinkWithDrop fc sink packed (map idName postDrop ++ pending)
 
-emitRC sink (RStructSet fc structVar (MkStructField sn _ fn ty _) value postDrop) _ = do
-    (ptrBoxed, p1) <- rcVarToBoxedC structVar
-    let ptrC = extractValue CLangC CFPtr ptrBoxed
-    -- A native field reads the value natively, so a constant is written
-    -- as a literal instead of being boxed and never freed.
-    (valC, p2) <- case cfTypeNative ty of
-        Just CharType => mapFst ("(char)" ++) <$> rcVarToNativeC (TPrim CharType) value
-        Just pt => rcVarToNativeC (TPrim pt) value
-        Nothing => mapFst (extractValue CLangC ty) <$> rcVarToBoxedC value
-    emit fc $ "((\{sn}*)\{ptrC})->\{fn} = \{valC};"
-    removeVars $ map idName postDrop
-    removeVars (p1 ++ p2)
+emitRC sink e@(RStructSet fc _ _ _ _) _ = do
+    emitStoreStmt e
     finalizeSink fc sink "((IDRIS2RC2_Value *)NULL)"
 
--- `value` moves into the hole; the hole held nothing to drop (doc/trmc.md).
-emitRC sink (RFill fc cell field value postDrop) _ = do
-    (cellC, p1) <- rcVarToBoxedC cell
-    (valC, p2) <- rcVarToBoxedC value
-    (fieldC, p3) <- case field of
-                         RCConst (I k) => pure (show k, the (List String) [])
-                         _ => rcVarToNativeC (TPrim IntType) field
-    emit fc $ "((IDRIS2RC2_Constructor *)\{cellC})->args[\{fieldC}] = \{valC};"
-    removeVars $ map idName postDrop
-    removeVars (p1 ++ p2 ++ p3)
+emitRC sink e@(RFill fc _ _ _ _) _ = do
+    emitStoreStmt e
     finalizeSink fc sink "((IDRIS2RC2_Value *)NULL)"
 
 emitRC sink (RCmpCase fc op args postDrop whenTrue whenFalse) _ = unreachableInEmitRC "RCmpCase"
@@ -1273,6 +1267,30 @@ emitRC sink (RReleaseReuse fc loc cont) _ = unreachableInEmitRC "RReleaseReuse"
 emitRC sink (RReuseOffer fc sc dupOnShared dropOnUnique cont) _ = unreachableInEmitRC "RReuseOffer"
 emitRC sink (RJoin fc label params scope body) _ = unreachableInEmitRC "RJoin"
 emitRC sink (RJump fc label args) _ = unreachableInEmitRC "RJump"
+
+emitStoreStmt (RStructSet fc structVar (MkStructField sn _ fn ty _) value postDrop) = do
+    (ptrBoxed, p1) <- rcVarToBoxedC structVar
+    let ptrC = extractValue CLangC CFPtr ptrBoxed
+    -- A native field reads the value natively, so a constant is written
+    -- as a literal instead of being boxed and never freed.
+    (valC, p2) <- case cfTypeNative ty of
+        Just CharType => mapFst ("(char)" ++) <$> rcVarToNativeC (TPrim CharType) value
+        Just pt => rcVarToNativeC (TPrim pt) value
+        Nothing => mapFst (extractValue CLangC ty) <$> rcVarToBoxedC value
+    emit fc $ "((\{sn}*)\{ptrC})->\{fn} = \{valC};"
+    removeVars $ map idName postDrop
+    removeVars (p1 ++ p2)
+-- `value` moves into the hole; the hole held nothing to drop (doc/trmc.md).
+emitStoreStmt (RFill fc cell field value postDrop) = do
+    (cellC, p1) <- rcVarToBoxedC cell
+    (valC, p2) <- rcVarToBoxedC value
+    (fieldC, p3) <- case field of
+                         RCConst (I k) => pure (show k, the (List String) [])
+                         _ => rcVarToNativeC (TPrim IntType) field
+    emit fc $ "((IDRIS2RC2_Constructor *)\{cellC})->args[\{fieldC}] = \{valC};"
+    removeVars $ map idName postDrop
+    removeVars (p1 ++ p2 ++ p3)
+emitStoreStmt e = throw $ InternalError "[rc2] emitStoreStmt: not a store"
 
 addCommaToList : List String -> List String
 addCommaToList [] = []

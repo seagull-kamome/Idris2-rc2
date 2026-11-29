@@ -611,6 +611,17 @@ mapLoop fc loopParams initial pf inf prologueDrop body =
           {sameLen = trans (lengthMap loopParams) (trans sameLen (sym (lengthMap initial)))}
           prologueDrop body
 
+||| An `RFill` or an `RStructSet`, after any leading dups and drops: a
+||| store, whose result is unit (C `NULL`). `Compiler.RC2.DeadVars` binds
+||| one nothing reads to `deadId`, and `Emit` writes only its statement.
+export
+isStore : RCExp -> Bool
+isStore (RDup _ _ _ e) = isStore e
+isStore (RDrop _ _ e) = isStore e
+isStore (RFill {}) = True
+isStore (RStructSet {}) = True
+isStore _ = False
+
 ------------------------------------------------------------------------
 -- Structural analyses used by RC.idr (ownership annotation) and
 -- Compiler.RC2.Reuse (constructor-reuse-in-place bookkeeping).
