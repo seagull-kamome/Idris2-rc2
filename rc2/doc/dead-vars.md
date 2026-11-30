@@ -138,6 +138,14 @@ dropped them as dead stores, so only the C gets shorter.
 `Test79DupMerge/check.sh` (section 11) asserts that no fill in its C is
 followed by one.
 
+## Native copies nobody reads
+
+A native `let x = y` (`y` a local) that nothing reads is removed outright:
+reading a local has no effect, and a native value owns nothing to drop.
+Such a `let` is left behind when a pass makes a native copy (a `Bool`
+field read as `Bits8`, a boxed value read as an `Int`) and a later one
+removes its last reader. rc2-norepl had 774 of them.
+
 ## Constant aliases
 
 The pass also removes `let x = <constant>`. `LateInline` binds a callee's

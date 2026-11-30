@@ -41,6 +41,19 @@ ids that are NULL-typed. Two sources:
    round a recursion stays unreported. All world: `TPrim WorldType`;
    otherwise `TErased` (both are NULL).
 
+In both, "a parameter" includes a local that only renames one
+(a boxed `let x = p`, or a renaming of such an `x`; `paramAliases`). The
+world often reaches the next call under such a name (`Test93ApplyFold`'s
+`step` passes it to itself so). Before this was followed, a world passed
+on through such a `let` stopped the analysis there. The parameter then
+stayed `Boxed`, and the `let` was left in the C as a `var_x = var_y;` that
+nothing read,
+since `Emit` writes `NULL` at a world position. On rc2-norepl, following
+the renames takes the `Native %World` mentions in the final IR from 4,494
+to 9,495, the `dup`/`drop` calls in the C from 150,840 to 149,406, and the
+`let`s used only at a world position from 71 to 9. The functions that get
+a worker only for this add 190 KB of C (the object's text is 3 KB larger).
+
 Functions merged by `MutualLoop` are left out. `--directive nonullparams`
 turns the analysis off.
 

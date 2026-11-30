@@ -65,6 +65,19 @@ record Fn where
   name : Name
   params : List LocalId
   facts : List Fact
+  ||| A boxed `let x = p` with `p` a parameter (or such an `x`), as `x -> p`.
+  aliases : SortedMap LocalId LocalId
+
+||| The boxed `let`s of `body` that only rename a parameter of `params`, or a
+||| local that does, mapped to that parameter: the local is passed on in
+||| the parameter's place, so a site that passes it passes the parameter.
+paramAliases : List LocalId -> RCExp -> SortedMap LocalId LocalId
+paramAliases params body = go (fromList (map (\p => (p, p)) params)) body
+  where
+    go : SortedMap LocalId LocalId -> RCExp -> SortedMap LocalId LocalId
+    go acc (RLet _ x RBoxed (RV _ (RCLoc y)) body) =
+        go (maybe acc (\p => insert x p acc) (lookup y acc)) body
+    go acc e = foldl go acc (children e)
 
 ||| The functions some reference to which is not a call or a partial
 ||| application built from a known argument list: such a function can be
@@ -103,7 +116,7 @@ sitesOf ids g =
         arg : RCLocal -> Arg := \case
             RCWorld => AWorld
             RCErased => AErased
-            RCLoc v => maybe AOther AParam (lookup v paramIx)
+            RCLoc v => maybe AOther AParam (lookup v g.aliases >>= \p => lookup p paramIx)
             _ => AOther
         site : Bool -> Name -> List RCLocal -> Maybe Site :=
             \under, n, args => map (\c => MkSite g.ident c under (map arg args)) (lookup n ids)
@@ -209,7 +222,8 @@ nullParamTable roots defs =
                                        (n, MkRCFun args _ _ body) =>
                                            if isMutualLoopMerged n
                                               then Nothing
-                                              else map (\i => MkFn i n (map fst args) (factsOf body)) (lookup n ids)
+                                              else map (\i => MkFn i n (map fst args) (factsOf body)
+                                                                    (paramAliases (map fst args) body)) (lookup n ids)
                                        _ => Nothing) defs
         sites : List Site := foldr (\g, acc => sitesOf ids g ++ acc) [] fns
         typed : SortedMap Int (SortedSet Nat) := worldPositions ids defs sites

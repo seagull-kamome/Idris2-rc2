@@ -18,3 +18,13 @@ if [ "$applies" = "0" ]; then
 else
     fail "$applies apply(s) left in run in $TMP/${name}_rc2.rcexpr"
 fi
+
+# `step` passes its world on to the next `step` through a `let` that only
+# renames it (`let v = w`); NullParams follows such a rename
+# (doc/null-params.md), so the worker takes the world as NULL.
+world="$(awk '/^def \{idris2rc2_worker_Main_step/ && /"v[0-9]+:Native %World"/ {n++} END{print n+0}' "$TMP/${name}_rc2.rcexpr")"
+if [ "$world" -ge 1 ]; then
+    pass "NullParams through a rename -- step's worker takes the world as NULL"
+else
+    fail "step's worker takes the world boxed in $TMP/${name}_rc2.rcexpr"
+fi

@@ -7,8 +7,9 @@
 ||| Currently `RConAlt`'s own destructured fields (see
 ||| `rc2/doc/dead-vars.md` for the motivating case), a `let` of a store
 ||| (`RCExp.isStore`: a fill or a struct write, whose result is unit) that
-||| nothing reads, which `Emit` then writes as its statement alone, and,
-||| before that,
+||| nothing reads, which `Emit` then writes as its statement alone, a
+||| native `let x = y` nothing reads (removed outright: a read has no
+||| effect and a native value owns nothing), and, before that,
 ||| `let x = <constant>` with the `dup`s and `drop`s of `x`
 ||| (`propagateConstAliases`, "Constant aliases" there). Written generally
 ||| enough -- the module's own name, `eraseDeadVars`'s own whole-tree
@@ -70,6 +71,10 @@ eraseDeadConAltFields used args =
     map (\i => if contains (RCLoc i) used then i else deadId) args
 
 eraseDeadVars : SortedSet RCLocal -> RCExp -> RCExp
+-- A native copy of a local nothing reads goes: reading has no effect,
+-- and a native value owns nothing.
+eraseDeadVars used (RLet fc var rep@(RNative _) value@(RV _ (RCLoc _)) body) =
+    if contains (RCLoc var) used then RLet fc var rep value (eraseDeadVars used body) else eraseDeadVars used body
 -- A store nothing reads the result of (unit) keeps only its effect.
 eraseDeadVars used (RLet fc var rep value body) =
     let var' = if isStore value && not (contains (RCLoc var) used) then deadId else var
