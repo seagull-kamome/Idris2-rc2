@@ -78,10 +78,69 @@ Boxed signature, like any other native parameter.
 - The wrapper does not drop such an argument: it is NULL.
 - Callers are rewritten to call the worker by the ordinary call-site rewrite.
 
-The parameter stays in the signature. Arity, the position of the world and the
-order of effects do not change, so `ArityRaise` and `IO` evaluation are
-untouched; `worldInPrefix` is still the guard there, as a mark of "is the
-world" does not prove "is not the world" (`doc/world-erased-marks.md`).
+The parameter stays in the wrapper's signature. Arity, the position of the
+world and the order of effects do not change, so `ArityRaise` and `IO`
+evaluation are untouched; `worldInPrefix` is still the guard there, as a mark
+of "is the world" does not prove "is not the world" (`doc/world-erased-marks.md`).
+
+## Out of the worker's signature
+
+The worker drops it. As the last step of `DualABI`
+(`applyDropNullParams`), once every worker and every call to one is in
+place, a worker loses its `NULL`-typed parameters, and every `RAppNameRep`
+loses the arguments at a `NULL`-typed position. The positions come from the
+call's own `argReps`, which copy the worker's parameter `Rep`s, so a caller
+and its callee agree without either looking at the other. That also holds
+for modules compiled apart. A worker is never stored in a closure, so no
+other reference needs the full arity. Two kinds of signature keep the
+parameter:
+
+- the wrapper, which other code sees through its Boxed signature (a
+  closure, an export, `ArityRaise`);
+- a `%foreign` worker (`ffiWorkerPrefix`), whose C function takes the world
+  for real.
+
+In the worker, every read of the parameter is a constant already
+(`nullReads`). A loop that carries it under the same id
+(`retypeNullLoopParams`) binds that id itself, and `Emit` declares the loop's
+variable when no parameter of that name is left.
+
+### The wrapper's world
+
+A wrapper keeps its arity, but the boxed parameter it hands to the worker's
+world position would then be owned and never released: a drop for it costs
+a call in the C (about 100 bytes of text each, 1,000 or so on rc2-norepl),
+for a value that is always `NULL`. A boxed parameter of a function other
+than a worker that is passed at a `NULL`-typed position of a call to a
+worker and otherwise only `dup`'d and dropped (`nullHeldParams`) holds `NULL`
+whoever calls it: `NullParams`' type rule holds for a closure caller too,
+and an erased position is `NULL`-typed only when every caller passes one.
+A root (`main`, an `%export`) keeps it boxed: the C entry `Emit` writes for
+an export calls it with `IDRIS2RC2_Value *` arguments. Any other such
+parameter becomes native (`RNative %World` or `Native Erased`), loses
+its `dup`s and drops, and, owning nothing, needs no drop where it is no
+longer passed. The function keeps it in its signature, as `IDRIS2RC2_World *`
+in the C. Three kinds of call reach it:
+
+- a call not in tail position passes the native argument as such: it becomes
+  an `RAppNameRep` with the function's `Rep`s, through the same rewrite that
+  makes calls to workers (`applyCallSiteRewriteBody`);
+- a direct tail call (`LeafTail`) takes the callee's parameter `Rep`s too, so
+  it passes `((IDRIS2RC2_World *)NULL)` there. When a caller's boxed local
+  would go there, the call stays a closure instead;
+- a closure, or a tail call that builds one, passes every argument as an
+  `IDRIS2RC2_Value *` through a function pointer cast to
+  `IDRIS2RC2_Value *(*)()`. That is a different pointer type from the
+  parameter's, with the same bits (`NULL`) in the same register on the ABIs
+  rc2 targets. Strictly, C leaves such a call undefined.
+
+A boxed local still passed at such a position (one used otherwise as well)
+was handed over to the worker, unless the call's `postDrop` released it.
+Once the argument is gone, the caller still owns it, so the call's `postDrop`
+gains it, once for each occurrence that was handed over (`dropNullArgs`), and
+`rcexpr-lint` finds every reference released.
+
+`--directive nodropnullparams` keeps the parameters.
 
 ## Measured
 

@@ -38,6 +38,7 @@ import Core.Context.Log
 
 import Data.SortedMap
 import Data.SortedSet
+import Data.String
 import Data.Vect
 
 %default covering
@@ -1670,3 +1671,156 @@ applyBoolReturnTails defs =
     retarget ws (n, MkRCFun args (RNative (TPrim Bits8Type)) True body) =
         (n, MkRCFun args (RNative (TPrim Bits8Type)) True (packTails ws empty (fromList args) body))
     retarget _ nd = nd
+
+------------------------------------------------------------------------
+-- The last stage: a worker's `NULL`-typed parameters (the world, an erased
+-- value) go from its signature and from every call to it
+-- (`rc2/doc/null-params.md`, "Out of the worker's signature").
+
+||| A `Rep` that is always C `NULL`: the world or an erased value.
+nullRep : Rep -> Bool
+nullRep (RNative ty) = nullTy ty
+nullRep (RInlineNative ty) = nullTy ty
+nullRep _ = False
+
+||| A worker `synthesizeWorker` or `applyStructReturn` made (not a `%foreign`
+||| one: `ffiWorkerPrefix`, whose C function takes the world for real).
+isWorkerName : Name -> Bool
+isWorkerName (MN s _) = Data.String.isPrefixOf workerPrefix s
+isWorkerName _ = False
+
+nullTyOf : Rep -> Maybe NativeTy
+nullTyOf (RNative ty) = toMaybe (nullTy ty) ty
+nullTyOf (RInlineNative ty) = toMaybe (nullTy ty) ty
+nullTyOf _ = Nothing
+
+||| The locals `e` passes at a `NULL`-typed position of a call to a worker,
+||| with that position's type.
+nullPassed : SortedMap LocalId NativeTy -> RCExp -> SortedMap LocalId NativeTy
+nullPassed acc e =
+    let acc' = case e of
+                    RAppNameRep _ n argReps _ _ args =>
+                        if isWorkerName n
+                           then foldl (\m, (r, a) => case (nullTyOf r, a) of
+                                                          (Just ty, RCLoc v) => insert v ty m
+                                                          _ => m) acc (zip argReps args)
+                           else acc
+                    _ => acc
+    in foldl nullPassed acc' (children e)
+
+||| `e` without the arguments at a `NULL`-typed position of a call to a
+||| worker, ownership aside: what is left for `nullHeldParams` to look at.
+nullArgsGone : RCExp -> RCExp
+nullArgsGone e =
+    case mapChildren nullArgsGone e of
+         e'@(RAppNameRep fc n argReps retRep postDrop args) =>
+             if isWorkerName n && any nullRep argReps
+                then let kept = filter (not . nullRep . fst) (zip argReps args)
+                     in RAppNameRep fc n (map fst kept) retRep postDrop (map snd kept)
+                                    {sameLen = trans (lengthMap kept) (sym (lengthMap kept))}
+                else e'
+         e' => e'
+
+||| The boxed parameters of a function that only ever hold `NULL`: each is
+||| passed at a `NULL`-typed position of a call to a worker, and otherwise
+||| only `dup`'d and dropped. By `NullParams`' rule a local passed where the
+||| world goes is the world, whoever calls the function, a closure too; an
+||| erased position is `NULL`-typed only when every caller passes `NULL`.
+nullHeldParams : List (LocalId, Rep) -> RCExp -> List (LocalId, NativeTy)
+nullHeldParams args body =
+    let passed = nullPassed empty body
+        cands = mapMaybe (\(p, r) => case r of
+                                          RBoxed => map (p,) (lookup p passed)
+                                          _ => Nothing) args
+        used = mentionedLocals (nullArgsGone (stripOwnership (fromList (map fst cands)) body))
+    in filter (\(p, _) => not (contains (RCLoc p) used)) cands
+
+||| Every call to a worker without the arguments at a `NULL`-typed position.
+||| The positions are read off the call's own `argReps`, a copy of the
+||| worker's parameter `Rep`s, so caller and callee agree without either
+||| looking at the other (also across modules compiled apart).
+|||
+||| A boxed local passed there was handed over to the worker (which owns it
+||| and, its parameter being `NULL`, never drops it), unless the call's
+||| `postDrop` releases it. Once it is not passed, the caller still owns it, so
+||| it joins the `postDrop`, once per occurrence handed over. A native local
+||| (`natives`) owns nothing.
+dropNullArgs : SortedSet LocalId -> RCExp -> RCExp
+dropNullArgs natives e =
+    case mapChildren (dropNullArgs natives) e of
+         e'@(RAppNameRep fc n argReps retRep postDrop args) =>
+             if not (isWorkerName n) || not (any nullRep argReps)
+                then e'
+                else let pairs = zip argReps args
+                         kept = filter (not . nullRep . fst) pairs
+                         handed = concatMap (handedOver postDrop pairs) (nub (mapMaybe (boxedVar . snd) (filter (nullRep . fst) pairs)))
+                     in RAppNameRep fc n (map fst kept) retRep (postDrop ++ handed) (map snd kept)
+                                    {sameLen = trans (lengthMap kept) (sym (lengthMap kept))}
+         e' => e'
+  where
+    boxedVar : RCLocal -> Maybe LocalId
+    boxedVar (RCLoc v) = if contains v natives then Nothing else Just v
+    boxedVar _ = Nothing
+
+    count : LocalId -> List LocalId -> Nat
+    count v = length . filter (== v)
+
+    -- `v` at the `NULL` positions, less the `postDrop` entries the call has
+    -- for it beyond those of the other native positions (`postDropFor` lists
+    -- a boxed local read natively once per such position).
+    handedOver : List LocalId -> List (Rep, RCLocal) -> LocalId -> List LocalId
+    handedOver pd pairs v =
+        let atNull = count v (mapMaybe (\(r, a) => if nullRep r then boxedVar a else Nothing) pairs)
+            atNative = count v (mapMaybe (\(r, a) => if anyNative r && not (nullRep r) then boxedVar a else Nothing) pairs)
+            released = minus (count v pd) atNative
+        in replicate (minus atNull released) v
+
+||| The workers without their `NULL`-typed parameters, and every call to one
+||| without the arguments in those places (`rc2/doc/null-params.md`, "Out of
+||| the worker's signature"). A worker's body reads those parameters as
+||| constants already (`nullReads`); a loop that carries one under the same id
+||| binds that id itself.
+|||
+||| A function that is not a worker keeps its arity (a closure or `ArityRaise`
+||| sees it), but a boxed parameter of it that only ever holds `NULL`
+||| (`nullHeldParams`: a wrapper's world, mostly) becomes native: it owns
+||| nothing, so it needs no drop where it is no longer handed to the worker.
+||| A call to such a function that is not in tail position passes the native
+||| argument as such (`applyCallSiteRewriteBody`, as for a worker); a tail call
+||| builds a closure, which passes every argument as a boxed pointer (the same
+||| bits, `NULL`).
+export
+applyDropNullParams : (roots : List Name) -> List (Name, RCDef) -> List (Name, RCDef)
+applyDropNullParams roots defs =
+    let rootSet : SortedSet Name := fromList roots
+        held : SortedMap Name (List (LocalId, NativeTy)) := fromList (mapMaybe (heldIn rootSet) defs)
+        table : WorkerTable := fromList (mapMaybe (\(n, d) => case (d, lookup n held) of
+                                                                   (MkRCFun args ret _ _, Just ps) =>
+                                                                       Just (n, MkWorkerInfo n (map snd (retype ps args)) ret OrdinaryWorker)
+                                                                   _ => Nothing) defs)
+    in map (dropIn held table) defs
+  where
+    retype : List (LocalId, NativeTy) -> List (LocalId, Rep) -> List (LocalId, Rep)
+    retype ps = map (\(p, r) => maybe (p, r) (\ty => (p, RNative ty)) (lookup p ps))
+
+    heldIn : SortedSet Name -> (Name, RCDef) -> Maybe (Name, List (LocalId, NativeTy))
+    heldIn rootSet (n, MkRCFun args _ False body) =
+        if isWorkerName n || isMutualLoopMerged n || contains n rootSet || length args > MaxExtractFunArgs
+           then Nothing
+           else case nullHeldParams args body of
+                     [] => Nothing
+                     ps => Just (n, ps)
+    heldIn _ _ = Nothing
+
+    dropIn : SortedMap Name (List (LocalId, NativeTy)) -> WorkerTable -> (Name, RCDef) -> (Name, RCDef)
+    dropIn held table (n, MkRCFun args retRep isWorker body) =
+        let ps = fromMaybe [] (lookup n held)
+            args1 = retype ps args
+            body1 = if null ps then body else stripOwnership (fromList (map fst ps)) body
+            body2 = if null table then body1 else applyCallSiteRewriteBody table (fromList args1) Nothing True body1
+            args2 = if isWorker && isWorkerName n then filter (not . nullRep . snd) args1 else args1
+        in (n, MkRCFun args2 retRep isWorker (dropNullArgs (nativeBoundLocals args1 body2) body2))
+    dropIn _ table (n, MkRCError body) =
+        let body1 = if null table then body else applyCallSiteRewriteBody table empty Nothing True body
+        in (n, MkRCError (dropNullArgs (nativeBoundLocals [] body1) body1))
+    dropIn _ _ nd = nd

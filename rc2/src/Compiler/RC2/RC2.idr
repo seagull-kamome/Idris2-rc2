@@ -442,7 +442,11 @@ toRCDefs strict directives incremental roots thunks preFolded0 = do
            -- doc/dual-abi.md, "Bool return"
            rewritten <- unlessOff [NoBoolRet] directives rewritten0 $
                logTime 3 "rc2: DualABI (Bool return tail calls)" $ pure $ applyBoolReturnTails rewritten0
-           logTime 3 "rc2: DualABI (FFI inline)" $ pure $ inlineFFIWorkers ffiInlineMap rewritten
+           inlined <- logTime 3 "rc2: DualABI (FFI inline)" $ pure $ inlineFFIWorkers ffiInlineMap rewritten
+           -- doc/null-params.md, "Out of the worker's signature": last, once
+           -- every worker and every call to one is in place.
+           unlessOff [NoDropNullParams] directives inlined $
+               logTime 3 "rc2: DualABI (drop NULL parameters)" $ pure $ applyDropNullParams roots inlined
     -- doc/reuse-analysis.md, "Re-checking dead offers after DualABI": before
     -- Dead code, PushDown, DupMerge and DeadVars, which then still see the result.
     rechecked <- unlessOff [NoReuseRecheck] directives dualABId $ logTime 2 "rc2: Reuse re-check" $

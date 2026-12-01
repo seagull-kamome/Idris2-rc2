@@ -56,10 +56,14 @@ into another module stays a closure.
 A tail `RAppName callee args` becomes
 
 ```
-RAppNameRep callee [RBoxed, ...] RBoxed [] args
+RAppNameRep callee reps RBoxed [] args
 ```
 
-which `Emit` renders as `return callee(args)` in tail position (the result
+where `reps` are the callee's parameter `Rep`s: `RBoxed`, but for a
+parameter that only ever holds `NULL`, which `DualABI` made native
+(`null-params.md`, "The wrapper's world"). At such a position the call passes
+a constant or a native local of the caller. A boxed local there would need a
+drop, so that call keeps its closure. `Emit` renders the call as `return callee(args)` in tail position (the result
 is not trampolined) and as `idris2rc2_trampoline(callee(args))` anywhere
 else. It is made when
 

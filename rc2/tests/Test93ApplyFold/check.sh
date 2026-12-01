@@ -20,11 +20,12 @@ else
 fi
 
 # `step` passes its world on to the next `step` through a `let` that only
-# renames it (`let v = w`); NullParams follows such a rename
-# (doc/null-params.md), so the worker takes the world as NULL.
-world="$(awk '/^def \{idris2rc2_worker_Main_step/ && /"v[0-9]+:Native %World"/ {n++} END{print n+0}' "$TMP/${name}_rc2.rcexpr")"
-if [ "$world" -ge 1 ]; then
-    pass "NullParams through a rename -- step's worker takes the world as NULL"
+# renames it (`let v = w`); NullParams follows such a rename, so the world
+# is NULL-typed, and the worker takes it no more (doc/null-params.md): its
+# parameters are the two `Int`s, neither boxed nor the world.
+world="$(awk '/^def \{idris2rc2_worker_Main_step/ { n++; if ($0 ~ /:Boxed"|%World/) bad++ } END{print (n > 0 && bad == 0) ? "ok" : "no"}' "$TMP/${name}_rc2.rcexpr")"
+if [ "$world" = "ok" ]; then
+    pass "NullParams through a rename -- step's worker takes only its two Ints"
 else
-    fail "step's worker takes the world boxed in $TMP/${name}_rc2.rcexpr"
+    fail "step's worker takes the world, or a boxed parameter, in $TMP/${name}_rc2.rcexpr"
 fi

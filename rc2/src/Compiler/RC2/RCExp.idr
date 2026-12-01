@@ -1139,6 +1139,25 @@ withChildren (RMemoize fc n r _) [k] = RMemoize fc n r k
 withChildren (RJoin fc label params _ _) [scope, body] = RJoin fc label params scope body
 withChildren e _ = e
 
+||| The locals bound with a `Rep` other than `RBoxed` (a parameter of `args`,
+||| a `let`, a loop parameter): they own nothing, so handing one over
+||| releases nothing either.
+export
+nativeBoundLocals : List (LocalId, Rep) -> RCExp -> SortedSet LocalId
+nativeBoundLocals args body = go (fromList (mapMaybe native args)) body
+  where
+    native : (LocalId, Rep) -> Maybe LocalId
+    native (_, RBoxed) = Nothing
+    native (i, _) = Just i
+
+    go : SortedSet LocalId -> RCExp -> SortedSet LocalId
+    go acc e = let acc' = case e of
+                               RLet _ x RBoxed _ _ => acc
+                               RLet _ x _ _ _ => insert x acc
+                               RLoop _ ps _ _ _ => foldl (\s, p => maybe s (\i => insert i s) (native p)) acc ps
+                               _ => acc
+               in foldl go acc' (children e)
+
 ||| The tail positions directly below a node that only passes its value on:
 ||| a `let` body, an ownership wrapper's continuation, every arm of a branch.
 ||| `Nothing` for any other node, which is itself a tail (or is not one).
