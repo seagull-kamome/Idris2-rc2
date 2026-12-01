@@ -260,6 +260,19 @@ doc commentに書いてある。生成コード側で定義する機能は作ら
 ## null定数の扱い
 ランタイム側で定数にしてしまうべき。ポインタ比較演算と合わせて最適化を考える。
 
+## MutualLoopの枠が運ぶWorldのdrop(2026-12-01)
+ワーカーからNULL型の引数を消すとき(`rc2/doc/null-params.md`の"Out of the worker's signature")、
+消した位置にBoxedの変数を渡していた呼び出しは、その変数をpostDropで手放す(`DualABI.dropNullArgs`)。
+rc2-norepl(#396)ではこのdropが172個あり、どれもMutualLoopが畳んだループ(LateInlineが普通の関数に
+展開したものを含む)の枠の変数。同じ枠が状態によってWorldと別の値(`Native Bits8`の枠に渡るBoolなど)を
+運ぶので、IRではBoxedとして所有権を数える必要がある。その呼び出しの時点では値は`NULL`なので、実行時には
+dropは何もしないが、Cには普通のdropが書かれ、テキストが1個あたり約100バイト(合計約17KB)増える。
+  - 案(b): 「この時点では`NULL`なので、手放しても何もしない」ことをIRで表す(postDropの項目に印を付け、
+    `Emit`は何も書かない)。IRの形、`rcexpr-lint`、`rc2base`のダンプパーサーに手が入る。
+  - 案(c): MutualLoopの枠の型付けを状態ごとに分ける。枠がWorldだけを運ぶ状態では、そもそもNULL型にできる。
+  - 試して入れなかったもの: 関数の中のletとループの枠で、束縛される値がNULL定数か仲間だけの閉じた集合を
+    ネイティブにする処理(`worldNative`)。rc2-norepl では、どの枠も別の型の枠に値を渡していて、一度も効かなかった。
+
 ## 無制限のCAFメモ化(insertMemoize)が逆効果になる実例
 `rc2/doc/caf-memoization.md`の設計方針は「ConstFoldで畳み込めなかった
 0引数トップレベル定義は無条件に全部`RMemoize`で包む、コストはどうせ
