@@ -1811,17 +1811,17 @@ dropNullSlots e =
 ||| The workers without their `NULL`-typed parameters, and every call to one
 ||| without the arguments in those places (`rc2/doc/null-params.md`, "Out of
 ||| the worker's signature"). A worker's body reads those parameters as
-||| constants already (`nullReads`); a loop that carries one under the same id
-||| binds that id itself.
+||| constants already (`nullReads`), and a loop slot that carries one under the
+||| same id goes too (`dropNullSlots`).
 |||
 ||| A function that is not a worker keeps its arity (a closure or `ArityRaise`
 ||| sees it), but a boxed parameter of it that only ever holds `NULL`
 ||| (`nullHeldParams`: a wrapper's world, mostly) becomes native: it owns
 ||| nothing, so it needs no drop where it is no longer handed to the worker.
 ||| A call to such a function that is not in tail position passes the native
-||| argument as such (`applyCallSiteRewriteBody`, as for a worker); a tail call
-||| builds a closure, which passes every argument as a boxed pointer (the same
-||| bits, `NULL`).
+||| argument as such (`applyCallSiteRewriteBody`, as for a worker), and so does a
+||| direct tail call `LeafTail` makes later; a tail call that builds a closure
+||| passes every argument as a boxed pointer (the same bits, `NULL`).
 export
 applyDropNullParams : (roots : List Name) -> List (Name, RCDef) -> List (Name, RCDef)
 applyDropNullParams roots defs =
