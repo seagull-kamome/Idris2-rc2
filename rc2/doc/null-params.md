@@ -109,8 +109,13 @@ parameter:
 
 In the worker, every read of the parameter is a constant already
 (`nullReads`). A loop that carries it under the same id
-(`retypeNullLoopParams`) binds that id itself, and `Emit` declares the loop's
-variable when no parameter of that name is left.
+(`retypeNullLoopParams`) only passes `NULL` round from one `continue` to the
+next, so the slot goes too (`dropNullSlots`): from the loop's parameters and
+start, and from each `continue` of that loop, not of a loop nested in it.
+A slot still read in the loop, passed on in another slot say, stays. A loop
+left with no slot is a label and a jump, the loop of a function whose state
+lives in the world (an `IORef`, a file). `Test129NullParams`' `tick` has
+such a loop.
 
 ### The wrapper's world
 

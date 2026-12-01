@@ -1775,6 +1775,39 @@ dropNullArgs natives e =
             released = minus (count v pd) atNative
         in replicate (minus atNull released) v
 
+||| `e` without the arguments at the positions `keep` says no to in each
+||| `continue` of the loop `e` is the body of; a nested loop's are its own.
+continuesKeeping : List Bool -> RCExp -> RCExp
+continuesKeeping keep e =
+    case e of
+         RLoopContinue fc args pd => RLoopContinue fc (map snd (filter fst (zip keep args))) pd
+         RLoop {} => e
+         _ => withChildren e (map (continuesKeeping keep) (children e))
+
+||| Every loop without its `NULL`-typed slots. Every read of such a slot is a
+||| constant already (`nullReads`), so it only passes `NULL` round from each
+||| `continue` to the next: a C variable assigned each time and read by
+||| nobody. A slot still read in the loop (passed on in another slot, say)
+||| stays. A loop left with no slot is a label and a jump, which is all a loop
+||| whose state lives in the world (an `IORef`, a file) is.
+dropNullSlots : RCExp -> RCExp
+dropNullSlots e =
+    case mapChildren dropNullSlots e of
+         e'@(RLoop fc ps initial pd body) =>
+             let keep = settle (map (\(_, r) => not (nullRep r)) ps) body ps
+             in if all id keep then e'
+                   else let pairs = map snd (filter fst (zip keep (zip ps initial)))
+                        in RLoop fc (map fst pairs) (map snd pairs) pd (continuesKeeping keep body)
+                                 {sameLen = trans (lengthMap pairs) (sym (lengthMap pairs))}
+         e' => e'
+  where
+    -- Keep again a slot still read once the others are gone.
+    settle : List Bool -> RCExp -> List (LocalId, Rep) -> List Bool
+    settle keep body ps =
+        let used = mentionedLocals (continuesKeeping keep body)
+            keep' = zipWith (\k, (p, _) => k || contains (RCLoc p) used) keep ps
+        in if keep' == keep then keep else settle keep' body ps
+
 ||| The workers without their `NULL`-typed parameters, and every call to one
 ||| without the arguments in those places (`rc2/doc/null-params.md`, "Out of
 ||| the worker's signature"). A worker's body reads those parameters as
@@ -1819,8 +1852,8 @@ applyDropNullParams roots defs =
             body1 = if null ps then body else stripOwnership (fromList (map fst ps)) body
             body2 = if null table then body1 else applyCallSiteRewriteBody table (fromList args1) Nothing True body1
             args2 = if isWorker && isWorkerName n then filter (not . nullRep . snd) args1 else args1
-        in (n, MkRCFun args2 retRep isWorker (dropNullArgs (nativeBoundLocals args1 body2) body2))
+        in (n, MkRCFun args2 retRep isWorker (dropNullSlots (dropNullArgs (nativeBoundLocals args1 body2) body2)))
     dropIn _ table (n, MkRCError body) =
         let body1 = if null table then body else applyCallSiteRewriteBody table empty Nothing True body
-        in (n, MkRCError (dropNullArgs (nativeBoundLocals [] body1) body1))
+        in (n, MkRCError (dropNullSlots (dropNullArgs (nativeBoundLocals [] body1) body1)))
     dropIn _ _ nd = nd

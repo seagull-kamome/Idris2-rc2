@@ -21,3 +21,14 @@ if [ "$workers" -ge 1 ] && [ "$inDump" = "0" ] && [ "$inC" = "0" ]; then
 else
     fail "$inDump worker(s) in the dump and $inC C parameter(s) still take a NULL-typed value in $TMP/${name}_rc2.rcexpr"
 fi
+
+# `tick`'s state is a global IORef, so its loop carries nothing: a label and
+# a jump. The loop slots that only pass the world round are dropped the same
+# way (doc/null-params.md, "Out of the worker's signature"), which can leave
+# such a loop; this one runs to its end.
+empty="$(grep -c '^ *loop \[\] initial= \[\]' "$TMP/${name}_rc2.rcexpr" || true)"
+if [ "$empty" -ge 1 ]; then
+    pass "A loop with no slot -- $empty"
+else
+    fail "no loop without a slot (tick's) in $TMP/${name}_rc2.rcexpr"
+fi
