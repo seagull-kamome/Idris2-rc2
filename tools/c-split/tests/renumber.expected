@@ -1,0 +1,29 @@
+#define RC2SPLIT_LOCAL __attribute__((visibility("hidden")))
+#include <stdio.h>
+
+RC2SPLIT_LOCAL int add3(int var_0, int var_1, int var_2);
+RC2SPLIT_LOCAL const char *label(int var_0);
+
+
+RC2SPLIT_LOCAL int add3(int var_0, int var_1, int var_2)
+{
+    int tmp_0 = var_0 + var_1;
+    /* var_42 in a comment stays */
+    return tmp_0 + var_2;
+}
+
+RC2SPLIT_LOCAL const char *label(int var_0)
+{
+    int cmp_0 = var_0 > 0;
+    // "var_55" in a line comment stays
+    return cmp_0 ? "var_55 is positive" : "var_55 is not";
+}
+
+int main(void)
+{
+    int var_0 = add3(1, 2, 3);
+    loop_0:
+    if (var_0 < 10) { var_0 += 1; goto loop_0; }
+    printf("%d %s %c\n", var_0, label(var_0), 'v');
+    return 0;
+}

@@ -11,7 +11,7 @@ waits. Split into parts, each part takes a fraction of that memory, and the
 parts compile in parallel.
 
 ```
-$ c-split [--part-bytes N] [--commands INPUT.cmd] INPUT.c OUTDIR
+$ c-split [--part-bytes N] [--commands INPUT.cmd] [--renumber-locals] [--stable-names] [--drop-comments] INPUT.c OUTDIR
 OUTDIR/INPUT-0.c
 OUTDIR/INPUT-1.c
 ...
@@ -24,6 +24,10 @@ object the whole file would have made (see "The Makefile"). `--part-bytes`
 (default 4,000,000) is the size a part grows to before the next cut.
 
 With `--commands`, it also writes `OUTDIR/Makefile` (below).
+
+`--renumber-locals`, `--stable-names` and `--drop-comments` make the text
+change as little as possible from one version to the next (see "Stable
+text").
 
 Exit code `0` when it split, `1` when the input is outside what it splits
 (the reason on stderr; compile the file whole instead), `2` on a usage or
@@ -128,6 +132,47 @@ It stops with exit code 1, before writing anything, when it meets:
 
 None of these occur in rc2's output; `extraRuntime`/`inlineRuntime` text is
 the user's, and gets the same checks.
+
+## Stable text
+
+rc2 numbers its locals (`var_N`, `reuse_var_N`, `tmp_N`, `loop_N`, `cmp_N`,
+`closure_N`, `constructor_N`, `stackcon_N`, `applyArgs_N`) across the whole
+program, and rc2 and the Idris frontend number many global names the same way
+(`constcon_N`, `idris2rc2_constant_String_N`, `rc2_specClosure_..._N`,
+`{csegen:N}`, `{9397:5066}`). So one change moves the names in everything
+after it, and two versions of a program differ on almost every line. C that
+is kept in git (`rc2/bootstrap/`) has three options against that. None of
+them is for C that is debugged: the names no longer match rc2's IR dumps
+(`--directive dumprcexpr`).
+
+- `--renumber-locals` renames the locals within each function and each
+  prototype, in the order they first appear, from 0 for each kind.
+- `--stable-names` renames every global the input defines whose name a
+  compiler numbered (it ends in `_digits`, or has `colon` and digits in it) to
+  its name without those numbers, `_h` and eight hex digits of a hash of its
+  definition. The hash is taken with the locals numbered from 0, every
+  numbered name without its numbers and no comments, so a name changes only
+  when its own definition does, not when a callee is renamed. (A hash over
+  the callees' new names would rename every caller of a changed function.)
+  Definitions alike in all of that are told apart by their order.
+- `--drop-comments` drops the comments, with the blanks before a line comment
+  and its line when nothing else is on it. Most of rc2's comments are source
+  positions, which move with every edit above them: 16% of the self-hosted
+  compiler's C.
+
+String and character literals are never touched. Only names local to a
+function, or defined by the input with a compiler's number, change, so the
+program is the same.
+
+In git, for the self-hosted compiler (`rc2-norepl.ipkg`, 112 MB of C):
+
+| options | first version | a week of rc2 changes | one line added |
+|---|---|---|---|
+| none | 10.3 MB | +10.1 MB | +0 MB |
+| `--renumber-locals` | 9.3 MB | +3.4 MB | +0 MB |
+| all three | 7.6 MB | +2.2 MB | +0 MB |
+
+`--stable-names` takes the split from about 20 s to about 90 s.
 
 ## The Makefile
 

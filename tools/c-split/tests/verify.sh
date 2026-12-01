@@ -48,6 +48,56 @@ got="$("$OUT/split/sample")"
 [[ "$got" == "$want" ]] || fail "split sample prints '$got', expected '$want'"
 echo "PASS  sample.c ($nparts parts)"
 
+# --renumber-locals: the locals of each function and prototype from 0, in
+# order of first appearance; literals and comments untouched. The parts must
+# still build into the program the unsplit file is, and read as
+# renumber.expected (the parts after the header include, in order).
+mkdir -p "$OUT/renumber"
+cc -Wall -Werror -Wno-unused-label "$TESTS_DIR/renumber.c" -o "$OUT/renumber/whole"
+rn_want="$("$OUT/renumber/whole")"
+"$C_SPLIT" --renumber-locals --part-bytes 1 "$TESTS_DIR/renumber.c" "$OUT/renumber/split" > "$OUT/renumber/parts.txt" \
+    || fail "renumber.c was refused"
+objs=()
+while read -r p; do
+    cc -Wall -Werror -Wno-unused-label -c "$p" -o "${p%.c}.o" || fail "renumbered part $p does not compile"
+    objs+=("${p%.c}.o")
+done < "$OUT/renumber/parts.txt"
+cc "${objs[@]}" -o "$OUT/renumber/split/prog" || fail "the renumbered parts do not link"
+rn_got="$("$OUT/renumber/split/prog")"
+[[ "$rn_got" == "$rn_want" ]] || fail "renumbered renumber.c prints '$rn_got', expected '$rn_want'"
+diff -u "$TESTS_DIR/renumber.expected" \
+    <(cat "$OUT/renumber/split/renumber.h"; while read -r p; do tail -n +2 "$p"; done < "$OUT/renumber/parts.txt") \
+    || fail "renumber.c renumbered differently (see diff above)"
+echo "PASS  --renumber-locals"
+
+# --stable-names --drop-comments (with --renumber-locals, as rc2/bootstrap
+# uses them): stable-shifted.c is stable.c with every compiler number and
+# every source position in a comment changed, so the two must split into the
+# same files, read as stable.expected, and still build into the program.
+STABLE_FLAGS=(--renumber-locals --stable-names --drop-comments --part-bytes 1)
+mkdir -p "$OUT/stable/a" "$OUT/stable/b"
+cp "$TESTS_DIR/stable.c" "$OUT/stable/a/stable.c"
+cp "$TESTS_DIR/stable-shifted.c" "$OUT/stable/b/stable.c"
+cc -Wall -Werror "$TESTS_DIR/stable.c" -o "$OUT/stable/whole"
+st_want="$("$OUT/stable/whole")"
+for d in a b; do
+    "$C_SPLIT" "${STABLE_FLAGS[@]}" "$OUT/stable/$d/stable.c" "$OUT/stable/$d/split" > "$OUT/stable/$d/parts.txt" \
+        || fail "stable.c ($d) was refused"
+done
+diff -r "$OUT/stable/a/split" "$OUT/stable/b/split" || fail "shifted numbers changed the split text (see diff above)"
+objs=()
+while read -r p; do
+    cc -Wall -Werror -c "$p" -o "${p%.c}.o" || fail "stable part $p does not compile"
+    objs+=("${p%.c}.o")
+done < "$OUT/stable/a/parts.txt"
+cc "${objs[@]}" -o "$OUT/stable/prog" || fail "the stable parts do not link"
+st_got="$("$OUT/stable/prog")"
+[[ "$st_got" == "$st_want" ]] || fail "stable.c split prints '$st_got', expected '$st_want'"
+diff -u "$TESTS_DIR/stable.expected" \
+    <(cat "$OUT/stable/a/split/stable.h"; while read -r p; do tail -n +2 "$p"; done < "$OUT/stable/a/parts.txt") \
+    || fail "stable.c split differently (see diff above)"
+echo "PASS  --stable-names --drop-comments"
+
 # The Makefile from a command file shaped like rc2's (`--directive writecc`):
 # relative paths, resolved against `cwd`, and a `$` that make must not expand.
 mkdir -p "$OUT/mk/obj"

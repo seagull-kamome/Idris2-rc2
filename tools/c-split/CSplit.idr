@@ -6,10 +6,13 @@
 ||| This module was licensed by BSD3. see LICENSE file for detail.
 module CSplit
 
+import Data.Bits
 import Data.Buffer
 import Data.Either
 import Data.List
 import Data.List1
+import Data.Maybe
+import Data.SortedMap
 import Data.SortedSet
 import Data.String
 
@@ -332,6 +335,248 @@ place b dataNames inParts it = case it.kind of
                  Lit ("extern " ++ vis ++ ty), Slice it.braceEnd it.eqAt, Lit ";\n"])
 
 -------------------------------------------------------------------------------
+-- Stable text (`--renumber-locals`, `--stable-names`)
+
+-- rc2 numbers its locals across the whole program (`var_21586`), and rc2 and
+-- the frontend number many global names the same way (`{csegen:788}`,
+-- `rc2_specClosure_..._5659`): one change shifts names everywhere after it,
+-- and two versions of a program differ on almost every line. See README.md,
+-- "Stable text".
+
+localPrefixes : List String
+localPrefixes = ["var", "reuse_var", "tmp", "loop", "applyArgs", "constructor", "closure", "cmp", "stackcon"]
+
+-- `prefix_digits` with a prefix of `localPrefixes`: the prefix.
+localPrefix : String -> Maybe String
+localPrefix w =
+  let (digits, rest) = span isDigit (reverse (unpack w)) in
+  case rest of
+    '_' :: pre => let p = pack (reverse pre) in
+                  if not (null digits) && elem p localPrefixes then Just p else Nothing
+    _ => Nothing
+
+||| What `rewritePieces` changes.
+record Rewrite where
+  constructor MkRewrite
+  ||| Number the locals of `localPrefixes` from 0, in order of first appearance.
+  locals : Bool
+  ||| Global names and what replaces them.
+  globals : SortedMap String String
+  ||| Keep comments (dropped only for `itemHash`).
+  comments : Bool
+
+record Renames where
+  constructor MkRenames
+  names : SortedMap String String
+  counts : SortedMap String Int
+
+||| The pieces rewritten by `rw`; string and character literals are left
+||| alone. Locals are numbered across all the pieces given, so they are the
+||| pieces of one item.
+rewritePieces : Buffer -> Rewrite -> List Piece -> IO (List Piece)
+rewritePieces b rw ps = go ps (MkRenames empty empty) [<]
+  where
+    rename : String -> String -> Renames -> (Renames, String)
+    rename pre w r = case lookup w r.names of
+      Just n => (r, n)
+      Nothing =>
+        let k = fromMaybe 0 (lookup pre r.counts)
+            n = pre ++ "_" ++ show k
+        in ({ names $= insert w n, counts $= insert pre (k + 1) } r, n)
+
+    -- The new name of an identifier, if it has one.
+    renamed : String -> Renames -> Maybe (Renames, String)
+    renamed w r = case lookup w rw.globals of
+      Just n => Just (r, n)
+      Nothing => if not rw.locals then Nothing else (\pre => rename pre w r) <$> localPrefix w
+
+    -- A literal piece holds no locals, but may hold a global (the typedef
+    -- name of an anonymous struct, `rc2split_t_...`).
+    lit : String -> String
+    lit s = fastConcat (map word (groupBy (\x, y => isIdent x == isIdent y) (unpack s)))
+      where
+        isIdent : Char -> Bool
+        isIdent c = isAlphaNum c || c == '_'
+
+        word : List1 Char -> String
+        word cs = let w = pack (forget cs) in fromMaybe w (lookup w rw.globals)
+
+    slice : Int -> Int -> Renames -> SnocList Piece -> IO (Renames, SnocList Piece)
+    slice s e r0 acc0 = walk s s r0 acc0
+      where
+        identEnd : Int -> IO Int
+        identEnd j = if j < e && isIdentByte !(byteAt b j) then identEnd (j + 1) else pure j
+
+        lineEnd : Int -> IO Int
+        lineEnd j = if j >= e then pure e
+                    else if !(byteAt b j) == 10 then pure j else lineEnd (j + 1)
+
+        blockEnd : Int -> IO Int
+        blockEnd j = if j + 1 >= e then pure e
+                     else if !(byteAt b j) == 42 && !(byteAt b (j + 1)) == 47 then pure (j + 2)
+                     else blockEnd (j + 1)
+
+        quoteEnd : Int -> Int -> IO Int
+        quoteEnd q j = if j >= e then pure e
+                       else do c <- byteAt b j
+                               if c == 92 then quoteEnd q (j + 2)
+                                 else if c == q then pure (j + 1)
+                                 else quoteEnd q (j + 1)
+
+        walk : Int -> Int -> Renames -> SnocList Piece -> IO (Renames, SnocList Piece)
+
+        -- Back over the blanks in front of `j` on its line.
+        blanksBefore : Int -> Int -> IO Int
+        blanksBefore from j =
+          if j > from && elem !(byteAt b (j - 1)) [32, 9] then blanksBefore from (j - 1) else pure j
+
+        -- A dropped block comment becomes a blank, so the tokens on its two
+        -- sides stay apart. A dropped line comment takes the blanks before it,
+        -- and its whole line when nothing else is on it.
+        comment : Bool -> Int -> Int -> Int -> Renames -> SnocList Piece -> IO (Renames, SnocList Piece)
+        comment isLine from j k r acc =
+          if rw.comments then walk from k r acc
+          else if not isLine then walk k k r (acc :< Slice from j :< Lit " ")
+          else do
+            lead <- blanksBefore from j
+            alone <- if lead > s then (== 10) <$> byteAt b (lead - 1) else pure False
+            nl <- if k < e then (== 10) <$> byteAt b k else pure False
+            let k' = if alone && nl then k + 1 else k
+            walk k' k' r (acc :< Slice from lead)
+
+        walk from j r acc =
+          if j >= e then pure (r, acc :< Slice from e)
+          else do
+            c <- byteAt b j
+            n <- the (IO Int) (if j + 1 < e then byteAt b (j + 1) else pure 0)
+            if c == 34 || c == 39 then walk from !(quoteEnd c (j + 1)) r acc
+              else if c == 47 && n == 47 then comment True from j !(lineEnd (j + 2)) r acc
+              else if c == 47 && n == 42 then comment False from j !(blockEnd (j + 2)) r acc
+              else if isIdentByte c
+                then do
+                  k <- identEnd j
+                  last <- byteAt b (k - 1)
+                  -- Every name that changes ends with a digit: most
+                  -- identifiers are passed without reading them.
+                  if c >= 48 && c <= 57 || last < 48 || last > 57 then walk from k r acc
+                    else do
+                      w <- getString b j (k - j)
+                      case renamed w r of
+                        Nothing => walk from k r acc
+                        Just (r', new) => walk k k r' (acc :< Slice from j :< Lit new)
+                else walk from (j + 1) r acc
+
+    go : List Piece -> Renames -> SnocList Piece -> IO (List Piece)
+    go [] _ acc = pure (acc <>> [])
+    go (Lit s :: rest) r acc = go rest r (acc :< Lit (if isEmpty rw.globals then s else lit s))
+      where
+        isEmpty : SortedMap String String -> Bool
+        isEmpty m = null (SortedMap.toList m)
+    go (Slice s e :: rest) r acc = do
+      (r', acc') <- slice s e r acc
+      go rest r' acc'
+
+-------------------------------------------------------------------------------
+-- Stable names
+
+-- A name a compiler numbered: it ends in `_digits`, or holds `colon` and
+-- digits (the frontend's `{9397:5066}`, `{csegen:788}`).
+isNumbered : String -> Bool
+isNumbered w =
+  let cs = unpack w
+      (ds, rest) = span isDigit (reverse cs)
+  in (not (null ds) && take 1 rest == ['_']) || colonDigit cs
+  where
+    colonDigit : List Char -> Bool
+    colonDigit ('c' :: 'o' :: 'l' :: 'o' :: 'n' :: d :: _) = isDigit d
+    colonDigit (_ :: rest) = colonDigit rest
+    colonDigit [] = False
+
+-- The name without the numbers a compiler gave it: every run of digits after
+-- `_` or `colon` goes (`Bits64` keeps its digits).
+baseOf : String -> String
+baseOf w = pack (go [] (unpack w))
+  where
+    go : List Char -> List Char -> List Char
+    go acc [] = reverse acc
+    go acc (c :: rest) =
+      if isDigit c && afterMark acc then go acc (dropWhile isDigit rest)
+      else go (c :: acc) rest
+      where
+        -- `acc` is reversed: `_` or `colon` right before the digit.
+        afterMark : List Char -> Bool
+        afterMark ('_' :: _) = True
+        afterMark ('n' :: 'o' :: 'l' :: 'o' :: 'c' :: _) = True
+        afterMark _ = False
+
+hex8 : Bits32 -> String
+hex8 h = pack (map digit [28, 24, 20, 16, 12, 8, 4, 0])
+  where
+    digit : Integer -> Char
+    digit sh = let d = (cast {to = Integer} h `div` (2 `pow'` sh)) `mod` 16 in
+               chr (cast (if d < 10 then d + 48 else d + 87))
+      where
+        pow' : Integer -> Integer -> Integer
+        pow' x k = product (replicate (cast k) x)
+
+-- FNV-1a over the text of the pieces.
+piecesHash : Buffer -> List Piece -> IO Bits32
+piecesHash b = go 0x811c9dc5
+  where
+    mix : Bits32 -> Int -> Bits32
+    mix h c = (h `xor` cast c) * 0x01000193
+
+    bytes : Bits32 -> Int -> Int -> IO Bits32
+    bytes h j e = if j >= e then pure h else bytes (mix h !(byteAt b j)) (j + 1) e
+
+    go : Bits32 -> List Piece -> IO Bits32
+    go h [] = pure h
+    go h (Lit s :: rest) = go (foldl (\h', c => mix h' (ord c)) h (unpack s)) rest
+    go h (Slice s e :: rest) = go !(bytes h s e) rest
+
+||| The new name of every numbered name the input defines (a function or a
+||| constant): its name without the numbers, then `_h` and a hash of its
+||| definition. The hash is taken with the locals numbered from 0, every
+||| numbered name without its numbers and no comments, so it changes only when
+||| the definition itself does: not when a callee is renamed, and not when the
+||| source line in a comment moves. Two definitions alike in all of that are
+||| told apart by their order.
+stableNames : Buffer -> List Item -> IO (SortedMap String String)
+stableNames b items = do
+    defs <- catMaybes <$> traverse definition items
+    let defined = SortedSet.fromList (map fst defs)
+        numbered = filter (isNumbered . fst) defs
+        bases = SortedMap.fromList (map (\(n, _) => (n, baseOf n)) numbered)
+        norm = MkRewrite True bases False
+    named <- traverse (\(n, it) => do
+                         h <- piecesHash b !(rewritePieces b norm [Slice it.tok it.end])
+                         pure (n, trimEnd (baseOf n) ++ "_h" ++ hex8 h)) numbered
+    let final = distinct defined named
+    pure (SortedMap.fromList (final ++ map (\(o, n) => ("rc2split_t_" ++ o, "rc2split_t_" ++ n)) final))
+  where
+    definition : Item -> IO (Maybe (String, Item))
+    definition it = case it.kind of
+      Fun => if it.parenAt < 0 then pure Nothing else (\n => Just (n, it)) <$> nameBefore b it.parenAt
+      Dat => (\n => Just (n, it)) <$> nameBefore b it.eqAt
+      _ => pure Nothing
+
+    trimEnd : String -> String
+    trimEnd = pack . reverse . dropWhile (== '_') . reverse . unpack
+
+    -- Equal new names get `_2`, `_3`, ... in order; none may be a name the
+    -- input already has.
+    distinct : SortedSet String -> List (String, String) -> List (String, String)
+    distinct defined = go empty
+      where
+        go : SortedMap String Int -> List (String, String) -> List (String, String)
+        go _ [] = []
+        go seen ((o, n) :: rest) =
+          let k = fromMaybe 0 (lookup n seen)
+              n' = if k == 0 then n else n ++ "_" ++ show (k + 1)
+              n'' = if contains n' defined then n' ++ "_x" else n'
+          in (o, n'') :: go (insert n (k + 1) seen) rest
+
+-------------------------------------------------------------------------------
 -- Partitioning and writing
 
 ||| The parts, each a list of pieces, cut before a data or function item once
@@ -348,8 +593,8 @@ record Layout where
   lastFun : Bool
   inParts : Bool
 
-layout : Buffer -> Int -> List Item -> IO (Either String Layout)
-layout b target items = do
+layout : Buffer -> Maybe Rewrite -> Int -> List Item -> IO (Either String Layout)
+layout b rewriting target items = do
     names <- dataNames
     go names items (MkLayout [<] [<] [<] [<] [<] 0 False False)
   where
@@ -358,6 +603,14 @@ layout b target items = do
 
     dataNames : IO (SortedSet String)
     dataNames = fromList <$> traverse (\it => nameBefore b it.eqAt) (filter isDat items)
+
+    rewritten : Rewrite -> Placed -> IO Placed
+    rewritten rw p = do
+      h <- rewritePieces b rw p.header
+      q <- rewritePieces b rw p.part
+      f <- rewritePieces b rw p.firstPart
+      x <- rewritePieces b rw p.externs
+      pure (MkPlaced h q f x)
 
     startsPart : Kind -> Bool
     startsPart Fun = True
@@ -369,6 +622,7 @@ layout b target items = do
     go names (it :: rest) l = do
       Right p <- place b names l.inParts it
         | Left err => pure (Left err)
+      p <- maybe (pure p) (\rw => rewritten rw p) rewriting
       let l = if startsPart it.kind && l.lastFun && l.size >= target
                 then { parts $= (:< l.current), current := [<], size := 0 } l
                 else l
@@ -548,18 +802,24 @@ record Options where
   constructor MkOptions
   partBytes : Int
   commands : Maybe String
+  renumber : Bool
+  stable : Bool
+  dropComments : Bool
   positional : List String
 
 parseOptions : Options -> List String -> Maybe Options
 parseOptions o ("--part-bytes" :: n :: rest) = parsePositive {a = Int} n >>= \t => parseOptions ({ partBytes := t } o) rest
 parseOptions o ("--commands" :: f :: rest) = parseOptions ({ commands := Just f } o) rest
+parseOptions o ("--renumber-locals" :: rest) = parseOptions ({ renumber := True } o) rest
+parseOptions o ("--stable-names" :: rest) = parseOptions ({ stable := True } o) rest
+parseOptions o ("--drop-comments" :: rest) = parseOptions ({ dropComments := True } o) rest
 parseOptions o (a :: rest) = if isPrefixOf "--" a then Nothing else parseOptions ({ positional $= (++ [a]) } o) rest
 parseOptions o [] = Just o
 
 main : IO ()
 main = do
   args <- drop 1 <$> getArgs
-  Just (MkOptions target cmdFile [input, outDir]) <- pure (parseOptions (MkOptions 4000000 Nothing []) args)
+  Just (MkOptions target cmdFile renumber stable dropC [input, outDir]) <- pure (parseOptions (MkOptions 4000000 Nothing False False False []) args)
     | _ => die usage
   cmds <- the (IO (Maybe Commands)) $ case cmdFile of
             Nothing => pure Nothing
@@ -571,7 +831,9 @@ main = do
   size <- rawSize b
   Right items <- scanItems b size
     | Left err => refuse "cannot split \{input}: \{err}"
-  Right l <- layout b target items
+  globals <- if stable then stableNames b items else pure empty
+  let rewriting = if renumber || stable || dropC then Just (MkRewrite renumber globals (not dropC)) else Nothing
+  Right l <- layout b rewriting target items
     | Left err => refuse "cannot split \{input}: \{err}"
   ignore (createDir outDir)
   Just here <- currentDir
@@ -602,7 +864,7 @@ main = do
     pure ()
   where
     usage : String
-    usage = "usage: c-split [--part-bytes N] [--commands FILE.cmd] INPUT.c OUTDIR"
+    usage = "usage: c-split [--part-bytes N] [--commands FILE.cmd] [--renumber-locals] [--stable-names] [--drop-comments] INPUT.c OUTDIR"
 
     stemOf : String -> String
     stemOf path =

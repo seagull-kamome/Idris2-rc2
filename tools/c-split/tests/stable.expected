@@ -1,0 +1,36 @@
+#define RC2SPLIT_LOCAL __attribute__((visibility("hidden")))
+#include <stdio.h>
+
+typedef struct { int tag; const char *text; } Value;
+
+RC2SPLIT_LOCAL int twice_he54f3cb2(int var_0);
+RC2SPLIT_LOCAL int sum_colon_go_h2f9d188d(int var_0, int var_1);
+RC2SPLIT_LOCAL const char *label_hbe0a66fc(void);
+extern RC2SPLIT_LOCAL Value const constcon_h45fbd54c ;
+typedef  struct { int n; int k; } rc2split_t_constcon_hb9a8f655;
+extern RC2SPLIT_LOCAL rc2split_t_constcon_hb9a8f655 const constcon_hb9a8f655 ;
+
+
+RC2SPLIT_LOCAL Value const constcon_h45fbd54c = { 1, "seventy-seven" };
+RC2SPLIT_LOCAL rc2split_t_constcon_hb9a8f655 const constcon_hb9a8f655 = { 2, 3 };
+
+RC2SPLIT_LOCAL int twice_he54f3cb2(int var_0)
+{
+    return var_0 * 2;    
+}
+
+RC2SPLIT_LOCAL int sum_colon_go_h2f9d188d(int var_0, int var_1)
+{
+    return twice_he54f3cb2(var_0) + var_1 + constcon_hb9a8f655.n;
+}
+
+RC2SPLIT_LOCAL const char *label_hbe0a66fc(void)
+{
+    return constcon_h45fbd54c.text;
+}
+
+int main(void)
+{
+    printf("%d %s %d\n", sum_colon_go_h2f9d188d(constcon_hb9a8f655.k, 1), label_hbe0a66fc(), constcon_h45fbd54c.tag);
+    return 0;
+}
