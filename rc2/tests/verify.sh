@@ -14,6 +14,7 @@
 #
 # Usage: ./verify.sh [--skip-build] [--no-valgrind]
 #                     [--valgrind-all] [--regen-expected] [--directive VALUE]...
+#                     [--only PATTERN]... [--group NAME]... [--tsan] [--refc-suite]
 #
 # Must be run from a shell whose PATH already provides everything this
 # run needs. This script makes no internal nix-shell calls of its own (see
@@ -41,6 +42,21 @@
 #   --no-refc-suite    Skip the refc-suite pass (its programs never see
 #                       --directive, so a run that only varies directives
 #                       gains nothing from it; see nopass.sh).
+#   --only PATTERN     Run only the smoke tests whose name matches PATTERN
+#                       (a bash glob such as 'Test193*', or a bare number:
+#                       '193' means Test193<non-digit>...; repeatable, and
+#                       commas separate several). A pattern that matches
+#                       nothing is an error. Selecting tests also skips the
+#                       whole-suite passes (refc-suite, tsan, cell pool,
+#                       libraries) unless asked for with --refc-suite /
+#                       --tsan; valgrind then runs on the selected
+#                       tests that are leak-sensitive (all of them with
+#                       --valgrind-all). The build still runs (use
+#                       --skip-build to avoid it).
+#   --group NAME       Run only the tests of a named group ('leak': the
+#                       leak-sensitive subset valgrind runs). Repeatable;
+#                       with --only, a test must be in both.
+#   --tsan, --refc-suite  Run that pass although tests were selected.
 #
 # TEST_TIMEOUT=SECONDS (env var, default 60) -- how long one run of a
 # test program may take before it is killed and reported as timed out,
@@ -167,6 +183,11 @@ SKIP_BUILD=0
 DO_VALGRIND=1
 DO_TSAN=1
 DO_REFC_SUITE=1
+SELECTING=0
+ONLY_PATTERNS=()
+GROUPS_WANTED=()
+FORCE_TSAN=0
+FORCE_REFC_SUITE=0
 VALGRIND_ALL=0
 REGEN_EXPECTED=0
 TEST_TIMEOUT="${TEST_TIMEOUT:-60}"
@@ -180,10 +201,21 @@ while [ $# -gt 0 ]; do
         --no-refc-suite) DO_REFC_SUITE=0; shift ;;
         --valgrind-all) VALGRIND_ALL=1; shift ;;
         --regen-expected) REGEN_EXPECTED=1; shift ;;
+        --only) [ $# -ge 2 ] || { echo "--only needs a pattern" >&2; exit 2; }
+                IFS=, read -ra _p <<< "$2"; ONLY_PATTERNS+=("${_p[@]}"); SELECTING=1; shift 2 ;;
+        --group) [ $# -ge 2 ] || { echo "--group needs a name" >&2; exit 2; }
+                GROUPS_WANTED+=("$2"); SELECTING=1; shift 2 ;;
+        --tsan) FORCE_TSAN=1; shift ;;
+        --refc-suite) FORCE_REFC_SUITE=1; shift ;;
         --directive) EXTRA_DIRECTIVES+=("$2"); shift 2 ;;
         *) echo "unknown argument: $1" >&2; exit 2 ;;
     esac
 done
+
+if [ "$SELECTING" -eq 1 ]; then
+    [ "$FORCE_TSAN" -eq 1 ] || DO_TSAN=0
+    [ "$FORCE_REFC_SUITE" -eq 1 ] || DO_REFC_SUITE=0
+fi
 
 # Both rc2 itself (the "Build" step below) and --regen-expected's own
 # real-refc reference compile use whichever `idris2` is first on PATH --
@@ -458,6 +490,44 @@ declare -A KNOWN_LEAK_BYTES=( )
 is_in() { local x; for x in $2; do [ "$x" = "$1" ] && return 0; done; return 1; }
 
 ALL_TESTS="$(cd "$RC2_DIR/tests" && ls -d Test*/ 2>/dev/null | sed 's#/$##' | sort)"
+if [ "$SELECTING" -eq 1 ]; then
+    selected=""
+    for g in "${GROUPS_WANTED[@]}"; do
+        case "$g" in
+            leak) ;;
+            *) echo "unknown group: $g (known: leak)" >&2; exit 2 ;;
+        esac
+    done
+    for name in $ALL_TESTS; do
+        if [ "${#GROUPS_WANTED[@]}" -gt 0 ] && ! is_in "$name" "$LEAK_SENSITIVE_TESTS"; then
+            continue
+        fi
+        if [ "${#ONLY_PATTERNS[@]}" -gt 0 ]; then
+            hit=0
+            for p in "${ONLY_PATTERNS[@]}"; do
+                case "$p" in
+                    *[!0-9]*) [[ $name == $p ]] && hit=1 ;;
+                    *) [[ $name =~ ^Test$p([^0-9]|$) ]] && hit=1 ;;
+                esac
+            done
+            [ "$hit" -eq 1 ] || continue
+        fi
+        selected="$selected $name"
+    done
+    for p in "${ONLY_PATTERNS[@]}"; do
+        found=0
+        for name in $selected; do
+            case "$p" in
+                *[!0-9]*) [[ $name == $p ]] && found=1 ;;
+                *) [[ $name =~ ^Test$p([^0-9]|$) ]] && found=1 ;;
+            esac
+        done
+        [ "$found" -eq 1 ] || { echo "error: --only '$p' matches no test (with the given --group)" >&2; exit 2; }
+    done
+    [ -n "$selected" ] || { echo "error: no test selected" >&2; exit 2; }
+    ALL_TESTS="$(echo $selected | tr ' ' '\n')"
+    echo "Selected $(echo "$ALL_TESTS" | wc -l) test(s): $(echo $ALL_TESTS)"
+fi
 TIMED_OUT_TESTS=""
 
 for name in $ALL_TESTS; do
@@ -661,6 +731,7 @@ if [ "$DO_TSAN" -eq 1 ]; then
     done < <("$SCRIPT_DIR/tsan.sh" 2>&1)
 fi
 
+if [ "$SELECTING" -eq 0 ]; then
 echo
 echo "=== cell pool stress (pool/run.sh) ==="
 while IFS= read -r line; do
@@ -680,9 +751,11 @@ while IFS= read -r line; do
         *) echo "$line" ;;
     esac
 done < <("$SCRIPT_DIR/library/run.sh" 2>&1)
+fi
 
 echo
 echo "== $pass passed, $known known (pre-existing, see KNOWN-BUGS.md), $fail failed =="
+[ "$SELECTING" -eq 1 ] && echo "(only the selected smoke tests were run: --only/--group)"
 if [ "$fail" -gt 0 ] || [ "$refc_suite_status" -ne 0 ]; then
     [ "${#failed_names[@]}" -gt 0 ] && echo "Failed: ${failed_names[*]}"
     exit 1

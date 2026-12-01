@@ -16,6 +16,10 @@ them; its header comment says how to run one by hand.
    error or on any leak (`KNOWN_LEAK_BYTES` is empty).
 5. **tsan**: the threaded tests under ThreadSanitizer (`tsan.sh`).
 
+To run some tests only: `./verify.sh --only 193`, `--only 'Test13*'` or
+`--group leak` (repeatable; see the header of `verify.sh`). The selected run
+skips refc-suite, tsan, the cell pool and the library checks.
+
 A smoke test's output is checked one of two ways:
 
 | mark | expected output |
