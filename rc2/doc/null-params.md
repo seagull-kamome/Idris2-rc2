@@ -54,6 +54,13 @@ to 9,495, the `dup`/`drop` calls in the C from 150,840 to 149,406, and the
 `let`s used only at a world position from 71 to 9. The functions that get
 a worker only for this add 190 KB of C (the object's text is 3 KB larger).
 
+The value of such a `let` may `dup` or drop first: when this analysis runs,
+before `DupMerge` moves the `dup` out, a rename is often
+`let x = (dup p; p)`, and it names `p` all the same. `Core.TTC`'s
+`toBuf (WithData fs a)` passes its world on that way, to `Core.Binary.Prims.tag`
+and `toBuf FC`. Until this was seen, its world stayed `Boxed` and a `dup`
+of it went with every such call.
+
 Functions merged by `MutualLoop` are left out. `--directive nonullparams`
 turns the analysis off.
 

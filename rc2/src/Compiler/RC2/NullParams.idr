@@ -71,12 +71,22 @@ record Fn where
 ||| The boxed `let`s of `body` that only rename a parameter of `params`, or a
 ||| local that does, mapped to that parameter: the local is passed on in
 ||| the parameter's place, so a site that passes it passes the parameter.
+||| The value may `dup` or drop first (`let x = (dup p; p)`, before
+||| `DupMerge` moves the `dup` out): the value is still `p`.
 paramAliases : List LocalId -> RCExp -> SortedMap LocalId LocalId
 paramAliases params body = go (fromList (map (\p => (p, p)) params)) body
   where
+    renamed : RCExp -> Maybe LocalId
+    renamed (RDup _ _ _ e) = renamed e
+    renamed (RDrop _ _ e) = renamed e
+    renamed (RV _ (RCLoc y)) = Just y
+    renamed _ = Nothing
+
     go : SortedMap LocalId LocalId -> RCExp -> SortedMap LocalId LocalId
-    go acc (RLet _ x RBoxed (RV _ (RCLoc y)) body) =
-        go (maybe acc (\p => insert x p acc) (lookup y acc)) body
+    go acc e@(RLet _ x RBoxed value body) =
+        case renamed value >>= \y => lookup y acc of
+             Just p => go (insert x p acc) body
+             Nothing => foldl go acc (children e)
     go acc e = foldl go acc (children e)
 
 ||| The functions some reference to which is not a call or a partial
