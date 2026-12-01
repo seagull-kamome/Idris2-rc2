@@ -393,6 +393,13 @@ rc2base's `idris2rc2_fork_join`) therefore go through one function,
   once with glibc's 2 MB stacks and 50 with 16 MB, and a second try
   made that 55, since the address space the earlier threads took stays
   taken. `IDRIS2RC2_THREAD_STACK=0` (or `2M`) gives the 85 back.
+- **Where memory is not overcommitted** (`vm.overcommit_memory=2`), a
+  stack is not address space only: a writable private mapping counts in
+  full against the commit limit whether its pages are touched or not.
+  Each thread's stack size then counts there as memory would, so under
+  `ulimit -s unlimited` the 16 MB can let fewer threads start than
+  glibc's 2 MB did. Such a machine runs with a smaller
+  `IDRIS2RC2_THREAD_STACK`.
 
 The main thread's stack is the limit's, as for any C program; the runtime
 does not move it.
