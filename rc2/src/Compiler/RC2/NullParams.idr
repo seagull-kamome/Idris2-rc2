@@ -68,13 +68,27 @@ record Fn where
   ||| A boxed `let x = p` with `p` a parameter (or such an `x`), as `x -> p`.
   aliases : SortedMap LocalId LocalId
 
+||| A loop slot can receive a different value on every continue. A join
+||| parameter receives a value at each jump. An earlier let with the same id
+||| establishes no whole-function alias for either binder.
+reboundSlots : SortedSet LocalId -> RCExp -> SortedSet LocalId
+reboundSlots found e =
+    let slots = case e of
+                     RLoop _ ps _ _ _ => map fst ps
+                     RJoin _ _ ps _ _ => map fst ps
+                     _ => []
+    in foldl reboundSlots (foldl (flip insert) found slots) (children e)
+
 ||| The boxed `let`s of `body` that only rename a parameter of `params`, or a
 ||| local that does, mapped to that parameter: the local is passed on in
 ||| the parameter's place, so a site that passes it passes the parameter.
 ||| The value may `dup` or drop first (`let x = (dup p; p)`, before
 ||| `DupMerge` moves the `dup` out): the value is still `p`.
 paramAliases : List LocalId -> RCExp -> SortedMap LocalId LocalId
-paramAliases params body = go (fromList (map (\p => (p, p)) params)) body
+paramAliases params body =
+    let rebound = reboundSlots empty body
+        fixed = filter (\p => not (contains p rebound)) params
+    in go rebound (fromList (map (\p => (p, p)) fixed)) body
   where
     renamed : RCExp -> Maybe LocalId
     renamed (RDup _ _ _ e) = renamed e
@@ -82,12 +96,12 @@ paramAliases params body = go (fromList (map (\p => (p, p)) params)) body
     renamed (RV _ (RCLoc y)) = Just y
     renamed _ = Nothing
 
-    go : SortedMap LocalId LocalId -> RCExp -> SortedMap LocalId LocalId
-    go acc e@(RLet _ x RBoxed value body) =
+    go : SortedSet LocalId -> SortedMap LocalId LocalId -> RCExp -> SortedMap LocalId LocalId
+    go rebound acc e@(RLet _ x RBoxed value body) =
         case renamed value >>= \y => lookup y acc of
-             Just p => go (insert x p acc) body
-             Nothing => foldl go acc (children e)
-    go acc e = foldl go acc (children e)
+             Just p => go rebound (if contains x rebound then acc else insert x p acc) body
+             Nothing => foldl (go rebound) acc (children e)
+    go rebound acc e = foldl (go rebound) acc (children e)
 
 ||| The functions some reference to which is not a call or a partial
 ||| application built from a known argument list: such a function can be

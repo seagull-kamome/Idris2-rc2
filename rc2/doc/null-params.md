@@ -41,11 +41,18 @@ ids that are NULL-typed. Two sources:
    round a recursion stays unreported. All world: `TPrim WorldType`;
    otherwise `TErased` (both are NULL).
 
-In both, "a parameter" includes a local that only renames one
-(a boxed `let x = p`, or a renaming of such an `x`; `paramAliases`). The
-world often reaches the next call under such a name (`Test93ApplyFold`'s
-`step` passes it to itself so). Before this was followed, a world passed
-on through such a `let` stopped the analysis there. The parameter then
+In both analyses a boxed `let x = p` can carry information about the
+parameter through a chain of immutable renames. A loop slot takes its
+initial value on entry and a new value at each continue. A join parameter
+takes its value at each jump. A whole-function alias may cross either
+binder only when every incoming value denotes the same parameter.
+`paramAliases` conservatively excludes loop and join binder IDs from its
+initial parameter map and from newly recorded let-renames.
+`Test194LoopParamAlias` exercises a slot that carries a list on entry and
+the world after a continue.
+
+Before `paramAliases` followed immutable renames, the analysis stopped
+when a world was passed on through such a `let`. The parameter then
 stayed `Boxed`, and the `let` was left in the C as a `var_x = var_y;` that
 nothing read,
 since `Emit` writes `NULL` at a world position. On rc2-norepl, following

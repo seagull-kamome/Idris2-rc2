@@ -19,13 +19,16 @@ else
     fail "$applies apply(s) left in run in $TMP/${name}_rc2.rcexpr"
 fi
 
-# `step` passes its world on to the next `step` through a `let` that only
-# renames it (`let v = w`); NullParams follows such a rename, so the world
-# is NULL-typed, and the worker takes it no more (doc/null-params.md): its
-# parameters are the two `Int`s, neither boxed nor the world.
-world="$(awk '/^def \{idris2rc2_worker_Main_step/ { n++; if ($0 ~ /:Boxed"|%World/) bad++ } END{print (n > 0 && bad == 0) ? "ok" : "no"}' "$TMP/${name}_rc2.rcexpr")"
-if [ "$world" = "ok" ]; then
-    pass "NullParams through a rename -- step's worker takes only its two Ints"
+# The worker keeps the two native Int arguments. The world can be eliminated
+# if proven constant, or carried boxed across the loop in this fixture.
+if awk '
+    /^def \{idris2rc2_worker_Main_step_[0-9]+:[0-9]+\} / {
+        workers++
+        if ($0 ~ /args= \["v[0-9]+:Native Int", "v[0-9]+:Native Int"(, "v[0-9]+:Boxed")?\] ret=/) valid++
+    }
+    END { exit !(workers == 1 && valid == 1) }
+' "$TMP/${name}_rc2.rcexpr"; then
+    pass "step keeps two native Int arguments, with an optional boxed world"
 else
-    fail "step's worker takes the world, or a boxed parameter, in $TMP/${name}_rc2.rcexpr"
+    fail "unexpected step worker arguments in $TMP/${name}_rc2.rcexpr"
 fi
