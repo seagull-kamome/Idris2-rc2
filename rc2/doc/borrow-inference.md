@@ -60,3 +60,30 @@ that fixes the convention of every parameter over the call graph, an owned-conve
 definitions referenced indirectly, a place in the pipeline after `annotate` (the facts that decide it come from
 `Reuse`, `Loop` and `DualABI`), and a way for the 5,224 `dup`s of case fields, which collide with reuse. Still not
 adopted.
+
+## Counted again, on rc2's own IR too (2026-12-02)
+
+`rcexpr-lint --borrow-stats-direct` on the final IR of master at 6cab7797 (after #396), rc2-norepl (12,510
+definitions) and idris2-lsp (11,304). The last column is the table above (2026-11-13).
+
+| | rc2-norepl | idris2-lsp | idris2-lsp, 11-13 |
+|---|---|---|---|
+| `dup`/`drop`s in all | 214,764 | 181,300 | 246,595 |
+| borrowable parameters | 8,198 (23.5%) | 6,665 (22.2%) | 7,470 (24.3%) |
+| callee `drop`s removed | 13,881 | 11,272 | 13,608 |
+| caller `drop`s added | 6,759 | 5,538 | 6,953 |
+| net reduction | 12,757 (5.9%) | 9,930 (5.4%) | 11,579 (4.6%) |
+| net reduction in loops | +1,955 | +1,142 | +1,113 |
+| definitions needing an owned wrapper | 1,623 | 1,480 | 1,584 |
+| `dup`s of case fields, not counted | 5,884 | not recorded | 5,224 |
+
+With the rule as it was (a direct tail call is not an ordinary call): 9,696 (4.5%) on rc2-norepl, 7,886 (4.3%)
+on idris2-lsp. On rc2-norepl what blocks the rest is mostly a parameter passed to an owning position (13,832) and
+one stored in a constructor or closure (8,850).
+
+The number of `dup`/`drop`s fell by a quarter on idris2-lsp since 11-13 (`PushDown`, `DupMerge`, the NULL-typed
+parameters), and the share that borrowing could remove grew a little (4.6% to 5.4%). Taking `dup`/`drop` as
+about 19% of the instructions (measured before those changes, so now probably less), that is about 1.1% of the
+instructions on rc2-norepl and 1.0% on idris2-lsp (0.9% on 11-13), and wall time follows at less than half that
+rate, around 0.5%. The cost is the one listed above. Still not adopted. The tables are in
+`tmp/borrow/` (not in the repository).
