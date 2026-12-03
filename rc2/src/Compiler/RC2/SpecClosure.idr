@@ -93,6 +93,12 @@ lookupKnown bound (RCLoc i) = lookup i bound
 lookupKnown _ (RCConstPartial n missing caps) = Just (MkKnownClosure n missing caps)
 lookupKnown _ _ = Nothing
 
+-- A delayed cell owns its captures until it is forced or discarded. Only
+-- erase a statically immortal, empty unary closure from that ownership set.
+delayedMethod : RCLocal -> Maybe KnownClosure
+delayedMethod (RCConstPartial n 1 []) = Just (MkKnownClosure n 1 [])
+delayedMethod _ = Nothing
+
 ||| Every `Opportunity` in `e`, given `bound` from enclosing `RLet`s.
 collectOpportunities : Bound -> RCExp -> List Opportunity
 collectOpportunities bound (RLet _ var _ value body) =
@@ -102,6 +108,8 @@ collectOpportunities bound (RLet _ var _ value body) =
     in collectOpportunities bound value ++ collectOpportunities bound' body
 collectOpportunities bound (RAppName _ _ callee args) =
     mapMaybe (\(i, a) => map (MkOpportunity callee i) (lookupKnown bound a)) (zip [0 .. length args] args)
+collectOpportunities bound (RDelay _ _ thunk args@(_ :: _ :: _)) =
+    mapMaybe (\(i, a) => MkOpportunity thunk i <$> delayedMethod a) (zip [0 .. length args] args)
 collectOpportunities bound e = foldSubExprs (++) [] (collectOpportunities bound) e
 
 ------------------------------------------------------------------------
@@ -143,10 +151,12 @@ chainArgs _ _ _ = Nothing
 
 ||| See the doc's "Internal structure" -> "Self-recursive passthrough"
 ||| paragraph.
-selfPassthroughOccurrences : RCLocal -> (callee : Name) -> (argPos : Nat) -> RCExp -> Nat
-selfPassthroughOccurrences v callee argPos (RAppName _ _ n args) =
+selfPassthroughOccurrences : Bool -> RCLocal -> (callee : Name) -> (argPos : Nat) -> RCExp -> Nat
+selfPassthroughOccurrences _ v callee argPos (RAppName _ _ n args) =
     if n == callee && getAt argPos args == Just v then 1 else 0
-selfPassthroughOccurrences v callee argPos e = foldSubExprs (+) 0 (selfPassthroughOccurrences v callee argPos) e
+selfPassthroughOccurrences True v callee argPos (RDelay _ _ thunk args@(_ :: _ :: _)) =
+    if thunk == callee && getAt argPos args == Just v then 1 else 0
+selfPassthroughOccurrences allowDelay v callee argPos e = foldSubExprs (+) 0 (selfPassthroughOccurrences allowDelay v callee argPos) e
 
 ||| The `missing`-long apply chains rooted at `v` in `e`.
 chainCount : RCLocal -> Nat -> RCExp -> Nat
@@ -156,11 +166,15 @@ chainCount v missing e = (if isJust (chainArgs v missing e) then 1 else 0) + fol
 ||| `callee`'s own self passthrough at `argPos`: to another function, or
 ||| to `callee` at another position. See the doc's "Transitive
 ||| specialisation" -> "Forwarding as a third kind of use".
-forwardSites : RCLocal -> (callee : Name) -> (argPos : Nat) -> RCExp -> List (Name, Nat)
-forwardSites v callee argPos (RAppName _ _ n args) =
-    mapMaybe (\(q, a) => if a == v && not (n == callee && q == argPos) then Just (n, q) else Nothing)
-             (zip [0 .. length args] args)
-forwardSites v callee argPos e = foldSubExprs (++) [] (forwardSites v callee argPos) e
+forwardSites : Bool -> RCLocal -> (callee : Name) -> (argPos : Nat) -> RCExp -> List (Name, Nat)
+forwardSites allowDelay v callee argPos e = case e of
+  RAppName _ _ n args => sites n args
+  RDelay _ _ n args@(_ :: _ :: _) => if allowDelay then sites n args else []
+  _ => foldSubExprs (++) [] (forwardSites allowDelay v callee argPos) e
+ where
+  sites : Name -> List RCLocal -> List (Name, Nat)
+  sites n args = mapMaybe (\(q, a) => if a == v && not (n == callee && q == argPos) then Just (n, q) else Nothing)
+                          (zip [0 .. length args] args)
 
 ||| Total `RCExp` nodes in `e`: the callee-size measure for
 ||| `multiApplyMaxSize` and the `--directive timing` per-round size line.
@@ -180,8 +194,8 @@ multiApplyMaxSize = 16
 paramUses : Nat -> RCLocal -> Nat -> (callee : Name) -> (argPos : Nat) -> RCExp -> Maybe (List (Name, Nat))
 paramUses captured v missing callee argPos e =
     let chains = chainCount v missing e
-        fwds = forwardSites v callee argPos e
-        accounted = chains + selfPassthroughOccurrences v callee argPos e + length fwds
+        fwds = forwardSites (captured == 0 && missing == 1) v callee argPos e
+        accounted = chains + selfPassthroughOccurrences (captured == 0 && missing == 1) v callee argPos e + length fwds
         sizeOk = chains <= 1 || (captured == 0 && nodeCount e <= multiApplyMaxSize)
     in if accounted == countUsesR v e && sizeOk && (chains > 0 || not (null fwds)) then Just fwds else Nothing
 
@@ -208,13 +222,16 @@ rewriteApply paramVar targetName missing capturedParams = go
 rewriteSelfCall : (callee : Name) -> (argPos : Nat) -> (paramVar : LocalId) -> (cloneName : Name) -> (capturedParams : List LocalId) -> RCExp -> RCExp
 rewriteSelfCall callee argPos paramVar cloneName capturedParams = go
   where
+    redirect : (Name -> List RCLocal -> RCExp) -> Name -> List RCLocal -> RCExp
+    redirect make n args = case splitAt argPos args of
+      (before, RCLoc p :: after) =>
+        if n == callee && p == paramVar then make cloneName (before ++ map RCLoc capturedParams ++ after)
+                                        else make n args
+      _ => make n args
+
     go : RCExp -> RCExp
-    go (RAppName fc lazy n args) =
-        if n == callee && getAt argPos args == Just (RCLoc paramVar)
-           then case splitAt argPos args of
-                     (before, _ :: after) => RAppName fc lazy cloneName (before ++ map RCLoc capturedParams ++ after)
-                     _ => RAppName fc lazy n args
-           else RAppName fc lazy n args
+    go (RAppName fc lazy n args) = redirect (RAppName fc lazy) n args
+    go (RDelay fc reason thunk args@(_ :: _ :: _)) = redirect (RDelay fc reason) thunk args
     go e = mapSubExprs go e
 
 ||| Builds one specialized clone of `g` (`callee`; `paramVar`: the
@@ -267,6 +284,10 @@ buildClone callee argPos paramVar targetName missing capturedCount args retRep b
     rewriteForward : RCLocal -> RCExp -> RCExp
     rewriteForward known (RAppName fc lazy n as) =
         RAppName fc lazy n (map (\a => if a == RCLoc paramVar then known else a) as)
+    rewriteForward known e@(RDelay fc reason n as@(_ :: _ :: _)) =
+        if capturedCount == 0 && missing == 1
+           then RDelay fc reason n (map (\a => if a == RCLoc paramVar then known else a) as)
+           else e
     rewriteForward known e = mapSubExprs (rewriteForward known) e
 
 ------------------------------------------------------------------------
@@ -288,7 +309,7 @@ dropDeadEntryClosure d = d
 ||| One accepted clone: redirect a call to `callee` at `argPos` to
 ||| `cloneName` whenever the bound closure there resolves to `target`.
 RedirectEntry : Type
-RedirectEntry = (Nat, Name, Name)
+RedirectEntry = (Nat, Name, Nat, Name)
 
 ||| All accepted clones, keyed by `callee` -- built once across every
 ||| specialization key and applied in a single whole-program pass (see
@@ -304,18 +325,17 @@ RedirectTable = SortedMap Name (List RedirectEntry)
 redirectCallSitesTable : RedirectTable -> RCExp -> RCExp
 redirectCallSitesTable table = goBound empty
   where
-    tryEntries : Bound -> FC -> Maybe LazyReason -> Name -> List RCLocal -> List RedirectEntry -> RCExp
-    tryEntries bound fc lazy n args [] = RAppName fc lazy n args
-    tryEntries bound fc lazy n args ((argPos, target, cloneName) :: rest) =
+    tryEntries : (Name -> List RCLocal -> RCExp) -> (RCLocal -> Maybe KnownClosure) -> Name -> List RCLocal -> List RedirectEntry -> RCExp
+    tryEntries make known n args [] = make n args
+    tryEntries make known n args ((argPos, target, missing, cloneName) :: rest) =
         case splitAt argPos args of
-             (before, a :: after) =>
-                 case lookupKnown bound a of
-                      Just (MkKnownClosure t _ capturedArgs) =>
-                          if t == target
-                             then RAppName fc lazy cloneName (before ++ capturedArgs ++ after)
-                             else tryEntries bound fc lazy n args rest
-                      Nothing => tryEntries bound fc lazy n args rest
-             _ => tryEntries bound fc lazy n args rest
+          (before, a :: after) =>
+            case known a of
+              Just (MkKnownClosure t m captures) =>
+                if t == target && m == missing then make cloneName (before ++ captures ++ after)
+                                               else tryEntries make known n args rest
+              Nothing => tryEntries make known n args rest
+          _ => tryEntries make known n args rest
 
     goBound : Bound -> RCExp -> RCExp
     goBound bound (RLet fc var rep value body) =
@@ -325,8 +345,12 @@ redirectCallSitesTable table = goBound empty
         in RLet fc var rep (goBound bound value) (goBound bound' body)
     goBound bound (RAppName fc lazy n args) =
         case lookup n table of
-             Nothing => RAppName fc lazy n args
-             Just entries => tryEntries bound fc lazy n args entries
+          Just entries => tryEntries (RAppName fc lazy) (lookupKnown bound) n args entries
+          Nothing => RAppName fc lazy n args
+    goBound bound (RDelay fc reason thunk args@(_ :: _ :: _)) =
+        case lookup thunk table of
+          Just entries => tryEntries (RDelay fc reason) delayedMethod thunk args entries
+          Nothing => RDelay fc reason thunk args
     goBound bound e = mapSubExprs (goBound bound) e
 
 ------------------------------------------------------------------------
@@ -374,8 +398,8 @@ applySpecClosure prevTable done defs = do
     built <- maybeLogTimeOver timingEnabled 0 (pure "rc2: SpecClosure: buildAll (build + fold the clones)")
                (buildAll defOf caf done [] (map (\(k, opps) => (k, capturedOf opps)) keys))
     let accepted = acceptClosed done built
-    let table = foldl (\t, b => let (callee, argPos, target, _) = b.key
-                                in insertWith (++) callee [(argPos, target, b.name)] t)
+    let table = foldl (\t, b => let (callee, argPos, target, missing) = b.key
+                                in insertWith (++) callee [(argPos, target, missing, b.name)] t)
                       prevTable accepted
     let done' = foldl (\s, b => insert b.key s) done accepted
     -- `newClones ++ defs`, not `defs ++ newClones`: matches the
@@ -526,7 +550,7 @@ underAppSites v e = foldSubExprs (++) [] (underAppSites v) e
 
 ||| `forwardSites`, and the captures of `underAppSites`.
 constForwardSites : RCLocal -> (callee : Name) -> (argPos : Nat) -> RCExp -> List (Name, Nat)
-constForwardSites v callee argPos e = forwardSites v callee argPos e ++ underAppSites v e
+constForwardSites v callee argPos e = forwardSites False v callee argPos e ++ underAppSites v e
 
 ||| `Just` the forwarding sites of `p` iff every occurrence of it in `e`
 ||| is an `RConCase` scrutinee, a self-recursive passthrough at the same
@@ -540,7 +564,7 @@ constParamUses : RCLocal -> (callee : Name) -> (argPos : Nat) -> RCExp -> Maybe 
 constParamUses p callee argPos e =
     let uses = countUsesR p e
         scrut = scrutineeUses p e
-        passthrough = selfPassthroughOccurrences p callee argPos e
+        passthrough = selfPassthroughOccurrences False p callee argPos e
         fwds = constForwardSites p callee argPos e
     in if uses == scrut + passthrough + length fwds && (scrut > 0 || not (null fwds))
           then Just fwds
