@@ -43,13 +43,22 @@ ids that are NULL-typed. Two sources:
 
 In both analyses a boxed `let x = p` can carry information about the
 parameter through a chain of immutable renames. A loop slot takes its
-initial value on entry and a new value at each continue. A join parameter
-takes its value at each jump. A whole-function alias may cross either
-binder only when every incoming value denotes the same parameter.
-`paramAliases` conservatively excludes loop and join binder IDs from its
-initial parameter map and from newly recorded let-renames.
-`Test194LoopParamAlias` exercises a slot that carries a list on entry and
-the world after a continue.
+initial value on entry and a new value at each continue, and a join parameter
+takes its value at each jump, so a whole-function alias may cross such a binder
+only when every incoming value denotes the same parameter. In an ordinary loop
+they do (its slots are the function's parameters, each of one kind, whatever
+the continues compute). In a loop that `MutualLoop` merged (`stateLoop`: every
+`continue` feeds the first slot a constant, and the body dispatches on it) the
+slots are shared by position between the states, and one slot can carry a list
+in one state and the world in another (`Test194LoopParamAlias`). `paramAliases`
+leaves the ids of such a loop's slots, and of every join parameter, out of its
+initial parameter map and out of newly recorded let-renames; every other loop
+keeps its aliases. A loop that only looks like a merged one costs an
+optimisation, not correctness. On rc2-norepl the choice leaves the output
+unchanged; excluding every loop's slots (the first form of this fix) cost
++0.37% of the text and +0.5% of the `dup`/`drop` calls. `Test93ApplyFold`'s
+`step` is called from such a merged loop, so its world stays a boxed third
+parameter.
 
 Before `paramAliases` followed immutable renames, the analysis stopped
 when a world was passed on through such a `let`. The parameter then

@@ -19,8 +19,10 @@ else
     fail "$applies apply(s) left in run in $TMP/${name}_rc2.rcexpr"
 fi
 
-# The worker keeps the two native Int arguments. The world can be eliminated
-# if proven constant, or carried boxed across the loop in this fixture.
+# The worker keeps the two native Int arguments. `step` is called from `run`'s
+# loop, which `MutualLoop` merged: its slots are shared between the states, so a
+# world passed on from one is not provably the world (doc/null-params.md, "Loops
+# that share a slot"), and `step` may take it as a boxed third argument.
 if awk '
     /^def \{idris2rc2_worker_Main_step_[0-9]+:[0-9]+\} / {
         workers++

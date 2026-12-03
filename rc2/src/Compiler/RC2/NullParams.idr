@@ -68,13 +68,47 @@ record Fn where
   ||| A boxed `let x = p` with `p` a parameter (or such an `x`), as `x -> p`.
   aliases : SortedMap LocalId LocalId
 
-||| A loop slot can receive a different value on every continue. A join
-||| parameter receives a value at each jump. An earlier let with the same id
-||| establishes no whole-function alias for either binder.
+||| The `continue`s that belong to the loop whose body is `e` (a nested loop
+||| owns its own).
+ownContinues : RCExp -> List (List RCLocal)
+ownContinues (RLoopContinue _ args _) = [args]
+ownContinues (RLoop {}) = []
+ownContinues e = concatMap ownContinues (children e)
+
+||| A loop `MutualLoop` merged (and `LateInline` put into another function): its
+||| first slot is the state: every `continue` feeds it a constant
+||| (`rewriteGroupTailCalls`; the start is a constant too, but may be bound by a
+||| `let` by now) and the body dispatches on it. Its other slots are shared by position between the
+||| states, so one slot can hold a list in one state and the world in another
+||| (`doc/null-params.md`, "Loops that share a slot"). Any other loop has one
+||| kind of value in each slot, as the function whose parameters they are did.
+||| A loop that merely looks like this one is treated as it, which only costs
+||| an optimisation.
+stateLoop : List (LocalId, Rep) -> RCExp -> Bool
+stateLoop [] _ = False
+stateLoop ((state, _) :: _) body =
+    let conts = ownContinues body
+    in not (null conts) && all isConst conts && dispatches body
+  where
+    -- the merged body is `case state of 0 -> ..; 1 -> ..`
+    dispatches : RCExp -> Bool
+    dispatches e@(RConstCase _ (RCLoc x) _ _) = x == state || any dispatches (children e)
+    dispatches (RLoop {}) = False
+    dispatches e = any dispatches (children e)
+
+    isConst : List RCLocal -> Bool
+    isConst (RCConst _ :: _) = True
+    isConst _ = False
+
+||| The ids a whole-function alias must not run through: the slots of a loop
+||| that shares them between states (a different kind of value in each, so
+||| one alias cannot stand for them all), and the parameters of a join point
+||| (each jump gives a value). An earlier let with the same id establishes no
+||| alias for either.
 reboundSlots : SortedSet LocalId -> RCExp -> SortedSet LocalId
 reboundSlots found e =
-    let slots = case e of
-                     RLoop _ ps _ _ _ => map fst ps
+    let slots : List LocalId = case e of
+                     RLoop _ ps _ _ body => if stateLoop ps body then map fst ps else []
                      RJoin _ _ ps _ _ => map fst ps
                      _ => []
     in foldl reboundSlots (foldl (flip insert) found slots) (children e)
