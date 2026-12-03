@@ -963,3 +963,33 @@ bump a = modifyIORef r (+ cast a)     -- 拒否される
   (期待arityと、IOの戻りでworldを数えること、etaで簡約された本体の場合を書く)。(a)が本筋、(b)は最低限。
 - テスト: `rc2/tests/library`に、`do`で書いた`IO ()`の export(#405)がある。etaで簡約した形を
   足して通ることを確かめる(今は拒否される)。
+
+## 空のcaseが作れないことを、IRの型で保証する (2026-12-03)
+
+`RConCase`/`RConstCase`が、腕も defaultも持たない形を、型で作れなくする。今は、`RC.normalize`と
+`ConstFold`が空のcaseを`RCrash`にし、`rcexpr-lint`の`empty-case`が、テストで走ったプログラムのIRだけを
+検査している(`AGENT.md`の「Emitで変形しない」方針で、Emitは穴埋めをしない)。型にすれば、
+将来のパスが空のcaseを作ると、そのパスのコンパイルが通らなくなり、全経路が守られる。
+
+やり方(前例: `RLoop`の`sameLen`、`RAppNameRep`、`RFill`の消える`auto`の証明):
+
+```idris
+data NonEmptyCase : List a -> Maybe b -> Type where
+    HasAlt : NonEmptyCase (x :: xs) d      -- 腕が1つ以上ある
+    HasDef : NonEmptyCase xs (Just d)      -- または defaultがある
+RConCase : FC -> RCLocal -> (alts : List RConAlt) -> (def : Maybe RCExp)
+           -> {auto 0 ne : NonEmptyCase alts def} -> RCExp     -- RConstCaseも同じ
+```
+
+- 分解する側(位置で書くパターン、約250か所)は、暗黙のauto引数の影響を受けず、書き換え不要。
+- 組み立てる側が対象: `RConCase`/`RConstCase`を作る箇所、粗い数えで25か所以上
+  (`PushCon` 6、`RC` 4、`DualABI` 3、`Sink`、`RCExp`の`mapChildren`など)。見込みは30〜60か所。
+  腕を`map`で書き換えるだけの箇所は「`map`しても空でない」補題を渡す(`mapLoop`のような補助関数を
+  用意する)。腕を絞る箇所(`ConstFold`の`filter`)は空になる場合を分岐で処理する(すでに分岐している)。
+  取り込み口の`RC.normalize`は、腕と defaultの有無で場合分けして証明を作る。
+- `RCmpCase`は腕が必ず2つなので不要。`NamedCExp`(`NmConCase`)は上流の型なので変えない。
+- 残すもの: `rcexpr-lint`の`empty-case`(古いIRダンプや手書きのIRの検査)。
+- 費用: 半日から1日。検証は全件のビルドと`verify.sh`。引数名(`{ne}`)が組み立て側のパターンに
+  現れて少し見にくくなる。
+- 順序: 先に「空のcaseをcrashにする」PR(`RC.normalize`、`ConstFold`、lint、`AGENT.md`)を出し、
+  これはその後。着手前に、補題と補助関数の置き場所を決める。

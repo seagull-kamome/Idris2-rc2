@@ -1,0 +1,20 @@
+def EmptyConCase  (fun args= ["v1:Boxed"] ret= Boxed)
+  case v1 of
+
+def EmptyConstCase  (fun args= ["v1:Native Int"] ret= Boxed)
+  case v1 of
+
+def ConCaseWithDefault  (fun args= ["v1:Boxed"] ret= Boxed)
+  case v1 of
+    _builtin.NIL [nil] tag= Just 0 args= [] ->
+      [__]
+    _ ->
+      v1
+
+def ConstCaseWithAlt  (fun args= ["v1:Native Int"] ret= Boxed)
+  case v1 of
+    0 ->
+      [__]
+
+def CrashInstead  (fun args= ["v1:Boxed"] ret= Boxed)
+  crash "[rc2] a case with no alternatives"

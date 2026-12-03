@@ -67,6 +67,7 @@ data Consumer
 public export
 data AnomalyKind = UseAfterFree | DoubleDrop
                  | Leak | TokenLeak | OverConsume | LoopImbalance | BranchImbalance
+                 | EmptyCase
                  | Unknown String
                  -- `Leak`'s walk reports what it saw as well as what it found, for
                  -- `Borrow`: a reference spent (and how many the local still owns
@@ -84,6 +85,7 @@ Show AnomalyKind where
   show OverConsume = "over-consume"
   show LoopImbalance = "loop-imbalance"
   show BranchImbalance = "branch-imbalance"
+  show EmptyCase = "empty-case"
   show (Unknown what) = "unknown " ++ what
   show (Spent _ _ _ _) = "spent"
   show (Duped _ _) = "duped"
@@ -136,6 +138,12 @@ checkRead : String -> String -> OwnState -> RCLocal -> List Anomaly
 checkRead defName ctx st (RVar i) =
     if alive st i then [] else [MkAnomaly defName UseAfterFree i ctx]
 checkRead _ _ _ _ = []
+
+||| A case with no alternative and no default: rc2 turns it into a crash before any pass
+||| that rewrites it, so one in a dump is a pass that left it.
+emptyCase : String -> RCLocal -> List a -> Maybe b -> List Anomaly
+emptyCase dn sc [] Nothing = [MkAnomaly dn EmptyCase (case sc of RVar i => i; _ => 0) "case with no alternatives"]
+emptyCase _ _ _ _ = []
 
 checkReads : String -> String -> OwnState -> List RCLocal -> List Anomaly
 checkReads defName ctx st = concatMap (checkRead defName ctx st)
@@ -313,11 +321,13 @@ mutual
       in (joinArms stAfterDrop [(whenTrue, stTrue), (whenFalse, stFalse)], readAs ++ dropAs ++ trueAs ++ falseAs)
   walk dn st (RConCaseNode sc alts mDef) =
       let readAs = checkRead dn "case scrutinee" st sc
+                 ++ emptyCase dn sc alts mDef
           arms = map (\a => (a.altBody, walkConAlt dn st sc a)) alts
                    ++ maybe [] (\b => [(b, walk dn st b)]) mDef
       in (joinArms st (map (\(b, (s, _)) => (b, s)) arms), readAs ++ concatMap (snd . snd) arms)
   walk dn st (RConstCaseNode sc alts mDef) =
       let readAs = checkRead dn "case scrutinee" st sc
+                 ++ emptyCase dn sc alts mDef
           arms = map (\b => (b, walk dn st b)) (map (.altBody) alts ++ toList mDef)
       in (joinArms st (map (\(b, (s, _)) => (b, s)) arms), readAs ++ concatMap (snd . snd) arms)
   walk dn st (RPrim _) = (st, [])

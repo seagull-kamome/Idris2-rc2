@@ -849,8 +849,7 @@ foldConst caf env (RConstCase fc sc alts mDef) =
                      ([], Just d) => foldConst caf envDef d
                      -- An enclosing default is past every alt and there is no
                      -- default: no value reaches it.
-                     ([], Nothing) => if null alts then RConstCase fc sc' [] Nothing
-                                         else RCrash fc "[rc2] ConstFold: no alt of this case can be reached"
+                     ([], Nothing) => RCrash fc "[rc2] ConstFold: no alt of this case can be reached"
                      _ => RConstCase fc sc' (map (foldConstConstAlt caf env) live) (map (foldConst caf envDef) mDef)
   where
     aliasOf : RCLocal -> RCLocal
