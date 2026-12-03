@@ -832,3 +832,39 @@ section 9) and comparisons and cases on it fold (`doc/const-caf-fold.md`,
 "String literals"), but `isWindows` is `os \`elem\` [...]`: a `loop` over a
 constant list after inlining, which nothing unrolls. Its cost is one `memoize`d
 evaluation of the CAF. A fold of a loop over a constant list would fix it.
+
+## NullParams: 世界の検出を取り戻す(#403の費用) (2026-12-03)
+
+#403(依存型で、ある分岐では値、別の分岐ではworldを受け取る引数のクラッシュを直した)は正しいが、
+世界の検出を大きく狭めた。rc2-norepl(同じソースを#403の前後のコンパイラで変換):
+
+- `Native %World`の登場 2,134 → 378、ワーカー 3,002 → 2,469(−533)、`IDRIS2RC2_World *`引数 1,792 → 410、
+  dup/dropの呼び出し 150,394 → 153,166(+1.8%)、text +71KB(+0.47%)。
+- 原因: 「foreignのworld位置に渡された変数はworld」という型による後ろ向きの推論を、
+  「入口で安定した引数が、どの経路でも最初のeagerな呼び出しのworld位置に渡される」場合だけに
+  狭めたため。IO風の関数は、worldを最初の呼び出しで渡したあとは新しいworldで続けるので
+  条件に合わないものが多い。あわせて#396の`nullHeldParams`(ラッパーのboxedなworldをnativeにする)を
+  「全引数を順にワーカーへそのまま転送する場合」だけにしたため、そのdropも戻った。
+
+精密化の案(まだ実装していない。推測で、測っていない): パラメータがworldである条件を
+「その変数(と別名)の使われ方が、すべてworld位置への受け渡しか、dup/dropだけ」とする(使われ方の
+不動点。foreignのworld位置とすでにworldと分かった位置から始める)。依存型の例は、一方の分岐で
+値として返す使われ方があるので除外できる。普通のIOの関数は、worldを他の呼び出しのworld位置に
+渡すだけなので残るはず。守りは`Test195DependentWorld`と`Test194LoopParamAlias`。
+測り方: `rc2/tests/verify.sh --only 195,194,93,129`、rc2-norepl の上の数字を同じソースで比べる。
+
+状態ループ(`MutualLoop`で併合したループ)のスロットだけを別名表から外す精密化は、#410で試して閉じた
+(コミット`064b989c`、`refs/pull/410/head`)。判定は`NullParams.stateLoop`: ループのすべての`continue`が
+先頭のスロットに定数を渡し(少なくとも1つあり)、本体がその先頭スロットで`RConstCase`する。
+#401の全ループ除外(rc2-norepl: text +0.37%、dup/drop +0.5%)を取り戻し、#403より前のmasterとは
+IR・Cが完全に同じだった。#403の後では、取り戻せるのは text −6.9KB(0.05%)、dup/drop −280(0.18%)に
+縮んだので、閉じた。レビューの指摘が2つある:
+
+- 普通のループのスロットは「1種類の値だけを持つ」とは限らない。型を決める引数が反復ごとに変わる依存型の
+  再帰では、同じスロットが入口ではworld、途中では文字列になりうる。そのとき別名のおかげで呼び出し先の
+  引数が誤ってNULL型になる(再現はしていない)。#401の全ループ除外はこれも防ぐ。
+- `Test93ApplyFold`の検査は、別名を除外してもしなくても通るので、「普通のループは別名を保つ」ことを
+  固定できていない。固定するなら、`step`のワーカーが第3引数を持たないことを要求する、別のテストが要る。
+
+使われ方の不動点で世界を取り戻すとき(上)に、ループのスロットの扱い(`worldUse`の`RLoop`の節、
+`paramAliases`)もまとめて見直す。`stateLoop`の判定はそのとき使える。
