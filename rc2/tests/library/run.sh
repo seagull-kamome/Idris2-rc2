@@ -27,15 +27,23 @@ for kind in static shared; do
     if [ -f "$OUT/$kind/build/exec/lib$1.$ext" ]; then pass "$kind library $1 built"; else fail "$kind library $1 not built, see $OUT/$kind/$1.log"; continue; fi
     # only the exported functions are visible: everything else is static
     nm -g --defined-only "$OUT/$kind/build/exec/lib$1.$ext" | awk '$2 ~ /^[TDBR]$/ {print $3}' | sort > "$OUT/$kind/$1.syms"
-    case $1 in addlib) printf 'libadd_two\nlibgreet\nlibtotal\n' ;; *) printf 'lib2_add_two\nlib2_greet\nlib2_total\n' ;; esac | sort > "$OUT/$kind/$1.want"
+    case $1 in addlib) printf 'libadd_to\nlibadd_two\nlibbump\nlibcount\nlibgreet\nlibtotal\n' ;; *) printf 'lib2_add_to\nlib2_add_two\nlib2_bump\nlib2_count\nlib2_greet\nlib2_total\n' ;; esac | sort > "$OUT/$kind/$1.want"
     check "$kind library $1 exports only its %export functions" "$OUT/$kind/$1.want" "$OUT/$kind/$1.syms"
   done
+done
+
+# the generated header declares the IO () exports as `void`, the world not among the arguments
+for kind in static shared; do
+  hdr="$OUT/$kind/build/exec/addlib.h"
+  if grep -Eq '^void libbump\(void\);' "$hdr" && grep -Eq '^void libadd_to\(int32_t( [a-z_0-9]+)?, int32_t( [a-z_0-9]+)?\);' "$hdr"; then pass "$kind addlib.h declares the IO () exports as void"; else fail "$kind addlib.h: prototypes of the IO () exports, see $hdr"; grep -n 'libbump\|libadd_to' "$hdr"; fi
 done
 
 cat > "$OUT/host.want" <<'WANT'
 42 3
 hello, world / hi, world
 12345678901000001
+41
+-2
 WANT
 
 # the static libraries into one C program: the same internal names in both, no clash

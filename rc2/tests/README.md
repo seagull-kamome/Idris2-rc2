@@ -129,6 +129,7 @@ program's generated C.
 | `Test113DeepRecursion/ClosureCtx` | difference lists as chains of cells (`doc/closure-accumulator.md`) | refc valgrind |
 | `Test113DeepRecursion/TeardownDeep` | dropping a million-long structure without recursing per cell | refc valgrind |
 | `Test194LoopParamAlias` | a loop slot that later receives the world preserves the incoming list and its IORef writes | refc valgrind |
+| `Test195DependentWorld` | a closure takes a string on one branch and the FFI world on the other | refc valgrind |
 
 ## Closures
 

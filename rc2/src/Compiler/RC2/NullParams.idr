@@ -64,6 +64,7 @@ record Fn where
   ident : Int
   name : Name
   params : List LocalId
+  body : RCExp
   facts : List Fact
   ||| A boxed `let x = p` with `p` a parameter (or such an `x`), as `x -> p`.
   aliases : SortedMap LocalId LocalId
@@ -167,12 +168,77 @@ meet Bot _ = Bot
 meet _ Bot = Bot
 meet (Is a) (Is b) = if a == b then Is a else Is TErased
 
-||| Parameter positions (`%foreign` slots, then parameters found to reach
-||| one) that are the world by type, so also in a function that escapes. A
-||| variable has one type, so a parameter passed at such a position is the
-||| world whatever else reads it.
-worldPositions : SortedMap Name Int -> List (Name, RCDef) -> List Site -> SortedMap Int (SortedSet Nat)
-worldPositions ids defs sites =
+||| Evidence about an entry argument must hold for every invocation, including
+||| closure entries. A stuck dependent type can denote different representations
+||| on different arms. Keep their alternatives until callee facts are known.
+data WorldUse = NoUse | Call Int (List (Nat, Nat)) | Both WorldUse WorldUse
+
+total
+bothUses : WorldUse -> WorldUse -> WorldUse
+bothUses NoUse _ = NoUse
+bothUses _ NoUse = NoUse
+bothUses x y = Both x y
+
+||| Which stable entry parameters are passed at the first eager call on each
+||| path. Only cross a let value known to return immediately; an arbitrary
+||| effect, crash or loop before the continuation can prevent the later call.
+total
+worldUse : SortedMap Name Int -> Fn -> WorldUse
+worldUse ids g = go g.body
+  where
+    paramIx : SortedMap LocalId Nat
+    paramIx = fromList [ (p, k) | (k, p) <- withIndex g.params ]
+
+    argPos : (Nat, RCLocal) -> Maybe (Nat, Nat)
+    argPos (k, RCLoc v) = map (k,) (lookup v g.aliases >>= (\p => lookup p paramIx))
+    argPos _ = Nothing
+
+    immediate : RCExp -> Bool
+    immediate (RV _ _) = True
+    immediate (RPrimVal _ _) = True
+    immediate (RErased _) = True
+    immediate (RDup _ _ _ e) = immediate e
+    immediate _ = False
+
+    mutual
+        go : RCExp -> WorldUse
+        go (RAppName _ Nothing n args) =
+            case (lookup n ids, mapMaybe argPos (withIndex args)) of
+                 (Just i, ps@(_ :: _)) => Call i ps
+                 _ => NoUse
+        go (RLet _ _ _ value body) = if immediate value then go body else go value
+        go (RDup _ _ _ body) = go body
+        go (RCmpCase _ _ _ [] left right) = bothUses (go left) (go right)
+        go (RConCase _ _ alts (Just def)) = conUses (go def) alts
+        go (RConstCase _ _ alts (Just def)) = constUses (go def) alts
+        go (RLoop _ _ _ [] body) = go body  -- g.aliases excludes its rebound slots
+        go _ = NoUse
+
+        conUses : WorldUse -> List RConAlt -> WorldUse
+        conUses def [] = def
+        conUses def (MkRConAlt _ _ _ _ body :: rest) = bothUses (go body) (conUses def rest)
+
+        constUses : WorldUse -> List RConstAlt -> WorldUse
+        constUses def [] = def
+        constUses def (MkRConstAlt _ body :: rest) = bothUses (go body) (constUses def rest)
+
+||| A call demands its callee's world positions. A branch demands only their
+||| intersection. A delay, partial application or path without a call demands none.
+total
+worldArgs : SortedMap Int (SortedSet Nat) -> WorldUse -> SortedSet Nat
+worldArgs _ NoUse = empty
+worldArgs typed (Call callee args) =
+    case lookup callee typed of
+         Nothing => empty
+         Just ks => SortedSet.fromList [ j | (k, j) <- args, contains k ks ]
+worldArgs typed (Both left right) = intersection (worldArgs typed left) (worldArgs typed right)
+
+||| Start at foreign world slots. Propagate only unconditional entry demands,
+||| so a world read guarded by a dependent case never reaches a caller.
+total
+worldPositions : SortedMap Name Int -> List (Name, RCDef) -> List Fn ->
+                 SortedMap LocalId (List NativeTy) -> List Site -> SortedMap Int (SortedSet Nat)
+worldPositions ids defs fns declared sites =
     let seeds : SortedMap Int (SortedSet Nat) := foldl (\acc => \case
             (n, MkRCForeign _ fargs _) =>
                 case (lookup n ids, mapMaybe (\case
@@ -181,28 +247,37 @@ worldPositions ids defs sites =
                      (Just i, ks@(_ :: _)) => insert i (SortedSet.fromList ks) acc
                      _ => acc
             _ => acc) SortedMap.empty defs
-        -- (caller, callee, [(argument position, caller's parameter position)])
-        -- for the sites that pass a parameter on
-        links : List (Int, Int, List (Nat, Nat)) :=
-            mapMaybe (\s => case mapMaybe (\case
-                                             (k, AParam j) => Just (k, j)
-                                             _ => Nothing) (withIndex s.args) of
-                                 [] => Nothing
-                                 kjs => Just (s.caller, s.callee, kjs)) sites
-    in grow links seeds
+        links = mapMaybe (\g => case (if null g.params then NoUse else worldUse ids g) of
+                                     NoUse => Nothing
+                                     use => Just (g.ident, use)) fns
+        -- For a formal independently declared to be the world, a conditional
+        -- or deferred use can nominate an optimization. Its declaration is
+        -- the entry evidence. Keep the existing scope: only follow positions
+        -- that lead to a foreign world slot.
+        shown : SortedMap Int (SortedSet Nat) := fromList (mapMaybe (\g =>
+            case mapMaybe (\(j, p) => if maybe False (elem worldTy) (lookup p declared) then Just j else Nothing) (withIndex g.params) of
+                 [] => Nothing
+                 js => Just (g.ident, SortedSet.fromList js)) fns)
+        declaredLinks = mapMaybe (\s => do
+            js <- lookup s.caller shown
+            let ps = mapMaybe (\case
+                                 (k, AParam j) => toMaybe (contains j js) (k, j)
+                                 _ => Nothing) (withIndex s.args)
+            if null ps then Nothing else Just (s.caller, Call s.callee ps)) sites
+        -- Each nonstationary round adds at least one of these formal positions.
+        fuel = sum (map (length . params) fns)
+    in grow fuel (declaredLinks ++ links) seeds
   where
-    size : SortedMap Int (SortedSet Nat) -> Nat
-    size m = sum (map (length . Prelude.toList) (SortedMap.values m))
+    step : SortedMap Int (SortedSet Nat) -> SortedMap Int (SortedSet Nat) -> (Int, WorldUse) -> SortedMap Int (SortedSet Nat)
+    step typed acc (caller, use) =
+        let ks = worldArgs typed use
+        in if null ks then acc else insertWith union caller ks acc
 
-    grow : List (Int, Int, List (Nat, Nat)) -> SortedMap Int (SortedSet Nat) -> SortedMap Int (SortedSet Nat)
-    grow links typed =
-        let next := foldl (\acc, (g, n, kjs) =>
-                              case lookup n typed of
-                                   Nothing => acc
-                                   Just ks => case [ j | (k, j) <- kjs, contains k ks ] of
-                                                   [] => acc
-                                                   js => insertWith union g (SortedSet.fromList js) acc) typed links
-        in if size next == size typed then typed else grow links next
+    grow : Nat -> List (Int, WorldUse) -> SortedMap Int (SortedSet Nat) -> SortedMap Int (SortedSet Nat)
+    grow Z _ typed = typed
+    grow (S fuel) links typed =
+        let next = foldl (step typed) typed links
+        in if next == typed then typed else grow fuel links next
 
 ||| For a function never entered with arguments this pass does not see: the
 ||| type of each parameter that every call and partial application passes
@@ -239,18 +314,21 @@ forwardStates arityOf typed sites =
 ||| world (by type, or because every caller passes it) or an erased value
 ||| (every caller passes it). `roots` are the names called from outside.
 export
-nullParamTable : (roots : List Name) -> List (Name, RCDef) -> SortedMap Name (SortedMap LocalId NativeTy)
-nullParamTable roots defs =
+nullParamTableFor : SortedMap LocalId (List NativeTy) -> (roots : List Name) -> List (Name, RCDef) -> SortedMap Name (SortedMap LocalId NativeTy)
+nullParamTableFor declared roots defs =
     let ids : SortedMap Name Int := numberNames (map fst defs)
         fns : List Fn := mapMaybe (\case
                                        (n, MkRCFun args _ _ body) =>
-                                           if isMutualLoopMerged n
-                                              then Nothing
-                                              else map (\i => MkFn i n (map fst args) (factsOf body)
-                                                                    (paramAliases (map fst args) body)) (lookup n ids)
+                                           -- A merged loop has heterogeneous input slots. Its callees
+                                           -- still receive real calls and escaping closures from its body.
+                                           let ps = if isMutualLoopMerged n then [] else map fst args
+                                               aliases = if null ps then empty else paramAliases ps body
+                                           in map (\i => MkFn i n ps body (factsOf body) aliases) (lookup n ids)
+                                       (n, MkRCError body) =>
+                                           map (\i => MkFn i n [] body (factsOf body) empty) (lookup n ids)
                                        _ => Nothing) defs
         sites : List Site := foldr (\g, acc => sitesOf ids g ++ acc) [] fns
-        typed : SortedMap Int (SortedSet Nat) := worldPositions ids defs sites
+        typed : SortedMap Int (SortedSet Nat) := worldPositions ids defs fns declared sites
         closed : SortedSet Int := SortedSet.fromList (map (.ident) fns) `difference` escaping ids roots fns
         closedSites : SortedMap Int (List Site) :=
             foldl (\acc, s => if contains s.callee closed
@@ -272,3 +350,8 @@ nullParamTable roots defs =
                       else case lookup g.ident states >>= getAt j of
                                 Just (Is ty) => Just ty
                                 _ => Nothing
+
+||| Analyse a program with no independently known parameter declarations.
+export
+nullParamTable : (roots : List Name) -> List (Name, RCDef) -> SortedMap Name (SortedMap LocalId NativeTy)
+nullParamTable = nullParamTableFor empty

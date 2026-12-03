@@ -432,7 +432,9 @@ toRCDefs strict directives incremental roots thunks preFolded0 = do
     sunk <- unlessOff [NoSink, NoApplyFold] directives sunkOnly $
         logTime 2 "rc2: Fold applied closures (after Sink)" $ pure (applyFoldApplied sunkOnly)
     dualABId <- unlessOff [NoDualABI] directives sunk $ logTime 2 "rc2: DualABI" $ do
-           let nullParams := if stageOff NoNullParams directives then SortedMap.empty else nullParamTable roots sunk
+           let declaredParams := maybe SortedMap.empty (\s => (the Strict s).params) strictML
+           let nullParams := if stageOff NoNullParams directives then SortedMap.empty
+                                else nullParamTableFor declaredParams roots sunk
            withNative <- logTime 3 "rc2: DualABI (workers)" $ applyDualABI strictML (not (stageOff NoBoolRet directives)) nullParams sunk
            -- doc/struct-return.md
            withWorkers <- unlessOff [NoStructReturn] directives withNative $
@@ -578,11 +580,11 @@ exportNfToCFType defs (NTCon _ n _ args) = do
          NS ns (UN (Basic nm)) => case (nm, map snd args) of
              ("IO", [arg]) =>
                  if ns == mkNamespace "PrimIO"
-                    then map CFIORes <$> (exportNfToCFType defs !(evalClosure defs arg))
+                    then ioResult arg
                     else pure Nothing
              ("IORes", [arg]) =>
                  if ns == mkNamespace "PrimIO"
-                    then map CFIORes <$> (exportNfToCFType defs !(evalClosure defs arg))
+                    then ioResult arg
                     else pure Nothing
              ("Ptr", [_])     => pure $ Just CFPtr
              ("AnyPtr", [])   => pure $ Just CFPtr
@@ -598,6 +600,18 @@ exportNfToCFType defs (NTCon _ n _ args) = do
                  pure $ Just (CFStruct sname [])
              _ => pure Nothing
          _ => pure Nothing
+  where
+    ioResult : Closure [] -> Core (Maybe CFType)
+    ioResult arg = do
+      ty <- evalClosure defs arg
+      let usual = map CFIORes <$> exportNfToCFType defs ty
+      case ty of
+        NTCon _ name _ [] => do
+          full <- toFullNames name
+          if full == NS (mkNamespace "Builtin") (UN (Basic "Unit"))
+             then pure (Just (CFIORes CFUnit))
+             else usual
+        _ => usual
 exportNfToCFType _ _ = pure Nothing
 
 ||| Peels every leading `Pi` off a normalized closed type, `Nothing` at
