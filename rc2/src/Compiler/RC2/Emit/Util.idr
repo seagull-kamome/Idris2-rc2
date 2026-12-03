@@ -1700,6 +1700,10 @@ export
 emitAltChain : {auto oft : Ref OutfileText Output}
             -> {auto il : Ref IndentLevel Nat}
             -> Sink -> (alt -> Core (String, List String)) -> (alt -> Core ()) -> Maybe (Core ()) -> List alt -> Core ()
+-- An empty elimination has no value to return or assign. End this path
+-- explicitly even when the preceding ownership drops are its only statements.
+emitAltChain _ _ _ Nothing [] =
+    emit emptyFC "abort(); /* empty rc2 case */"
 emitAltChain sink condExpr renderBody renderDefault alts = do
     let chained = chainsWithElse sink
     let (condAlts, tailAlt) = case (renderDefault, splitLast alts) of
