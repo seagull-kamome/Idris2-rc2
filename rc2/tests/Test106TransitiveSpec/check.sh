@@ -66,3 +66,24 @@ if [ "$lazyCalls" = "0" ]; then
 else
     fail "LazyFuncSpec: $lazyCalls call(s) to maybe/either left in $dump"
 fi
+
+# DelaySpec: a top-level function that a `delay` captures
+# (doc/speculative-closure-specialization.md, "A delayed cell"). The stream tail of `walk step n`
+# and Prelude's `countFrom` (the ranges `[k ..]`) are redirected to a clone specialised for the
+# constant step, whose cell holds only `n`; no `delay` is left that takes a constant closure at all.
+# A step that captures (`\x => x + k`, `[k, k + 2 ..]`) keeps the generic thunk.
+# `--directive nospecclosure` makes this FAIL by design.
+ds="Test106TransitiveSpec\\.DelaySpec"
+cloneDelays="$(grep -cE "delay Inf \{rc2_specClosure_Test106TransitiveSpec_DelaySpec_walk_[0-9]+:[0-9]+\} \[v[0-9]+\]" "$dump" || true)"
+constLeft="$(grep -cE "delay [A-Za-z]+ (${ds}\.\{walk:0\}|Prelude\.Types\.\{countFrom:0\}) \[[^]]*#[^],]*/1~closure(,|\])" "$dump" || true)"
+if [ "$cloneDelays" -ge 1 ] && [ "$constLeft" = "0" ]; then
+    pass "DelaySpec: $cloneDelays delay(s) of a walk clone holding only n, no delay of a constant closure left"
+else
+    fail "DelaySpec: clone delays $cloneDelays (expected >=1), delays with a constant closure left $constLeft (expected 0) in $dump"
+fi
+capturingLeft="$(grep -cE "delay [A-Za-z]+ ${ds}\.\{walk:0\} \[" "$dump" || true)"
+if [ "$capturingLeft" -ge 1 ]; then
+    pass "DelaySpec: the capturing step keeps the generic walk thunk ($capturingLeft delay(s))"
+else
+    fail "DelaySpec: expected the delay with a capturing closure to stay on the generic walk ($capturingLeft) in $dump"
+fi

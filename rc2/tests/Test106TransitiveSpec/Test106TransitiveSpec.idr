@@ -12,6 +12,7 @@ import Data.IORef
 import Test106TransitiveSpec.SpecIterate
 import Test106TransitiveSpec.LazyFuncSpec
 import Test106TransitiveSpec.MultiApplySpec
+import Test106TransitiveSpec.DelaySpec
 
 -- Applies the closure; the other two only forward it.
 applyAll : (Int -> Int) -> List Int -> List Int
@@ -74,3 +75,4 @@ main = do
   SpecIterate.runIt
   MultiApplySpec.run
   LazyFuncSpec.run
+  DelaySpec.run

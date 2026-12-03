@@ -786,6 +786,43 @@ of the calls) is not touched: it is not a known closure. Test:
 
 - Measured on idris2-lsp (32.4k definitions, 12.2k opportunities): flattening per-definition opportunity lists with `concatMap` (left-nested `++`) cost ~0.9s of the pass's own time; grouping into the map as collected avoids it. A per-key CAF-table rebuild and call-site redirect (O(distinct keys x program size)) was impractically slow and is done once per round instead.
 
+## A delayed cell (2026-12-04)
+
+A stream `walk step n = n :: walk step (step n)` captures both `step` and the next `n` in the
+`delay` of its tail, and Prelude's `countFrom` (the ranges `[n ..]` and `[n, m ..]`) is the same
+shape. Until then a known closure was recognised only as an argument of a named call
+(`RAppName`), so the `delay` kept the function in every cell and the thunk applied it through a
+closure call.
+
+`collectOpportunities` takes the arguments of an `RDelay` with at least two of them as well, and a
+closure qualifies there only when it is a constant closure that captures nothing and misses one
+argument (`delayedMethod`: `RCConstPartial n 1 []`). A delayed cell owns its captures until it is
+forced or discarded; erasing an immortal closure with no capture from it takes nothing from that
+ownership, and the other fields keep their order. The clone is built as for a call. The same
+reading of a delay as a use applies to the accounting of the parameter (`paramUses`: a
+self-passthrough and a forwarding site count in a delay when `captured == 0 && missing == 1`), to
+the redirect of the call sites (`redirectCallSitesTable`) and to `rewriteSelfCall`. A redirect
+matches the callee, the target and the number of arguments the closure misses
+(`RedirectEntry` carries `missing`), so a closure of another arity is not taken for it. A
+capturing closure (`\x => x + k`, the step of `[k, k + 2 ..]`) and a delay with one argument are
+left as they were.
+
+Measured, master (`9927bb60`) against the change:
+
+| program | master | with the change |
+|---|---|---|
+| `walk inc 0`, 20 M elements summed (time) | 1.60 to 1.62 s | 1.32 to 1.39 s |
+| the same, 2 M elements (instructions) | 1.527 G | 1.293 G (-15%) |
+| `sum (take 5 M [0 ..])` and `[0, 3 ..]` (time) | 1.37 to 1.40 s | 1.22 to 1.23 s |
+
+In the final IR of `rc2-norepl` 15 of 1,268 `delay`s take a constant closure with no capture; nine
+of them, all Prelude's `countFrom`, are redirected to clones (9 definitions more, the text 1 KB
+larger, `dup`/`drop` calls 7 more); the other six, in `parserCommandsForHelp`, have no second
+function to specialise on. Results are the same and valgrind finds nothing lost on the examples.
+Test: `Test106TransitiveSpec/DelaySpec` (`check.sh`: a `walk` clone is delayed with `n` alone, no
+`delay` of a constant closure is left, the capturing step keeps the generic thunk;
+`--directive nospecclosure` fails it).
+
 ## Closures that stay unspecialised: measured (2026-11-04)
 
 The counts below come from a script over the final IR of `rc2-norepl` (master
