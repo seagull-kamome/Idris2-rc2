@@ -23,6 +23,15 @@ int main(void) {
   mpz_clear(r);
   mpz_clear(a);
   mpz_clear(b);
+  // IO () and Int32 -> Int32 -> IO (): `void` functions, arguments narrowed, the world not among them
+  libbump();
+  libbump();
+  libadd_to(40, 2);
+  libadd_to(-5, 2);
+  printf("%ld\n", (long)libcount());
+  lib2_bump();
+  lib2_add_to(-5, 2);
+  printf("%ld\n", (long)lib2_count());
   idris2rc2_rtFinish();
   return 0;
 }
