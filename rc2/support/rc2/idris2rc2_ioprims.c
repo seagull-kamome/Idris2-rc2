@@ -263,3 +263,22 @@ void *idris2rc2_fork(IDRIS2RC2_Closure *fct) {
 // implementation lives in idris2rc2_fork, matching rc2's own naming
 // convention everywhere else.
 void *refc_fork(IDRIS2RC2_Closure *fct) { return idris2rc2_fork(fct); }
+
+// What Prelude.IO.prim__getStr (`getLine`) is sent to instead (Compiler/RC2/ForeignDivert.idr).
+// Upstream's `idris2_getStr` hands the caller a malloc'd `getline` buffer as a `char *`; the
+// generic wrapper copies it into a String and never frees it (8 KB a call), and `strlen`
+// ends the line at its first NUL. This reads the line, ends it at the first `\n` or `\r` as
+// upstream does, takes the String's length from the bytes read, and frees the buffer.
+// End of input gives the empty String, as upstream.
+IDRIS2RC2_Value *idris2rc2_getStrFixed(void) {
+  char *buf = NULL;
+  size_t cap = 0;
+  ssize_t n = getline(&buf, &cap, stdin);
+  size_t len = 0;
+  if (n > 0) {
+    while (len < (size_t)n && buf[len] != '\n' && buf[len] != '\r') len++;
+  }
+  IDRIS2RC2_Value *r = (IDRIS2RC2_Value *)idris2rc2_mkStringLen(buf != NULL ? buf : "", len);
+  free(buf);
+  return r;
+}

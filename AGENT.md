@@ -196,6 +196,13 @@ described in `.github/ci/README.md`.
   ends up staged.
 - TODO.mdには積み残しの課題を記録する。実装が済んでドキュメント化した項目は削除する。
 - ドキュメントを読めばわかる事はコードのコメントには書かず、参照リンクの記載に留める。
+- 最終出力段の Emit(`Compiler/RC2/Emit.idr`、`Emit/Util.idr`、`Emit/Foreign.idr`)ではコードを変形しない。
+  Emit は IR をそのまま C に写すだけにして、生成されるコードを変える処理(最適化、上流の不具合の回避、
+  特定の宣言だけの特例、文の追加や省略)は、すべて IR に対するパスとして書き、IR のダンプ
+  (`--directive dumprcexpr`)に現れるようにする。上流の宣言の差し替えは `ForeignDivert` が手本。
+  こうすれば変形が `rcexpr-lint` と IR の `check.sh` で検査でき、他のパスとの前後関係も見える。
+  Emit が前提にする不変条件(例: 空の `case` が来ない)は、前のパスで保証し、`rcexpr-lint` で検査する。
+  Emit の側で穴埋めはしない。Emit に今ある変形は負債として扱い、手を入れる機会にIR側へ移す。
 
 
 ## サブエージェント

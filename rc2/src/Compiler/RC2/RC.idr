@@ -294,6 +294,11 @@ mutual
                         (notInlinedStructFieldMarker ++ " prim__setField: struct/field name must be string literals")))))
     normalize fr (NmExtPrim fc p args) =
         bindMany fr args (\locs => pure $ RExtPrim fc Nothing p locs [])
+    -- A case with no alternative and no default has no value to give. Idris itself turns the
+    -- empty `case` of its source into a crash, so this is not expected; the IR never holds an
+    -- empty case (rcexpr-lint reports one), which the passes after this one rely on.
+    normalize fr (NmConCase fc _ [] Nothing) = pure $ RCrash fc "[rc2] a case with no alternatives"
+    normalize fr (NmConstCase fc _ [] Nothing) = pure $ RCrash fc "[rc2] a case with no alternatives"
     normalize fr (NmConCase fc sc alts mDef) =
         bindOne fr sc (\scl => do
             alts' <- traverse (normalizeConAlt fr) alts

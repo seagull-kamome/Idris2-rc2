@@ -387,11 +387,10 @@ takenApartFor tracked e = foldr union (here e) (map (takenApartFor tracked) (chi
 ||| Whether `ty`, chosen for `p` from some of its reads, is consistent with the typed reads and the cases, and
 ||| with what `p`'s declared type shows. A `p` that is shown has to be shown `ty`. One that is not is refused
 ||| when `closed`; otherwise a primitive type needs a read at it on every path (`must`: `mustReadsFor`), the
-||| world and an erased value pass (the evidence for them is `NullParams`': every caller passes one, or the
-||| value reaches a `%foreign` world position), and a pointer does not (it is chosen from the calls of some
-||| paths).
-fits : Maybe Strict -> SortedMap LocalId (SortedSet PrimType) -> SortedSet LocalId -> Lazy (Maybe (SortedMap LocalId (SortedSet PrimType))) -> LocalId -> NativeTy -> Bool
-fits strict reads apart must p ty =
+||| world and erased values require independent entry evidence from `NullParams`, and a pointer needs
+||| a declaration.
+fits : (knownNull : Bool) -> Maybe Strict -> SortedMap LocalId (SortedSet PrimType) -> SortedSet LocalId -> Lazy (Maybe (SortedMap LocalId (SortedSet PrimType))) -> LocalId -> NativeTy -> Bool
+fits knownNull strict reads apart must p ty =
     declared &&
     not (contains p apart) &&
     (let tys = maybe [] Prelude.toList (lookup p reads)
@@ -401,13 +400,13 @@ fits strict reads apart must p ty =
   where
     readOnEveryPath : Bool
     readOnEveryPath = case ty of
-                       TPrim WorldType => True
+                       TPrim WorldType => knownNull
                        TPrim t => maybe True (\m => maybe False (contains t) (lookup p m)) must
-                       TErased => True
+                       TErased => knownNull
                        _ => False
     declared : Bool
     declared = case strict of
-                    Nothing => True
+                    Nothing => not (nullTy ty) || knownNull
                     Just s => case lookup p s.params of
                                    Just shown => elem ty shown
                                    Nothing => not s.closed && readOnEveryPath
@@ -417,14 +416,22 @@ fits strict reads apart must p ty =
 ||| no branch takes it apart as a constructor with fields (`takenApartFor`), and its declared type, or failing
 ||| that a read on every path, shows the type (`fits`). `body` has to be the whole scope of the ids.
 ||| See rc2/doc/native-type-inference.md's "Types that depend on a value".
-export
-consistentNatives : Maybe Strict -> RCExp -> SortedMap LocalId NativeTy -> SortedMap LocalId NativeTy
-consistentNatives strict body chosen =
+filterNatives : (knownNull : Bool) -> Maybe Strict -> RCExp -> SortedMap LocalId NativeTy -> SortedMap LocalId NativeTy
+filterNatives knownNull strict body chosen =
     let ids = SortedSet.fromList (keys chosen)
         reads = primReadTypesFor ids body
         apart = takenApartFor ids body
         must = delay (mustReadsFor ids body)
-    in SortedMap.fromList (filter (\(p, ty) => fits strict reads apart must p ty) (SortedMap.toList chosen))
+    in SortedMap.fromList (filter (\(p, ty) => fits knownNull strict reads apart must p ty) (SortedMap.toList chosen))
+
+export
+consistentNatives : Maybe Strict -> RCExp -> SortedMap LocalId NativeTy -> SortedMap LocalId NativeTy
+consistentNatives = filterNatives False
+
+||| For entries already proved NULL by the whole-program null-parameter analysis.
+export
+consistentNullParams : Maybe Strict -> RCExp -> SortedMap LocalId NativeTy -> SortedMap LocalId NativeTy
+consistentNullParams = filterNatives True
 
 ||| `consistentNatives` for the one id `p`.
 export

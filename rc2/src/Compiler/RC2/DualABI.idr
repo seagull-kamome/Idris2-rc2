@@ -857,7 +857,7 @@ applyDualABI strict boolReturn nullTable defs = do
              let argIds = map fst args
                  params = paramEligibility strict argIds body
                  byCalls = callNativeParams strict ptrTable argIds body
-                 byNull = consistentNatives strict body (fromMaybe empty (lookup n nullTable))
+                 byNull = consistentNullParams strict body (fromMaybe empty (lookup n nullTable))
                  eligible = mapMaybe (\(p, mty) => case mty of
                                                          Just ty => Just (p, TPrim ty)
                                                          Nothing => map (p,) (lookup p byCalls <|> lookup p byNull)) params
@@ -1694,46 +1694,23 @@ nullTyOf (RNative ty) = toMaybe (nullTy ty) ty
 nullTyOf (RInlineNative ty) = toMaybe (nullTy ty) ty
 nullTyOf _ = Nothing
 
-||| The locals `e` passes at a `NULL`-typed position of a call to a worker,
-||| with that position's type.
-nullPassed : SortedMap LocalId NativeTy -> RCExp -> SortedMap LocalId NativeTy
-nullPassed acc e =
-    let acc' = case e of
-                    RAppNameRep _ n argReps _ _ args =>
-                        if isWorkerName n
-                           then foldl (\m, (r, a) => case (nullTyOf r, a) of
-                                                          (Just ty, RCLoc v) => insert v ty m
-                                                          _ => m) acc (zip argReps args)
-                           else acc
-                    _ => acc
-    in foldl nullPassed acc' (children e)
-
-||| `e` without the arguments at a `NULL`-typed position of a call to a
-||| worker, ownership aside: what is left for `nullHeldParams` to look at.
-nullArgsGone : RCExp -> RCExp
-nullArgsGone e =
-    case mapChildren nullArgsGone e of
-         e'@(RAppNameRep fc n argReps retRep postDrop args) =>
-             if isWorkerName n && any nullRep argReps
-                then let kept = filter (not . nullRep . fst) (zip argReps args)
-                     in RAppNameRep fc n (map fst kept) retRep postDrop (map snd kept)
-                                    {sameLen = trans (lengthMap kept) (sym (lengthMap kept))}
-                else e'
-         e' => e'
-
-||| The boxed parameters of a function that only ever hold `NULL`: each is
-||| passed at a `NULL`-typed position of a call to a worker, and otherwise
-||| only `dup`'d and dropped. By `NullParams`' rule a local passed where the
-||| world goes is the world, whoever calls the function, a closure too; an
-||| erased position is `NULL`-typed only when every caller passes `NULL`.
+||| A generated wrapper forwards all its formals in order in one eager worker
+||| call. A boxed argument at a NULL position therefore owns nothing on entry.
+||| A caller that dispatches or releases the value on another path keeps its
+||| original ownership. Its executed calls are handled locally by `dropNullArgs`.
+total
 nullHeldParams : List (LocalId, Rep) -> RCExp -> List (LocalId, NativeTy)
-nullHeldParams args body =
-    let passed = nullPassed empty body
-        cands = mapMaybe (\(p, r) => case r of
-                                          RBoxed => map (p,) (lookup p passed)
-                                          _ => Nothing) args
-        used = mentionedLocals (nullArgsGone (stripOwnership (fromList (map fst cands)) body))
-    in filter (\(p, _) => not (contains (RCLoc p) used)) cands
+nullHeldParams formals (RAppNameRep _ n reps _ _ actuals) =
+    if isWorkerName n && traverse local actuals == Just (map fst formals)
+       then mapMaybe (\case
+                         ((p, RBoxed), r) => map (p,) (nullTyOf r)
+                         _ => Nothing) (zip formals reps)
+       else []
+  where
+    local : RCLocal -> Maybe LocalId
+    local (RCLoc v) = Just v
+    local _ = Nothing
+nullHeldParams _ _ = []
 
 ||| Every call to a worker without the arguments at a `NULL`-typed position.
 ||| The positions are read off the call's own `argReps`, a copy of the
