@@ -244,10 +244,13 @@ nullParamTable roots defs =
     let ids : SortedMap Name Int := numberNames (map fst defs)
         fns : List Fn := mapMaybe (\case
                                        (n, MkRCFun args _ _ body) =>
-                                           if isMutualLoopMerged n
-                                              then Nothing
-                                              else map (\i => MkFn i n (map fst args) (factsOf body)
-                                                                    (paramAliases (map fst args) body)) (lookup n ids)
+                                           -- A merged loop has heterogeneous input slots. Its callees
+                                           -- still receive real calls and escaping closures from its body.
+                                           let ps = if isMutualLoopMerged n then [] else map fst args
+                                               aliases = if null ps then empty else paramAliases ps body
+                                           in map (\i => MkFn i n ps (factsOf body) aliases) (lookup n ids)
+                                       (n, MkRCError body) =>
+                                           map (\i => MkFn i n [] (factsOf body) empty) (lookup n ids)
                                        _ => Nothing) defs
         sites : List Site := foldr (\g, acc => sitesOf ids g ++ acc) [] fns
         typed : SortedMap Int (SortedSet Nat) := worldPositions ids defs sites
