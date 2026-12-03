@@ -578,11 +578,11 @@ exportNfToCFType defs (NTCon _ n _ args) = do
          NS ns (UN (Basic nm)) => case (nm, map snd args) of
              ("IO", [arg]) =>
                  if ns == mkNamespace "PrimIO"
-                    then map CFIORes <$> (exportNfToCFType defs !(evalClosure defs arg))
+                    then ioResult arg
                     else pure Nothing
              ("IORes", [arg]) =>
                  if ns == mkNamespace "PrimIO"
-                    then map CFIORes <$> (exportNfToCFType defs !(evalClosure defs arg))
+                    then ioResult arg
                     else pure Nothing
              ("Ptr", [_])     => pure $ Just CFPtr
              ("AnyPtr", [])   => pure $ Just CFPtr
@@ -598,6 +598,18 @@ exportNfToCFType defs (NTCon _ n _ args) = do
                  pure $ Just (CFStruct sname [])
              _ => pure Nothing
          _ => pure Nothing
+  where
+    ioResult : Closure [] -> Core (Maybe CFType)
+    ioResult arg = do
+      ty <- evalClosure defs arg
+      let usual = map CFIORes <$> exportNfToCFType defs ty
+      case ty of
+        NTCon _ name _ [] => do
+          full <- toFullNames name
+          if full == NS (mkNamespace "Builtin") (UN (Basic "Unit"))
+             then pure (Just (CFIORes CFUnit))
+             else usual
+        _ => usual
 exportNfToCFType _ _ = pure Nothing
 
 ||| Peels every leading `Pi` off a normalized closed type, `Nothing` at
