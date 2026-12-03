@@ -130,6 +130,7 @@ program's generated C.
 | `Test113DeepRecursion/TeardownDeep` | dropping a million-long structure without recursing per cell | refc valgrind |
 | `Test194LoopParamAlias` | a loop slot that later receives the world preserves the incoming list and its IORef writes | refc valgrind |
 | `Test195DependentWorld` | a closure takes a string on one branch and the FFI world on the other | refc valgrind |
+| `Test196GetLineOwnership` | `getLine` redirected to rc2's own `idris2rc2_getStrFixed`: no leaked buffer, lines end at the first newline or CR, a NUL inside a line is kept, end of input gives "" (`doc/fastpack-fix.md`) | saved valgrind |
 
 ## Closures
 

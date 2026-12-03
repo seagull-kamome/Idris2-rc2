@@ -244,14 +244,6 @@ emitForeignDef n ccs fargs ret = emitGenericForeignWrapper
              Just ty => if alwaysUnboxed ty then Nothing else Just varName
              Nothing => Just varName
 
-    -- The pinned support library transfers its getline buffer to the caller.
-    -- This boxed signature has no native position in ffiWorkerTable.
-    ownsInputLine : Bool
-    ownsInputLine = case (parseForeign ccs, fargs, ret) of
-        (Right (Just (MkForeignSpec "C" (FSymbol "idris2_getStr") ["libidris2_support", "idris_support.h"])),
-         [CFWorld], CFIORes CFString) => True
-        _ => False
-
     emitGenericForeignWrapper : Core ()
     emitGenericForeignWrapper = do
       case parseForeign ccs of
@@ -327,7 +319,6 @@ emitForeignDef n ccs fargs ret = emitGenericForeignWrapper
                   payloadTy => do
                       emit EmptyFC $ cTypeOfCFType payloadTy ++ " retVal = " ++ mkCall callArgs ++ ";"
                       emit EmptyFC $ "IDRIS2RC2_Value *packedRet = (IDRIS2RC2_Value*)" ++ packCFType payloadTy "retVal" ++ ";"
-                      when ownsInputLine $ emit EmptyFC "free((void *)retVal);"
                       removeVarsArgList
                       emit EmptyFC "return packedRet;"
 

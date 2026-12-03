@@ -31,8 +31,8 @@ record Diverted where
   cFunction : String
 
 ||| The replaced functions. Two reasons (fastpack-fix.md): the result of
-||| `fastPack`/`fastConcat` is a `char *` that the generic wrapper copies and
-||| never frees (a leak); every other entry takes a String as a `char *`, or gives a
+||| `fastPack`/`fastConcat`, and of `prim__getStr` (`getLine`), is a `char *` that
+||| the generic wrapper copies and never frees (a leak); every other entry takes a String as a `char *`, or gives a
 ||| `char *` back, and loses the String's length at its first NUL byte.
 diverted : List Diverted
 diverted =
@@ -46,6 +46,7 @@ diverted =
   , MkDiverted "Data.Buffer" "stringByteLength" 1 "idris2rc2_stringByteLengthFixed"
   , MkDiverted "Data.Buffer" "prim__setString" 4 "idris2rc2_setBufferStringFixed"
   , MkDiverted "Data.Buffer" "prim__getString" 4 "idris2rc2_getBufferStringFixed"
+  , MkDiverted "Prelude.IO" "prim__getStr" 1 "idris2rc2_getStrFixed"
   ]
 
 ||| The C function that replaces the declaration `n`, if it is one of the list.

@@ -102,3 +102,6 @@ void *refc_fork(IDRIS2RC2_Closure *fct);
 // plain-named like idris2rc2_fork above. See ioprims.c for the
 // Maybe-returning ownership contract.
 IDRIS2RC2_Value *idris2rc2_ioref_cas(IDRIS2RC2_Value *, IDRIS2RC2_Value *ioref, IDRIS2RC2_Value *expected, IDRIS2RC2_Value *desired);
+
+// What Prelude.IO.prim__getStr is sent to instead; see idris2rc2_ioprims.c.
+IDRIS2RC2_Value *idris2rc2_getStrFixed(void);
