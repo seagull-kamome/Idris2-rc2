@@ -22,14 +22,21 @@ keeps them apart from each other and from an `IDRIS2RC2_Value *`.
 
 ## Where the types come from
 
-`NullParams.nullParamTable roots defs` returns, per function, the parameter
-ids that are NULL-typed. Two sources:
+`NullParams.nullParamTableFor declared roots defs` returns the NULL-typed
+parameter IDs of each function. Two sources supply entry evidence.
 
-1. **By type, backward.** A `%foreign` declaration's `CFWorld` slot is the
-   world. A parameter passed at such a slot of a `call` (`RAppName`) or a
-   partial application (`RUnderApp`) is the world too, and so on through
-   named callees until nothing new is found. A variable has one type, so this
-   holds for a function that escapes as well (a closure, an export).
+1. **World demands, backward.** A foreign declaration supplies its
+   `CFWorld` positions. A named function can supply another position when
+   a stable entry argument reaches a known world position at the first eager
+   call on every examined path. A case combines its alternatives by
+   intersection. A missing default, delay, partial application, or path
+   with no such call supplies no demand. A parameter independently
+   declared to be the world can also follow a conditional named call or a
+   supplied argument of a partial application. A delay contributes escape
+   information. The analysis grows the seeded sets to a
+   fixed point. For example, `Arg TextArg = String` and
+   `Arg WorldArg = %World` give two representations to the same entry slot.
+   The foreign call on the world arm alone cannot classify that slot.
 2. **By value, forward.** A function is *closed* when every reference to it
    is a call or an `RUnderApp` with a known argument list (not a constant
    closure, an `RDelay`, a dual-ABI worker call, nor a root). For such a
@@ -68,7 +75,8 @@ before `DupMerge` moves the `dup` out, a rename is often
 and `toBuf FC`. Until this was seen, its world stayed `Boxed` and a `dup`
 of it went with every such call.
 
-Functions merged by `MutualLoop` are left out. `--directive nonullparams`
+Functions merged by `MutualLoop` have heterogeneous entry slots. Their
+call and closure sites still contribute evidence about their callees. `--directive nonullparams`
 turns the analysis off.
 
 ## What `DualABI` does with it
@@ -129,11 +137,11 @@ such a loop.
 A wrapper keeps its arity, but the boxed parameter it hands to the worker's
 world position would then be owned and never released: a drop for it costs
 a call in the C (about 100 bytes of text each, 1,000 or so on rc2-norepl),
-for a value that is always `NULL`. A boxed parameter of a function other
-than a worker that is passed at a `NULL`-typed position of a call to a
-worker and otherwise only `dup`'d and dropped (`nullHeldParams`) holds `NULL`
-whoever calls it: `NullParams`' type rule holds for a closure caller too,
-and an erased position is `NULL`-typed only when every caller passes one.
+for a value that is always `NULL`. A wrapper can discard ownership when its whole body directly forwards every
+formal in order to a worker and the corresponding worker position is NULL.
+A caller that branches and releases a boxed argument on another arm keeps
+that release. `Test195DependentWorld` exercises both representations through
+an escaping closure.
 A root (`main`, an `%export`) keeps it boxed: the C entry `Emit` writes for
 an export calls it with `IDRIS2RC2_Value *` arguments. Any other such
 parameter becomes native (`RNative %World` or `Native Erased`), loses

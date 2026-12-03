@@ -432,7 +432,9 @@ toRCDefs strict directives incremental roots thunks preFolded0 = do
     sunk <- unlessOff [NoSink, NoApplyFold] directives sunkOnly $
         logTime 2 "rc2: Fold applied closures (after Sink)" $ pure (applyFoldApplied sunkOnly)
     dualABId <- unlessOff [NoDualABI] directives sunk $ logTime 2 "rc2: DualABI" $ do
-           let nullParams := if stageOff NoNullParams directives then SortedMap.empty else nullParamTable roots sunk
+           let declaredParams := maybe SortedMap.empty (\s => (the Strict s).params) strictML
+           let nullParams := if stageOff NoNullParams directives then SortedMap.empty
+                                else nullParamTableFor declaredParams roots sunk
            withNative <- logTime 3 "rc2: DualABI (workers)" $ applyDualABI strictML (not (stageOff NoBoolRet directives)) nullParams sunk
            -- doc/struct-return.md
            withWorkers <- unlessOff [NoStructReturn] directives withNative $
