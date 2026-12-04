@@ -40,8 +40,8 @@ Lifted (Compiler.LambdaLift)
 ## IRの形: `RLoop` / `RLoopContinue`
 
 ```idris
-RLoop         : FC -> (loopParams : List (Int, Rep)) -> (initial : List RCLocal) -> (prologueDrop : List RCLocal) -> RCExp -> RCExp
-RLoopContinue : FC -> List RCLocal -> (postDrop : List RCLocal) -> RCExp
+RLoop         : FC -> (loopParams : List (LocalId, Rep)) -> (initial : List RCLocal) -> (prologueDrop : List LocalId) -> RCExp -> RCExp
+RLoopContinue : FC -> List RCLocal -> (postDrop : List LocalId) -> RCExp
 ```
 
 `RLoop`は、末尾再帰ループ全体を包むノードである。`loopParams`はこのループ自身が持ち回るローカル変数であり、それぞれが**独自の**`Rep`を持つ。外側の関数のトップレベルパラメータが使う表現(外部呼び出し規約によって常にBoxed)とは無関係である。`initial`は各パラメータの初期値を同じ順序、同じ長さで与える。これらの値は、ループが走り出す前に、**外側の**スコープで一度だけ評価される。`body`は繰り返し評価される。その末尾位置から到達できる`RLoopContinue`は、次の反復の値を与えて先頭へ戻る。それ以外の値が末尾位置に来ると、ループを抜け、その値が`RLoop`ノード全体の結果になる。両ノードを生成するのは`Compiler.RC2.Loop`だけで、`RC.idr`のPhase 1/2はどちらも作らない。
@@ -118,7 +118,7 @@ applyLoop : Name -> RCDef -> RCDef
 ```idris
 public export
 Renaming : Type
-Renaming = SortedMap Int Int
+Renaming = SortedMap LocalId LocalId
 
 export
 renameRCExp : Renaming -> RCExp -> RCExp

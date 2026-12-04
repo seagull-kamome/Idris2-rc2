@@ -33,7 +33,7 @@ IDRIS2RC2_Value *idris2rc2_applyClosure(IDRIS2RC2_Value *c, IDRIS2RC2_Value *arg
 
 ## 修正: `idris2rc2_dispatchWithExtra`と高速経路の条件
 
-新しいヘルパー関数`idris2rc2_dispatchWithExtra`(`runtime.c:169-277`)は、クロージャにすでに埋まっている引数をdupし、`arg`を最後の引数にして、対象の`IDRIS2RC2_FUNn`の関数ポインタを直接呼び出す。対応するアリティは、型付きの`1..20`の範囲全体である。これは、飽和済みのクロージャに対して`idris2rc2_dispatchClosure`(`runtime.c:90-157`)がすでにswitchで分けている範囲と同じである。以下は、20個のうち1、2、3の場合を示した代表例で、残りは`idris2rc2_dup`の呼び出しを増やしながら同じパターンを延長したものである。
+新しいヘルパー関数`idris2rc2_dispatchWithExtra`(`runtime.c:169-277`)は、クロージャにすでに埋まっている引数をdupし、`arg`を最後の引数にして、対象の`IDRIS2RC2_FUNn`の関数ポインタを直接呼び出す。対応するアリティは、型付きの`1..32`の範囲全体である。これは、飽和済みのクロージャに対して`idris2rc2_dispatchClosure`(`runtime.c:90-157`)がすでにswitchで分けている範囲と同じである。以下は、32個のうち1、2、3の場合を示した代表例で、残りは`idris2rc2_dup`の呼び出しを増やしながら同じパターンを延長したものである。
 
 ```c
 static inline IDRIS2RC2_Value *idris2rc2_dispatchWithExtra(IDRIS2RC2_Closure *c, IDRIS2RC2_Value *arg) {
@@ -48,7 +48,7 @@ static inline IDRIS2RC2_Value *idris2rc2_dispatchWithExtra(IDRIS2RC2_Closure *c,
   ...
   default:
     // Caller (idris2rc2_applyClosure) only reaches here for
-    // 1 <= c->arity <= 20; the generic FUNSTAR arity is deliberately
+    // 1 <= c->arity <= 32; the generic FUNSTAR arity is deliberately
     // out of scope for this fast path (falls through to the ordinary
     // mkClosure-based path instead).
     IDRIS2RC2_VERIFY(false, "idris2rc2_dispatchWithExtra: impossible arity %d", (int)c->arity);
@@ -63,7 +63,7 @@ static inline IDRIS2RC2_Value *idris2rc2_dispatchWithExtra(IDRIS2RC2_Closure *c,
 IDRIS2RC2_Value *idris2rc2_applyClosure(IDRIS2RC2_Value *_c, IDRIS2RC2_Value *arg) {
   IDRIS2RC2_Closure *c = (IDRIS2RC2_Closure *)_c;
   if (!idris2rc2_isUnique(c) && c->arity - c->filled == 1 &&
-      c->arity >= 1 && c->arity <= 20) {
+      c->arity >= 1 && c->arity <= 32) {
     IDRIS2RC2_Value *result = idris2rc2_dispatchWithExtra(c, arg);
     idris2rc2_drop((IDRIS2RC2_Value *)c);
     return idris2rc2_trampoline(result);
@@ -76,7 +76,7 @@ IDRIS2RC2_Value *idris2rc2_applyClosure(IDRIS2RC2_Value *_c, IDRIS2RC2_Value *ar
 
 - `!idris2rc2_isUnique(c)` -- ユニークな場合は、すでに最適である(`idris2rc2_tailcallApplyClosure`が単にフィールドへ書き込むだけ)。この高速経路が対象とするのは、本来なら`mkClosure`が呼ばれてしまう、非ユニークな場合だけである。
 - `c->arity - c->filled == 1` -- `arg`が*最後の*引数である。つまり、成長したクロージャは、直後に必ず続くトランポリン呼び出しによって、無条件にただちにディスパッチされる。残りの引数が2つ以上ある場合は、成長した(まだ飽和していない)クロージャを、後の適用のために実際に保持しなければならない。そのため通常の経路を使う。
-- `c->arity >= 1 && c->arity <= 20` -- `idris2rc2_dispatchWithExtra`が実装している、型付きの`FUNn`の範囲に限定する。後述の「適用範囲」を参照。
+- `c->arity >= 1 && c->arity <= 32` -- `idris2rc2_dispatchWithExtra`が実装している、型付きの`FUNn`の範囲に限定する。後述の「適用範囲」を参照。
 
 条件が成り立つと、元のクロージャの引数は、対象関数の呼び出しに直接dupして渡される(`idris2rc2_tailcallApplyClosure`の非ユニーク分岐が、`mkClosure`で作った置き換え用のクロージャにコピーしていたものと、まったく同じ内容である)。元のクロージャはdropされる。このクロージャは変更されていないので、これは通常のチェック付きのdropであり、トランポリン自身の無条件デクリメントの流儀ではない。結果は、これまでどおりトランポリンにかけられる。この適用のために`IDRIS2RC2_Closure`が割り当てられることは、一度もない。
 
@@ -96,9 +96,9 @@ IDRIS2RC2_Value *idris2rc2_applyClosure(IDRIS2RC2_Value *_c, IDRIS2RC2_Value *ar
 
 `Force`による`Delay`のサンクの評価は、`idris2rc2_applyClosure`をまったく通らない。`idris2rc2_force`(`rc2/doc/lazy-memoization.md`)が、サンクを`idris2rc2_dispatchFn` / `idris2rc2_trampoline`で直接ディスパッチし、結果をlazyセルに保存する。そのため、同じセルを後で`force`すると、何も評価せずにその結果が返る。この高速経路は、遅延評価とは関係がない。この処理では、`Delay`のクロージャに対して`idris2rc2_applyClosure`を呼ぶことがないので、高速化の対象にも、影響を受ける対象にもならない。
 
-## 適用範囲: アリティ1..20のみ
+## 適用範囲: アリティ1..32のみ
 
-`idris2rc2_dispatchWithExtra`が実装しているのは、型付きの`FUNn`の範囲だけである。これは`idris2rc2_dispatchClosure`の、型付きのswitchのケースと同じ範囲である。アリティが20を超えるクロージャは、配列ベースの汎用の`IDRIS2RC2_FUNSTAR`呼び出し規約を使う(`idris2rc2_dispatchClosure`の`default:`のケース)。そのため、`idris2rc2_applyClosure`の高速経路の条件(`c->arity <= 20`)から除外され、従来の`idris2rc2_tailcallApplyClosure`に続けてトランポリンにかける経路を、そのまま通る。これは今回の範囲における、既知の意図的な未対応であり、見落としではない。除外した理由と、拡張に必要な作業については、`TODO.md`の「Performance: closure-dispatch fast path doesn't cover arity > 20 (`FUNSTAR`)」の項目を参照。
+`idris2rc2_dispatchWithExtra`が実装しているのは、型付きの`FUNn`の範囲だけである。これは`idris2rc2_dispatchClosure`の、型付きのswitchのケースと同じ範囲である。アリティが32を超えるクロージャは、配列ベースの汎用の`IDRIS2RC2_FUNSTAR`呼び出し規約を使う(`idris2rc2_dispatchClosure`の`default:`のケース)。そのため、`idris2rc2_applyClosure`の高速経路の条件(`c->arity <= 32`)から除外され、従来の`idris2rc2_tailcallApplyClosure`に続けてトランポリンにかける経路を、そのまま通る。これより多くの引数を取る関数は、引数を1つの配列として受け取る(`MaxExtractFunArgs`)ので、この経路が出会うのはそのような関数のクロージャだけである。上限は2026-11-25までは20だった(`dual-abi.md`の項目12)。
 
 ## 参考テスト
 

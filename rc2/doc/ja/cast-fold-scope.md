@@ -28,12 +28,12 @@ castString [NPrimVal fc (Ch i)] = Just (NPrimVal fc (Str (stripQuotes (show i)))
 
 テストは、`Test17ConstFold.idr`の`castDoubleToStringNotFolded`である。
 
-## `Double`の算術と`Int`/`Integer` -> `Double`: 畳み込んで安全だが、`safeConst`の一律の`Db`除外で止まっている
+## `Double`の算術と`Int`/`Integer` -> `Double`: 畳み込んで安全だが、`safeConst`の一律の`Db`除外で止まっている(比較は畳み込まれるようになった)
 
 `safeConst (Db _) = False`は、大づかみなスイッチ1つで、`Db`のリテラルをオペランドに含むPrimFnを、**どれも** `constFoldOp`に畳み込ませない。上の2つの`Cast`の方向だけでなく、次のものがすべて対象になる。
 
 - `Add` / `Sub` / `Mul` / `Div` / `Neg DoubleType`
-- `Double`の比較
+- `Double`の比較(今は対象外。この節の末尾を参照)
 - `DoubleSqrt` / `DoubleFloor` / `DoubleCeiling`
 - 超越関数(`DoubleExp` / `Log` / `Pow` / `Sin` / `Cos` / `Tan` / `ASin` / `ACos` / `ATan`)
 - `Cast (固定幅整数 / Integer) -> DoubleType`
@@ -55,6 +55,8 @@ castString [NPrimVal fc (Ch i)] = Just (NPrimVal fc (Str (stripQuotes (show i)))
 - `Inline.idr`の`allLiteralArgs`のオーバーフロー防止ガードは`safeConst`を再利用しており、これが引き続き動くようにする。このガードが対象にするのは、gccの`-Werror=overflow`のもとでの固定幅*整数*のラップアラウンドであり、`Double`の式の連鎖ではこれは起こらない。したがって、`hasUnfoldableConst`から`Db`を外しても問題ない。
 
 2026-09-10に調査したが、まだ実施していない。この項目の元になった融合のコミットは、`git log`を参照のこと。
+
+比較は2026-11-26から畳み込まれる。`constFoldOp`は、比較を`safeConst`を通すようにした(`compares`)。定数の`case`の分岐が、その検査対象を定数にするようになり(`const-caf-fold.md`の "Constant-case alts")、`2.5 > 1.0`がIRに残るようになったためである。`safeConst`自体は、したがって`InlineCExp`のガードも、変わらない。
 
 ## `String`を`Cast`の変換元とする場合(どちら向きでも): パーサの意味論が未検証
 

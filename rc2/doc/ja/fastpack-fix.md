@@ -28,6 +28,7 @@ rc2は、上流の一部の`%foreign`宣言を、**プログラムを`RCDef`に�
 | `stringByteLength` | `Data.Buffer` | `idris2rc2_stringByteLengthFixed` | NUL(`strlen`) |
 | `prim__setString` | `Data.Buffer` | `idris2rc2_setBufferStringFixed` | NUL(引数の`strlen`) |
 | `prim__getString` | `Data.Buffer` | `idris2rc2_getBufferStringFixed` | NUL(`strncpy`のあと、C文字列が`String`になる) |
+| `prim__getStr`(`getLine`) | `Prelude.IO` | `idris2rc2_getStrFixed` | リーク(上流の`idris2_getStr`は、`getline`がmallocしたバッファを返す。1回の呼び出しで8 KB)、およびNUL |
 
 これが、たまたま書かれた1つのプログラムにとどまらない問題である理由: コンパイラは、`.ttc`ファイルのStringの定数を、まさにこの3つの`Data.Buffer`の関数で書き込み、読み出す(`Core.Binary.Prims`、`TTC String`)。この置き換えなしに**rc2でビルドした**コンパイラは、すべてのStringの定数を最初のNULで切り詰めていた(`rc2/doc/self-hosting.md`の発見9)。
 

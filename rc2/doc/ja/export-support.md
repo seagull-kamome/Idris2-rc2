@@ -292,7 +292,7 @@ hello 7
 
 実装中に実際に確かめたことがある。ソースを読んだだけの想定ではない。`main`のエントリポイント (`__mainExpression`、アリティ0) では、`%World`トークンがプログラム全体の最上位ですでに1回適用されている。これはラムダリフティングより前に行われる。これに対し、`IO`/`IORes`を返す*通常の*関数は、末尾の`%World`パラメータを、消去されない実際のパラメータ (数量は0ではなく1) としてコンパイル後 (`Lifted`) のアリティまで持ち続ける。そのため、スカラ引数の個数をコンパイル済み定義のアリティと素朴に比較すると、`IO`を返すエクスポートのすべてで、誤った不一致が報告されてしまう。`Compiler.RC2.RC2.validateExport`は、エクスポートの戻り値の型が`CFIORes _`のとき、この余分な1つ分を計算に入れる。`emitExportWrapper`は、呼び出すときにBoxedの`NULL`定数をこの引数として渡す。`Compiler.RC2.Emit.Util`の`packCFType`/`extractValue`も、`CFWorld`について、ほかのあらゆる場所で同じプレースホルダを使っている。
 
-Worldのスロットは呼び出し先の引数の個数に数えられる。そのため、宣言された引数が20個の`IO`エクスポートは、コンパイル後のアリティが21になる。`MaxExtractFunArgs`を超える関数は、引数を1つの配列`IDRIS2RC2_Value *var_arglist[N]`として受け取る(`Compiler.RC2.Emit.fnSignature`)。`emitExportWrapper`もその形で呼び出す。呼び出し先は配列を読むだけなので、配列は自分のスタック上に作る(`tests/Test138ExportWideIO`)。`validateExport`の、宣言された引数20個という上限は変わらない。
+Worldのスロットは呼び出し先の引数の個数に数えられる。そのため、宣言された引数が20個の`IO`エクスポートは、コンパイル後のアリティが21になる。これは`MaxExtractFunArgs`(32)の範囲内なので、エントリポイントは位置引数を取る(`tests/Test138ExportWideIO`)。この上限を超える関数は、引数を1つの配列`IDRIS2RC2_Value *var_arglist[N]`として受け取り(`Compiler.RC2.Emit.fnSignature`)、`emitExportWrapper`もその形で、配列を自分のスタック上に作って呼び出すことになる。ただし、`validateExport`の、宣言された引数20個という上限があるので、どのエクスポートもこの上限の下に収まる。
 
 ## メモリ: `Unit`以外の戻り値の後に必ず行う明示的なdrop
 

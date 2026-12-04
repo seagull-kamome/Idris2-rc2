@@ -25,7 +25,7 @@
 
 `ROp`には、橋渡しすべきこのような隔たりがない。Boxedオペランドの消費と、新しいBoxed結果の生成は、**同じC文**の中で起きる。呼ぶのは1つのランタイム関数(`idris2rc2_add_Integer(x, y)`など)である。「オファーのあとでクレームが来る」という形を探す必要がそもそもなく、オファーがそのままクレームであり、プログラム上の同じ地点で起きる。したがって、この機能に必要なIRの変更は**ゼロ**だった。
 
-- `RCExp.idr`の`ROp`ノード(`postDrop : List RCLocal`フィールドを含む)は、まったく変わっていない。
+- `RCExp.idr`の`ROp`ノード(`postDrop : List LocalId`フィールドを含む)は、まったく変わっていない。
 - `Compiler.RC2.RC`の`annotate`パス(Phase 2の所有権注釈)も、まったく変わっていない。その既存の`ROp`のケースは`wrapDups fc (splitBorrowsV natives owned args) (ROp fc lazy op args (boxedOperands natives (toList args)))`で、呼び出しのあとも必要なオペランド(livingまたはborrowed)には、呼び出しの前に`dup`を挿入する。dyingのオペランドは、dupせずそのまま渡す。これは、再利用を載せるのに*すでに*ちょうどよい所有権移転の形になっていた。おかしかったのは、その所有権がそのあとどうなるかだけである。コンパイラが無条件にdropを出力していたため、再利用の機会を毎回捨てていた。
 - `Compiler.RC2.Reuse`(コンストラクタ再利用だけを扱うパス)も、まったく変わっておらず、手を入れてもいない。`ROp`とは何の関係もなく、今もそのままである。
 

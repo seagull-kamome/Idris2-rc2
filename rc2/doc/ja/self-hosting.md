@@ -93,7 +93,7 @@ seed        ->  stage1                 ->  stage2 (the proof)
 
 - **stage1**は、rc2が`rc2-norepl.ipkg`からビルドした`idris2-rc2-norepl`である。`rc2`とその依存の`.ttc`が必要なので、最初はシードのツールチェーンから持ってくる。
 - **libs**: stage1が`prelude`、`base`、`linear`、`network`、`contrib`、`test`をビルドし(順序と`IDRIS2_PATH`は`idris2-src/Makefile`に従う)、次にAPIパッケージ、`rc2`、`rc2base`をビルドする。これらが新しいプレフィックスに揃えば、古いツールチェーンは要らない。
-- **不動点**: stage1が`rc2-norepl.ipkg`をビルドする。そのCファイルはstage1のものと一致しなければならない。これが、ツールチェーンが自分自身を再現することの確認である。
+- **不動点**: stage1が`rc2-norepl.ipkg`をビルドする。そのCファイルはstage1のものと一致しなければならない。これが、ツールチェーンが自分自身を再現することの確認である。これが求めるのは、Cがrc2をどのバックエンドでビルドしたかに依存しないことである。依存していたものが2つあった(2026-11-25)。`ShareSubtrees`は、新しい関数に、`FunDedup.leafHash`をキーとするバケットの順に名前を付けていたが、これは定数の`show`をハッシュする。また、Emitは`Double`のリテラルを`show`で書いていたが、これはChezでは`4.611686018427388e18`、rc2では`4611686018427388000.0`と綴られる。どちらも今はプログラムに従う(`shared-subtrees.md`、`Emit.Util.cDouble`)。`rc2-norepl.ipkg`は`rc2`をインストール済みのパッケージから取るので、先に`idris2 --install rc2.ipkg`を実行する。
 
 ### シード
 

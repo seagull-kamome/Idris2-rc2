@@ -75,13 +75,13 @@ normalize env (LApp fc lazy c a) =
 
 ## ランタイム側: アリティで分岐する既存のswitchを再利用し、新しいswitchは追加しない
 
-`rc2/support/rc2/runtime.c`には、この変更に必要なパターンがすでにある。小さな閉じた範囲のアリティで実装を共有し、それを超えたら汎用の経路にフォールバックする、`idris2rc2_dispatchClosure`の`switch (c->arity)`である(0〜20を扱い、`default`は配列渡しの`FUNSTAR`呼び出し規約になる)。各caseが読むのは`c->args[i]`だけで、クロージャに固有の処理は含まれない。
+`rc2/support/rc2/runtime.c`には、この変更に必要なパターンがすでにある。小さな閉じた範囲のアリティで実装を共有し、それを超えたら汎用の経路にフォールバックする、`idris2rc2_dispatchClosure`の`switch (c->arity)`である(0〜32を扱い、`default`は配列渡しの`FUNSTAR`呼び出し規約になる)。各caseが読むのは`c->args[i]`だけで、クロージャに固有の処理は含まれない。
 
 **ステップ1**: このswitchを、`Closure*`ではなく`(fn, arity, xs)`を直接受け取る形に切り出す。これで、2つ目の呼び出し箇所から重複なしに再利用できる。
 
 ```c
 static inline IDRIS2RC2_Value *idris2rc2_dispatchFn(void *fn, uint8_t arity, IDRIS2RC2_Value **xs) {
-  switch (arity) { /* unchanged body, still 0-20 + default */ }
+  switch (arity) { /* unchanged body, 0-32 + default */ }
 }
 static inline IDRIS2RC2_Value *idris2rc2_dispatchClosure(IDRIS2RC2_Closure *c) {
   return idris2rc2_dispatchFn(c->fn, c->arity, c->args);
@@ -95,11 +95,11 @@ IDRIS2RC2_Value *idris2rc2_applyClosureN(IDRIS2RC2_Value *_c, IDRIS2RC2_Value **
   IDRIS2RC2_Closure *c = (IDRIS2RC2_Closure *)_c;
   uint8_t remaining = c->arity - c->filled;
 
-  if (n == remaining && c->arity >= 1 && c->arity <= 20) {
+  if (n == remaining && c->arity >= 1 && c->arity <= 32) {
     // 1回で全引数が揃う場合: 中間クロージャは作らない。充填済みの
     // 引数と新しい引数をスタック上の作業バッファに集め、
     // dispatchClosureと*同じ*switchを再利用する。
-    IDRIS2RC2_Value *xs[20];
+    IDRIS2RC2_Value *xs[32];
     IDRIS2RC2_Value *result;
     if (idris2rc2_isUnique(c)) {
       // 一意の場合: 充填済みの引数は呼び出しへ所有権ごと渡す(dupしない)。
@@ -134,7 +134,7 @@ IDRIS2RC2_Value *idris2rc2_applyClosureN(IDRIS2RC2_Value *_c, IDRIS2RC2_Value **
   }
 
   // n > remaining(過剰適用。たとえば、呼び出しの根自身がさらに引数を
-  // 要する別の関数を返す場合)、またはarity > 20(FUNSTARの領域で、
+  // 要する別の関数を返す場合)、またはarity > 32(FUNSTARの領域で、
   // 高速経路の対象外)の場合: 完全に汎用な、すでに正しい1引数ずつの
   // フォールバックを使う。過剰適用では、反復は多くても`remaining`回で済む。
   IDRIS2RC2_Value *it = _c;

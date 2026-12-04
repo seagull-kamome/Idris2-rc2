@@ -35,10 +35,10 @@ Control.Task.>>=  =  bind          -- returns a closure of bind
 末尾の`RAppName callee args`は、次のようになる。
 
 ```
-RAppNameRep callee [RBoxed, ...] RBoxed [] args
+RAppNameRep callee reps RBoxed [] args
 ```
 
-`Emit`はこれを、末尾位置では`return callee(args)`として(結果はトランポリンにかけない)、それ以外の場所では`idris2rc2_trampoline(callee(args))`として出力する。書き換えるのは、次の条件を満たす場合である。
+ここで`reps`は、呼び出し先のパラメータの`Rep`である。通常は`RBoxed`だが、`NULL`しか保持しないパラメータは、`DualABI`がnativeにしている(`null-params.md`の "The wrapper's world")。そのような位置では、呼び出しは定数か、呼び出し元のnativeのローカルを渡す。ボックス化されたローカルを渡すには`drop`が必要になるので、その呼び出しはクロージャを保つ。`Emit`はこの呼び出しを、末尾位置では`return callee(args)`として(結果はトランポリンにかけない)、それ以外の場所では`idris2rc2_trampoline(callee(args))`として出力する。書き換えるのは、次の条件を満たす場合である。
 
 - `callee`がボックス化されたエントリ(ワーカーではない、ボックス化された結果を返す`MkRCFun`)で、パラメータの数が1から`MaxExtractFunArgs`までであり、呼び出しが渡す引数の数と等しい。
 - `callee`と呼び出し元が異なる成分に属する。

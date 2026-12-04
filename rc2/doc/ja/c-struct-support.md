@@ -159,8 +159,8 @@ record StructField where
   fieldType : CFType
   0 isField : Elem (fieldName, fieldType) fields
 
-RStructGet : FC -> (structVar : RCLocal) -> StructField -> (postDrop : List RCLocal) -> RCExp
-RStructSet : FC -> (structVar : RCLocal) -> StructField -> (value : RCLocal) -> (postDrop : List RCLocal) -> RCExp
+RStructGet : FC -> (structVar : RCLocal) -> StructField -> (postDrop : List LocalId) -> RCExp
+RStructSet : FC -> (structVar : RCLocal) -> StructField -> (value : RCLocal) -> (postDrop : List LocalId) -> RCExp
 ```
 
 `StructField`は、構造体の宣言済みのフィールドリスト、フィールドの名前と`CFType`、そのフィールドがリストに含まれることの、消去される証明である。`RStructSet`はUnitに評価される。`postDrop`は`ROp`の`postDrop`フィールドと同じ役割だが、意味はより狭い。このノードが最後の使用になるオペランド (`structVar`、`RStructSet`では`value`も) を並べたもので、読み書きのあとにdropされる。Phase 1の直後は`[]`である。どちらのノードも、`dup`は一切挿入しない。`RCExp`を走査するすべてのパスに、2つのノードのケースがある (`RCExp.idr`の`freeLocalsR`/`countUsesR`/`mentionedLocalsAcc`、`Rewrite.idr`の`stripOwnership`、`Sink.idr`の`genuinelyUsedR`、`ConAltNative.idr`、`ConstFold.idr`、`DualABI.idr`、`LateInline.idr`など)。`structVar`と`value`は、常にそれらのローカルの使用として数えられる。`DualABI`は、どちらのノードの結果もネイティブな値としては扱わない (結果は常に、`packCFType`が出力するBoxedな値である)。

@@ -12,7 +12,7 @@
 
 ### CAF境界をまたぐ: プログラム全体の不動点計算
 
-`ConstFold.idr`には、定義ごとの既存の`Env`(`RCLoc`自身のローカルidをキーとする`SortedMap Int (Subset RCLocal IsAnyConstLocal)`)に加えて、より広い範囲を扱う2つ目のテーブルを追加した。
+`ConstFold.idr`には、定義ごとの既存の`Env`(`RCLoc`自身のローカルidをキーとする`SortedMap LocalId (Subset RCLocal IsAnyConstLocal)`)に加えて、より広い範囲を扱う2つ目のテーブルを追加した。
 
 ```idris2
 public export
@@ -98,7 +98,7 @@ findConAlt tag [] = Nothing
 findConAlt tag (alt@(MkRConAlt _ _ tag' _ _) :: rest) =
     if tag == tag' then Just alt else findConAlt tag rest
 
-insertConArgs : List Int -> List RCLocal -> Env -> Env
+insertConArgs : List LocalId -> List RCLocal -> Env -> Env
 insertConArgs (i :: is) (v :: vs) env =
     case isConstLocalProof v of
          Just prf => insertConArgs is vs (insert i (Element v prf) env)
@@ -132,6 +132,28 @@ foldConst caf env (RConCase fc sc alts mDef) =
 `RCrash "...matched no alt and had no default"`の枝は、全域性を閉じるための防御用であり、このパスが実際に到達することは想定していない。上流Idris2自身の網羅性検査により、型付けの正しい`case`は、スクルーティニーの型のすべてのコンストラクタを(直接か、デフォルトを通じて)必ず覆うからである。したがって、解決済みの`RCConstCon`/`RCEmptyCon`のタグが`alts`のどれにも一致せず、`mDef`もない場合は、*ソース*プログラム自身のcaseの網羅性がすでに不健全だったことを意味する。`ConstFold`が引き起こせる事態ではない。
 
 `RConCase`と`RConstCase`は`foldConst`の同じ相互再帰ブロックに属している。そのため、スクルーティニーが定数であることが、後から処理されるCAFによって(`RAppName`の畳み込みのケースを通じて)初めて確定する場合も、外側の不動点ループの恩恵を自動的に受ける。こちらの半分についても、再試行を起動する別の仕組みは要らなかった。
+
+### 定数`case`のalt
+
+ローカル変数に対する`case`のaltの中では、そのローカル変数はaltの定数であり、`foldConst`はaltの本体のために、これを`env`に入れる。そのため、その変数との比較や、その変数に対する再度の`case`も畳み込まれる。上流が作るcase treeは、各altにコピーする節の中で、値をもう一度テストする。`snf'`は、altがすでに`-2`と照合したローカル変数を、`0`と比較していた。`rc2-norepl`(2026-11-26)では、このようなローカル変数に対する比較が107件、`case`が117件あった。
+
+`0.0`に一致した`Double`は`-0.0`かもしれないので、`0.0`のaltは何も加えない。ほかの2つの`Double`が等しく比較されることはなく、NaNはどのaltにも一致しない。ポインタのワードに収まらない`Integer`のaltも加えない。それは`RCConst`ではなく(`isConstLocalProof`)、リテラルは使用のたびに新しいmpzになるからである(`let`が残る理由は`const-con-fold.md`のBug #2にある)。上流のcase treeは、そのようなaltの本体で、スクルーティニーの代わりにaltの定数をすでに書いており、それを読むものは`bigLits`の経路が畳み込む。値が定数になった`let`も、定数として扱う(`RV (RCConst c)`のケース。`Str`と同様、`litRep`の定数であれば何でもよい)。
+
+ローカル変数に対する`case`が教えるのは、定数だけではない。コンストラクタの`case`のaltの中では、そのローカル変数は、そのaltのコンストラクタであり、フィールドもそのaltのものである(`Matched`の`IsCon`)。デフォルトの中では、altのどのコンストラクタでもなく(`NotCons`)、定数`case`のデフォルトの中では、どの定数でもない(`NotConsts`)。したがって、そのローカル変数に対する再度の`case`は、そのコンストラクタのaltを取るか(フィールドは外側のaltのフィールドの別名になる)、到達できないaltを失う。それらの定数との`==`は偽になる。case treeは、レコード(インターフェースの辞書、`MkApplicative`)をもう一度分解するときや、デフォルトにコピーされた節の中で、このような`case`を繰り返す。`rc2-norepl`では、同じローカル変数に対する`case`のaltの中に1,269件、そのデフォルトの中に1,862件あり、実行されえないaltは577個あった。
+
+altが1つも残らず、`case`にデフォルトもない場合、そのローカル変数の型の値はここへ届かないので、`case`は`RCrash`(「no alt of this case can be reached」)になる。case treeは、すでに型を網羅するalt(たとえばレコードの唯一のコンストラクタ)の後にデフォルトを置くことがあり、そのデフォルトの中の、同じローカル変数に対する`case`は、そのデフォルトが通り過ぎたaltしか持たない。そのままにすると、(`believe_me`を通して)ここへ届いた値は最後のaltを取るが、`Emit`はそれをテストしない。外側のデフォルトは残す。そこにある`RCrash`は本物のエラーの枝かもしれず、デフォルトを落とすと、同じようにそのクラッシュが失われるからである。`rc2-norepl`では、このような`case`が146件クラッシュになった。残る3件は`LateInline`が作ったもので、最後の`ConstFold`より後である。
+
+すべてのaltを失い、デフォルトもない定数`case`(`rc2-norepl`では`Libraries.Text.Parser.Core`の`map`にある1件)も、同じくクラッシュになる。altのない`case`のままにすると、`Emit`はそれに対して何も書かず、それで終わる関数に`return`がなくなった(`rc2-norepl`のCは、`-Werror=return-type`の下でコンパイルできなかった)。
+
+同じパスは、ローカル変数とそれ自身との比較も畳み込む。`<`と`>`は偽、`==`、`<=`、`>=`は真になる。ただし`Double`(NaN)は除く。Cに任せると、clangの`-Wtautological-compare`が、`-Werror`の下で`x == x`を拒否する(`libs/rc2base`の`TestPosixErrno`)。テストは`Test190ConstAltFold`である。
+
+### `Char`と整数の間のキャスト
+
+`foldableOp`が畳み込む`Cast`は整数型どうしだけだったので、`cast-Int-Char [#160]`は残っていた(`rc2-norepl`では29件)。整数の定数から`Char`へのキャストは、rc2のランタイムの計算(`idris2rc2_charFromCodepoint`)と同じように畳み込む。結果は、そのコードポイント、またはサロゲート・負数・大きすぎる値のときはNULである。ホストの`getOp`は、これらについて一致しない。`Char`からのキャストは、すべてのコードポイントが収まる型(`Int`、`Int32`、`Int64`、`Integer`、`Bits32`、`Bits64`)へのときだけ畳み込む。これでホストでは、ラップアラウンドの評価が行われない。
+
+### 恒等式
+
+`Integer`の`x + 0`、`0 + x`、`x - 0`と、`"" ++ s`、`s ++ ""`は、もう一方のオペランドになる。畳み込むのはこれらだけである。これらの`let`はBoxedなので、オペランドの所有権は、`let y = x`の場合と同じように、その`let`に移る。固定幅の`x + 0`の`let`はネイティブであり、そこにBoxedの`x`の`RV`を置くと、`op`の`postDrop`が行っていたdropなしにそれを読むことになり、62ビットを超えるBoxedの`Int64`や`Bits64`がリークする。`Double`も対象外である。`-0.0 + 0.0`は`0.0`だからである。`rc2-norepl`には、固定幅のものが15件、`"" ++ s`が1件あった。テストは`Test192SmallFolds`である。
 
 ## 見つかったバグ
 
