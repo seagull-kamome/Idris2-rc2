@@ -81,8 +81,7 @@ int64_t idris2rc2_extractInt(IDRIS2RC2_Value *v);
 
 IDRIS2RC2_Value *idris2rc2_crash(IDRIS2RC2_Value *msg);
 // Prints "ERROR: <msg>" and exits, as idris2rc2_crash does, for an RCrash's
-// message the compiler wrote. In a file of its own (idris2rc2_crash.c), so a
-// program with no RCrash links none of it.
+// message the compiler wrote.
 void idris2rc2_crashC(const char *msg);
 
 // Predeclared name strings for Idris2's "typecase" feature -- see the

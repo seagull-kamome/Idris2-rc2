@@ -763,6 +763,12 @@ IDRIS2RC2_Value *idris2rc2_crash(IDRIS2RC2_Value *msg) {
   exit(1);
 }
 
+// What an RCrash lowers to (see idris2rc2_rt.h).
+void idris2rc2_crashC(const char *msg) {
+  fprintf(stderr, "ERROR: %s\n", msg);
+  exit(1);
+}
+
 // Name strings for Idris2's "typecase" feature: a `Type` value pattern
 // matched against a primitive type (e.g. `f : Type -> ...; f Int = ...`)
 // or against the reflected function-type former `(_ -> _)` compiles down
