@@ -15,10 +15,14 @@ them; its header comment says how to run one by hand.
 4. **valgrind**: the leak-sensitive tests again, failing on any memory
    error or on any leak (`KNOWN_LEAK_BYTES` is empty).
 5. **tsan**: the threaded tests under ThreadSanitizer (`tsan.sh`).
+6. **cell pool and libraries** (`pool/run.sh`, `library/run.sh`).
+7. **unit tests** (`unit/`): the compiler package on `RCExp` built by hand, for shapes of a
+   `case` that no Idris program produces (`mkConCase`/`mkConstCase`, `DualABI.structCase`),
+   built against the installed `rc2` and compared with `unit/unit.expected`.
 
 To run some tests only: `./verify.sh --only 193`, `--only 'Test13*'` or
 `--group leak` (repeatable; see the header of `verify.sh`). The selected run
-skips refc-suite, tsan, the cell pool and the library checks.
+skips refc-suite, tsan, the cell pool, the library checks and the unit tests.
 
 A smoke test's output is checked one of two ways:
 

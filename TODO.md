@@ -963,11 +963,3 @@ bump a = modifyIORef r (+ cast a)     -- 拒否される
   (期待arityと、IOの戻りでworldを数えること、etaで簡約された本体の場合を書く)。(a)が本筋、(b)は最低限。
 - テスト: `rc2/tests/library`に、`do`で書いた`IO ()`の export(#405)がある。etaで簡約した形を
   足して通ることを確かめる(今は拒否される)。
-
-## Emitの`emitConCaseInto`が構造体の幅で腕を絞る (2026-12-04)
-
-`Emit.emitConCaseInto`は、構造体を返すワーカー(`RRet n _`)の case で、フィールド数が幅`n`を超える腕を
-`reachable`で落とし、全部落ちると`noAltCrash`を出す。これは Emit でコードを変える処理で、`AGENT.md`の
-「Emitでは変形しない」に反する負債。IRのパスにする: 構造体を返すワーカーの case で、幅を超える腕を
-消し(`mkConCase`が、腕が残らなければ default か crash にする)、Emit は渡された腕をそのまま写すだけにする。
-それが済めば`noAltCrash`と、`emitConCaseInto`の`([], Nothing)`の枝は要らなくなる。

@@ -1,0 +1,10 @@
+package rc2-unit
+version = 0.1.0
+authors = "rc2 project"
+
+depends = rc2, contrib
+
+sourcedir = "src"
+
+main = Main
+executable = rc2-unit

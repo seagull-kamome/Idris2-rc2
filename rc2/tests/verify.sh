@@ -48,7 +48,7 @@
 #                       commas separate several). A pattern that matches
 #                       nothing is an error. Selecting tests also skips the
 #                       whole-suite passes (refc-suite, tsan, cell pool,
-#                       libraries) unless asked for with --refc-suite /
+#                       libraries, the unit tests) unless asked for with --refc-suite /
 #                       --tsan; valgrind then runs on the selected
 #                       tests that are leak-sensitive (all of them with
 #                       --valgrind-all). The build still runs (use
@@ -752,6 +752,16 @@ while IFS= read -r line; do
         *) echo "$line" ;;
     esac
 done < <("$SCRIPT_DIR/library/run.sh" 2>&1)
+
+echo
+echo "=== the compiler package on RCExp built by hand (unit/run.sh) ==="
+while IFS= read -r line; do
+    case "$line" in
+        "PASS  "*) report_pass "${line#PASS  }" ;;
+        "FAIL  "*) report_fail "${line#FAIL  }" ;;
+        *) echo "$line" ;;
+    esac
+done < <("$SCRIPT_DIR/unit/run.sh" 2>&1)
 fi
 
 echo

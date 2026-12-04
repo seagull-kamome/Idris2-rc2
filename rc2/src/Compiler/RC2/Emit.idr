@@ -79,12 +79,6 @@ import Compiler.RC2.WorkerName
 
 %default covering
 
-||| A case of no alt and no default, written as a crash: as nothing, the function it ends would have
-||| no `return`. The IR holds none (`NonEmpty`); this is for `emitConCaseInto`, which drops the alts
-||| a struct return is too narrow to match (`reachable`), and can drop them all.
-noAltCrash : FC -> RCExp
-noAltCrash fc = RCrash fc "[rc2] Emit: a case of no alt"
-
 ||| The auto-implicit `Ref`s nearly every function in this module
 ||| threads through -- see each `Ref`'s own tag type (`ArgCounter`,
 ||| `OutfileText`, etc.) for what it tracks. `EmitDeps retTy` stands in
@@ -615,21 +609,11 @@ mutual
             condFor alt = case scRep of
                                RRet _ _ => retAltCondExpr sc' alt
                                _ => conAltCondExpr sc' alt
-            -- A struct is as wide as the widest constructor the worker
-            -- returns, so an alt with more fields can never match, and
-            -- its fields past the width do not exist in the C struct.
-            -- Specialisation can narrow a worker below its callers' cases.
-            reachable : RConAlt -> Bool
-            reachable (MkRConAlt _ _ _ args _) = case scRep of
-                                                      RRet n _ => length args <= n
-                                                      _ => True
-        case (filter reachable alts, mDef) of
-             ([], Nothing) => emitInto fc resolvedSink tailPosition (noAltCrash fc)
-             (live, _) => emitAltChain resolvedSink
-                              (\alt => (\s => (s, [])) <$> condFor alt)
-                              (emitConAltBody resolvedSink tailPosition sc)
-                              (map (\body => branchBody resolvedSink body tailPosition) mDef)
-                              live
+        emitAltChain resolvedSink
+                     (\alt => (\s => (s, [])) <$> condFor alt)
+                     (emitConAltBody resolvedSink tailPosition sc)
+                     (map (\body => branchBody resolvedSink body tailPosition) mDef)
+                     alts
 
     ||| Lower a constant/tag switch: same "each alt writes straight into
     ||| the once-resolved `sink`, via `emitAltChain`'s shared `if`-chain

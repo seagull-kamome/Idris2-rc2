@@ -1,0 +1,17 @@
+-- mkConCase
+two alts and a default: case alts=2 default=yes
+an alt, no default: case alts=1 default=no
+no alt, a default: value 7
+no alt, no default: crash: [rc2] a case with no alternatives
+-- mkConstCase
+two alts and a default: constcase alts=2 default=yes
+an alt, no default: constcase alts=1 default=no
+no alt, a default: value 7
+no alt, no default: crash: [rc2] a case with no alternatives
+-- structCase
+a 1-field struct drops the 2-field alt: case alts=1 default=no
+a 2-field struct keeps both: case alts=2 default=no
+nothing left, a default: the default: value 7
+nothing left, no default: a crash: crash: [rc2] a case with no alternatives
+a default stays beside the alts that fit: case alts=1 default=yes
+not a struct: every alt stays: case alts=2 default=no

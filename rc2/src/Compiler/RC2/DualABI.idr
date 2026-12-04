@@ -1450,6 +1450,20 @@ structAlt fieldType v (MkRConAlt n ci (Just tag) as b) =
          in MkRConAlt n ci (Just tag) as . (\b' => foldr dropOwnership b' natives) <$> structRC v boxed b
 structAlt _ _ _ = Nothing
 
+||| Whether the struct `rep` is wide enough for an alt's fields. A worker is exactly as wide as the widest
+||| constructor it returns, so an alt with more fields can never match (specialisation can narrow a worker
+||| below its callers' cases), and its fields do not exist in the C struct: the alt is left out
+||| (`structSites`). With none left the case is its default, or a crash (`mkConCase`).
+fitsStruct : Rep -> RConAlt -> Bool
+fitsStruct (RRet n _) (MkRConAlt _ _ _ args _) = length args <= n
+fitsStruct _ _ = True
+
+||| The `case` over the result of a call to a struct worker whose struct is `rep`: the alts it fits, and the
+||| default (`fitsStruct`). Exported for `tests/unit`.
+export
+structCase : Rep -> FC -> RCLocal -> List RConAlt -> Maybe RCExp -> RCExp
+structCase rep fc sc alts mDef = mkConCase fc sc (filter (fitsStruct rep) alts) mDef
+
 ||| The native type the struct `rep` carries field `k` of `tag` as.
 retFieldOf : Rep -> Int -> Nat -> Maybe PrimType
 retFieldOf (RRet _ l) = retFieldType l
@@ -1532,7 +1546,7 @@ structSites ws plan reps (RLet fc x RBoxed value body) = do
                    (wrap, cfc, alts, mDef) <- caseOn x body'
                    guard (not (maybe False (\d => contains (RCLoc x) (mentionedLocals d)) mDef))
                    alts' <- traverse (structAlt (retFieldOf rep) x) alts
-                   pure (wrap (mkConCase cfc (RCLoc x) alts' mDef))
+                   pure (wrap (structCase rep cfc (RCLoc x) alts' mDef))
              in case cased of
                      Just body'' => pure (RLet fc x rep call body'')
                      Nothing => case lookup g ws of

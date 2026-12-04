@@ -541,9 +541,13 @@ constructors, so its worker became `Ret1`. The `case` over its result
 still had the two-field `InsertOrReplace` alternative. That alternative
 can never match, but it read `.f1` all the same.
 
-`emitConCaseInto` now leaves out every alternative with more fields
-than the scrutinee's struct is wide. A worker is exactly as wide as the
-widest constructor it returns, so such an alternative is unreachable.
+`structSites` (`DualABI`) now leaves out every alternative with more fields
+than the scrutinee's struct is wide (`fitsStruct`), as it rewrites the case
+over the call's result: the IR holds no such alternative, and `Emit` writes
+the alternatives it is given. (It was `emitConCaseInto` that dropped them, a
+change of the code in `Emit`.) A worker is exactly as wide as the widest
+constructor it returns, so such an alternative is unreachable; with none left
+the case is its default, or a crash (`mkConCase`).
 A small test program did not reproduce the shape: Inline folds the
 pieces together before they narrow. The reproduction is a program
 calling `IOHashMap`'s `read` and `write`, as `missing-containers`'
