@@ -593,18 +593,6 @@ Dを取るには、一意率の高い箇所を静的に選ぶ根拠(型や呼び
 Aの残り(`let`/`cmp`をまたぐ形)は、`let`の値が呼び出しなので、親のdropを呼び出しの後ろへ
 送ると呼び出し先で一意性が落ちうる(インプレース更新がコピーになる)ため見送った。
 
-## dup/dropの並び順を、全部正規形にしてよいか(2026-12-05に再測定)
-`PushDown.applyNormalizeRuns`は、refcount操作の並びを正規形(`dup`を全部先、`drop`を後)に
-並べ替えるのを、対が打ち消すか`Emit`の呼び出し数が減るときだけにしている(`rc2/doc/pushdown.md`の
-"Canonical runs")。#389の時点では、全ての並びを並べ替えると`BenchListSort`のマージのループが
-+1.15%(cachegrindの命令数)遅くなった。だが2026-12-05に、全ての並びを並べ替える版
-(`kept = run'`)で`rc2/tests/bench`の31本を作り直すと、**全部のCが現行のmasterと同一**だった。
-その後の変更(DualABI、PushCon、Sinkなど)でその形が消えたので、+1.15%は今は再現しない。
-  - 残っている問い: 全ての並びを正規形にして、rc2-norepl のテキストが減る(#389の時点で
-    −0.42% → −0.67%)ぶんを取ってよいか。ベンチのCが変わらないので、命令数を悪くする
-    証拠は今はない。やるなら、rc2-norepl とmissing-containersのベンチで、Cと
-    cachegrindの命令数を前後で比べる。
-
 ## ランタイムの関数の配置による性能の揺れは、再現しなかった(2026-12-05に再測定)
 #388で`idris2rc2_crashC`を`idris2rc2_rt.c`の`idris2rc2_crash`の隣に足したとき、
 `BenchArityRaise`が+19%、`BenchIORef`が+14%、`BenchConstConFold`が−27%と動いたという

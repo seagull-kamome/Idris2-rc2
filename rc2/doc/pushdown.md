@@ -131,9 +131,15 @@ instructions it adds was not traced).
 
 On rc2-norepl the whole change (this and the push into `let` values) takes
 the object's text from 15,289,381 to 15,225,828 bytes (-0.42%) and the
-`dup`/`drop` calls in its C from 155,502 to 154,698; putting every run in
-canonical form took the text to 15,186,278 bytes but cost the instructions
-above.
+`dup`/`drop` calls in its C from 155,502 to 154,698.
+
+Putting every run in canonical form was tried twice. At #389 it took the text
+to 15,186,278 bytes (-0.67%) but cost the instructions above. Measured again
+on 2026-12-05, after the passes that came later, it no longer helps: the C of
+all 31 `rc2/tests/bench` programs is identical, and on rc2-norepl the C grows
+from 80,689,048 to 80,713,001 bytes, the `dup`/`drop` calls from 153,760 to
+153,861 and the object's text from 15,342,006 to 15,342,708 bytes (+0.005%).
+The rule stays as it is.
 
 ## Common dups
 
