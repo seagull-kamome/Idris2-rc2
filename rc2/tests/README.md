@@ -131,6 +131,7 @@ program's generated C.
 | `Test194LoopParamAlias` | a loop slot that later receives the world preserves the incoming list and its IORef writes | refc valgrind |
 | `Test195DependentWorld` | a closure takes a string on one branch and the FFI world on the other | refc valgrind |
 | `Test196GetLineOwnership` | `getLine` redirected to rc2's own `idris2rc2_getStrFixed`: no leaked buffer, lines end at the first newline or CR, a NUL inside a line is kept, end of input gives "" (`doc/fastpack-fix.md`) | saved valgrind |
+| `Test197DependentShapes` | a value whose type depends on another value, in a constructor field, in a recursion that changes the key every round, and captured by a closure, stays boxed in the default build (`doc/native-type-inference.md`'s "Types that depend on a value"; segfaults under `--directive loosenative`) | refc valgrind |
 
 ## Closures
 
