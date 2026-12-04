@@ -1,17 +1,26 @@
 -- mkConCase
-two alts and a default: case alts=2 default=yes
-an alt, no default: case alts=1 default=no
+two alts and a default: case [A,B] default=yes
+an alt, no default: case [A] default=no
 no alt, a default: value 7
 no alt, no default: crash: [rc2] a case with no alternatives
 -- mkConstCase
-two alts and a default: constcase alts=2 default=yes
-an alt, no default: constcase alts=1 default=no
+two alts and a default: constcase 2 alts default=yes
+an alt, no default: constcase 1 alts default=no
 no alt, a default: value 7
 no alt, no default: crash: [rc2] a case with no alternatives
 -- structCase
-a 1-field struct drops the 2-field alt: case alts=1 default=no
-a 2-field struct keeps both: case alts=2 default=no
+a 1-field struct drops the 2-field alt: case [A] default=no
+a 2-field struct keeps both: case [A,B] default=no
+a 3-field struct: the alt of the width stays, the next is wider: case [A,C] default=no
+the layouts do not matter: case [A] default=no
 nothing left, a default: the default: value 7
 nothing left, no default: a crash: crash: [rc2] a case with no alternatives
-a default stays beside the alts that fit: case alts=1 default=yes
-not a struct: every alt stays: case alts=2 default=no
+no alt, a default: value 7
+a default stays beside the alts that fit: case [A] default=yes
+not a struct: every alt stays: case [A,B] default=no
+-- structSites (the call site)
+a 1-field worker: the 2-field alt is left out: let struct1: case [A] default=no
+a 2-field worker: both stay: let struct2: case [A,B] default=no
+nothing left, a default: the default: let struct1: value 7
+nothing left, no default: a crash: let struct1: crash: [rc2] a case with no alternatives
+not a struct worker: the site is left alone: let boxed: case [A,B] default=no

@@ -217,6 +217,7 @@ describeEligibility _ _ = Nothing
 
 ||| How the original function built one constructor it returns, so the
 ||| wrapper can build the same cell from the worker's struct.
+export
 data ConShape = ||| A constructor of 1 to `maxRetFields` fields, and how many.
                 ShapeFields Name ConInfo Nat
               | ||| The original nullary tail itself (`RCon` with no field,
@@ -1289,6 +1290,7 @@ inlineFFIWorkers ffiInline defs = map (rewriteDef ffiInline) defs
 
 ||| The worker a struct-returning function's struct comes from, the Reps
 ||| of its arguments, and its struct's Rep (an `RRet`, `retLayouts`).
+public export
 StructWorker : Type
 StructWorker = (Name, List Rep, Rep)
 
@@ -1450,9 +1452,10 @@ structAlt fieldType v (MkRConAlt n ci (Just tag) as b) =
          in MkRConAlt n ci (Just tag) as . (\b' => foldr dropOwnership b' natives) <$> structRC v boxed b
 structAlt _ _ _ = Nothing
 
-||| Whether the struct `rep` is wide enough for an alt's fields. A worker is exactly as wide as the widest
-||| constructor it returns, so an alt with more fields can never match (specialisation can narrow a worker
-||| below its callers' cases), and its fields do not exist in the C struct: the alt is left out
+||| Whether the struct `rep` is wide enough for an alt's fields. A worker is as wide as the widest constructor
+||| it returns (and the workers it tail-calls: `retLayouts`), so an alt with more fields can never match
+||| (specialisation can narrow a worker below its callers' cases), and its fields do not exist in the C struct:
+||| the alt is left out
 ||| (`structSites`). With none left the case is its default, or a crash (`mkConCase`).
 fitsStruct : Rep -> RConAlt -> Bool
 fitsStruct (RRet n _) (MkRConAlt _ _ _ args _) = length args <= n
@@ -1533,6 +1536,8 @@ prunePlan defs plan =
 ||| unless the worker takes native arguments: then the cell is built
 ||| right there instead, so the call keeps passing them natively
 ||| (Stage 4 no longer finds such a wrapper, see `applyStructReturn`).
+||| Exported for `tests/unit`, which gives it a worker and a `case` built by hand.
+export
 structSites : {auto v : Ref VarId Int}
            -> SortedMap Name StructWorker -> SortedMap Name (SortedMap Int ConShape)
            -> SortedMap LocalId Rep -> RCExp -> Core RCExp

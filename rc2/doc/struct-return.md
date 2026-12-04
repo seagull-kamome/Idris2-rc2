@@ -368,9 +368,11 @@ longer allocate a closure each.
 3. **Cased call sites.** Rewrite use-1 sites with the RC table above.
    Done as `structSites`, run on every body before `packTails`. A site
    is left alone when the struct would be read any other way, when the
-   `case` has a default that mentions it, or when an alt has more
-   fields than a struct carries (a constructor the callee never
-   returns; since "Wider constructors", more than four). It also closes
+   `case` has a default that mentions it, or when an alt has more fields
+   than `maxRetFields` (8, see "Wider constructors"). An alt with more
+   fields than this callee's struct is wide, up to 8, is no reason: it is left
+   out of the rewritten `case` (`fitsStruct`, "Bug found: a narrowed worker
+   under a wider case"). It also closes
    step 2's gap: a call to a worker with native parameters whose result
    is *not* switched on reaches the worker too, and builds the cell
    right there, so it keeps passing its arguments natively.
@@ -545,13 +547,15 @@ can never match, but it read `.f1` all the same.
 than the scrutinee's struct is wide (`fitsStruct`), as it rewrites the case
 over the call's result: the IR holds no such alternative, and `Emit` writes
 the alternatives it is given. (It was `emitConCaseInto` that dropped them, a
-change of the code in `Emit`.) A worker is exactly as wide as the widest
-constructor it returns, so such an alternative is unreachable; with none left
-the case is its default, or a crash (`mkConCase`).
+change of the code in `Emit`.) A worker is as wide as the widest constructor it returns (and the workers it
+tail-calls, `retLayouts`), so an alternative with more fields can never match;
+with none left the case is its default, or a crash (`mkConCase`).
 A small test program did not reproduce the shape: Inline folds the
-pieces together before they narrow. The reproduction is a program
-calling `IOHashMap`'s `read` and `write`, as `missing-containers`'
-benchmark does.
+pieces together before they narrow. The program that did was one calling
+`IOHashMap`'s `read` and `write`, as `missing-containers`' benchmark does;
+it no longer reaches it (the IR and the C of that benchmark and of `rc2-norepl`
+are the same with and without the filter, 2026-12-05). `tests/unit` covers it,
+building the `case` and the call site by hand (`structCase`, `structSites`).
 
 ## Calls whose case is not the next expression (2026-11-04)
 

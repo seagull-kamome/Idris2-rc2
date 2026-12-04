@@ -1,28 +1,36 @@
 module Main
 
--- Tests of the compiler package itself, on `RCExp` built by hand: the shapes of a `case` that no Idris
--- program produces. `RConCase`/`RConstCase` carry a proof that the case has an alternative, so
--- `mkConCase`/`mkConstCase` are how a case is built from a list of unknown length: no alternative and no
--- default is a crash, no alternative and a default is that default. `structCase` is the case over the
--- result of a struct worker (`DualABI.structSites`): the alternatives the struct is too narrow for are left
--- out (a worker is as wide as the widest constructor it returns). Run by `run.sh`; the output is
--- compared with `unit.expected`.
+-- Tests of the compiler package itself, on `RCExp` built by hand: shapes of a `case` that no program of the
+-- test suite produces (the `IOHashMap` program that once did no longer reaches them).
+-- `RConCase`/`RConstCase` carry a proof that the case has an alternative, so `mkConCase`/`mkConstCase` are how
+-- a case is built from a list of unknown length: no alternative and no default is a crash, no alternative and
+-- a default is that default. A struct worker is as wide as the widest constructor it returns, so the `case`
+-- over its result has no use for an alternative with more fields: `structCase` leaves it out, and
+-- `structSites` (`DualABI`, the pass that rewrites such a `case`) builds its case with it. Run by `run.sh`; the
+-- output is compared with `unit.expected`.
 
 import Compiler.RC2.DualABI
 import Compiler.RC2.RCExp
+import Compiler.RC2.Util
 
 import Core.CompileExpr
+import Core.Core
 import Core.TT
 
 import Data.List
 import Data.Maybe
 import Data.Nat
+import Data.SortedMap
+import Data.String
 import Data.Vect
 
 value : Int -> RCExp
 value n = RPrimVal EmptyFC (I n)
 
--- An alternative of a constructor with `k` fields, whose body is the value `n`.
+local : Int -> RCLocal
+local i = RCLoc (MkLocalId i)
+
+-- An alternative of the constructor `name`, with `k` fields, whose body is the value `tag`.
 alt : String -> Int -> Nat -> RConAlt
 alt name tag k = MkRConAlt (UN (Basic name)) DATACON (Just tag) (Data.List.take k (map MkLocalId [1, 2, 3, 4, 5, 6, 7, 8])) (value tag)
 
@@ -30,17 +38,47 @@ constAlt : Int -> RConstAlt
 constAlt n = MkRConstAlt (I n) (value n)
 
 sc : RCLocal
-sc = RCLoc (MkLocalId 100)
+sc = local 100
+
+names : List RConAlt -> String
+names alts = joinBy "," (map (\(MkRConAlt n _ _ _ _) => show n) alts)
+
+hasDefault : Maybe a -> String
+hasDefault d = if isJust d then "yes" else "no"
+
+repName : Rep -> String
+repName RBoxed = "boxed"
+repName (RRet n _) = "struct" ++ show n
+repName _ = "other"
 
 describe : RCExp -> String
-describe (RConCase _ _ alts def) = "case alts=" ++ show (length alts) ++ " default=" ++ (if isJust def then "yes" else "no")
-describe (RConstCase _ _ alts def) = "constcase alts=" ++ show (length alts) ++ " default=" ++ (if isJust def then "yes" else "no")
+describe (RConCase _ _ alts def) = "case [" ++ names alts ++ "] default=" ++ hasDefault def
+describe (RConstCase _ _ alts def) = "constcase " ++ show (length alts) ++ " alts default=" ++ hasDefault def
 describe (RCrash _ msg) = "crash: " ++ msg
 describe (RPrimVal _ (I n)) = "value " ++ show n
+describe (RLet _ _ rep _ body) = "let " ++ repName rep ++ ": " ++ describe body
 describe _ = "other"
 
 check : String -> RCExp -> IO ()
 check name e = putStrLn (name ++ ": " ++ describe e)
+
+noPlan : SortedMap Name (SortedMap Int ConShape)
+noPlan = Data.SortedMap.empty
+
+noReps : SortedMap LocalId Rep
+noReps = Data.SortedMap.empty
+
+-- `structSites` on `let x = g (); <body>`, with `g` a struct worker of the Rep `rep`, or not one.
+site : String -> Maybe Rep -> RCExp -> IO ()
+site name rep body =
+    let g = UN (Basic "g")
+        ws : SortedMap Name StructWorker
+        ws = maybe Data.SortedMap.empty (\r => Data.SortedMap.fromList [(g, (UN (Basic "g_worker"), [], r))]) rep
+        e = RLet EmptyFC (MkLocalId 100) RBoxed (RAppName EmptyFC Nothing g []) body
+    in coreRun (do v <- newRef Compiler.RC2.Util.VarId 200
+                   structSites {v} ws noPlan noReps e)
+               (\_ => putStrLn (name ++ ": error"))
+               (\r => check name r)
 
 main : IO ()
 main = do
@@ -55,13 +93,21 @@ main = do
   check "no alt, a default" (mkConstCase EmptyFC sc [] (Just (value 7)))
   check "no alt, no default" (mkConstCase EmptyFC sc [] Nothing)
   putStrLn "-- structCase"
-  let one = RRet 1 []
-  let two = RRet 2 []
   let a = alt "A" 0 1
   let b = alt "B" 1 2
-  check "a 1-field struct drops the 2-field alt" (structCase one EmptyFC sc [a, b] Nothing)
-  check "a 2-field struct keeps both" (structCase two EmptyFC sc [a, b] Nothing)
-  check "nothing left, a default: the default" (structCase one EmptyFC sc [b] (Just (value 7)))
-  check "nothing left, no default: a crash" (structCase one EmptyFC sc [b] Nothing)
-  check "a default stays beside the alts that fit" (structCase one EmptyFC sc [a, b] (Just (value 7)))
+  let c = alt "C" 2 3
+  check "a 1-field struct drops the 2-field alt" (structCase (RRet 1 []) EmptyFC sc [a, b] Nothing)
+  check "a 2-field struct keeps both" (structCase (RRet 2 []) EmptyFC sc [a, b] Nothing)
+  check "a 3-field struct: the alt of the width stays, the next is wider" (structCase (RRet 3 []) EmptyFC sc [a, c, alt "D" 3 4] Nothing)
+  check "the layouts do not matter" (structCase (RRet 1 [(0, [Nothing])]) EmptyFC sc [a, b] Nothing)
+  check "nothing left, a default: the default" (structCase (RRet 1 []) EmptyFC sc [b] (Just (value 7)))
+  check "nothing left, no default: a crash" (structCase (RRet 1 []) EmptyFC sc [b] Nothing)
+  check "no alt, a default" (structCase (RRet 1 []) EmptyFC sc [] (Just (value 7)))
+  check "a default stays beside the alts that fit" (structCase (RRet 1 []) EmptyFC sc [a, b] (Just (value 7)))
   check "not a struct: every alt stays" (structCase RBoxed EmptyFC sc [a, b] Nothing)
+  putStrLn "-- structSites (the call site)"
+  site "a 1-field worker: the 2-field alt is left out" (Just (RRet 1 [])) (RConCase EmptyFC sc [a, b] Nothing)
+  site "a 2-field worker: both stay" (Just (RRet 2 [])) (RConCase EmptyFC sc [a, b] Nothing)
+  site "nothing left, a default: the default" (Just (RRet 1 [])) (RConCase EmptyFC sc [b] (Just (value 7)))
+  site "nothing left, no default: a crash" (Just (RRet 1 [])) (RConCase EmptyFC sc [b] Nothing)
+  site "not a struct worker: the site is left alone" Nothing (RConCase EmptyFC sc [a, b] Nothing)
