@@ -382,6 +382,33 @@ lookupField name ((n, ty) :: rest) = case decEq name n of
     Yes Refl => Just (Element ty Here)
     No _ => (\(Element t p) => Element t (There p)) <$> lookupField name rest
 
+-- A case has an alternative. `RConCase`/`RConstCase` carry an erased proof of it (`NonEmpty`), so a case with
+-- no alternative cannot be built: with no default it has no value to give (a crash), and with only a
+-- default it is that default (the scrutinee is a local, read and not consumed). `rcexpr-lint`'s
+-- `empty-case` reads a dump for the same thing. The helpers below keep the proof: `nonEmptyMap` and
+-- `traverseCase` for a rewrite that keeps the alternatives, `mkConCase`/`mkConstCase` where the new list
+-- is not known to be as long (a filter, a `zipWith`).
+
+||| Rewriting every alternative one for one leaves a case with an alternative.
+public export
+nonEmptyMap : NonEmpty xs -> NonEmpty (map f xs)
+nonEmptyMap IsNonEmpty = IsNonEmpty
+
+||| There is no proof that `[]` has an element.
+public export
+noEmptyCase : (0 _ : NonEmpty (the (List a) [])) -> Void
+noEmptyCase IsNonEmpty impossible
+
+||| `traverse` over the alternatives and the default of a case, in that order, with the proof
+||| that the alternatives are still there (`traverse` alone says nothing about the length). The proof
+||| given is erased: the shape of the list decides, and the empty one cannot occur.
+public export
+traverseCase : Applicative f => (a -> f b) -> (c -> f d) -> (xs : List a) -> (m : Maybe c) ->
+               (0 _ : NonEmpty xs) -> f (ys : List b ** m' : Maybe d ** NonEmpty ys)
+traverseCase g h (x :: xs) m _ =
+    (\y, ys, m' => (y :: ys ** m' ** IsNonEmpty)) <$> g x <*> traverse g xs <*> traverse h m
+traverseCase g h [] m ne = void (noEmptyCase ne)
+
 -- `RCExp`/`RConAlt`/`RConstAlt` are mutually recursive (`RConCase`/
 -- `RConstCase` hold `List RConAlt`/`RConstAlt`; both alt types hold a
 -- nested `RCExp` in turn) -- forward-declared for the same reason as
@@ -480,8 +507,11 @@ data RCExp : Type where
      ||| The operands are native, except for an `Integer`/`String` comparison
      ||| (`Types.boxedCmpEligible`), where they are Boxed and `postDrop` drops them.
      RCmpCase   : FC -> CmpOp -> Vect 2 RCLocal -> (postDrop : List LocalId) -> (whenTrue : RCExp) -> (whenFalse : RCExp) -> RCExp
-     RConCase   : FC -> RCLocal -> List RConAlt -> Maybe RCExp -> RCExp
-     RConstCase : FC -> RCLocal -> List RConstAlt -> Maybe RCExp -> RCExp
+     ||| A case on constructors. `ne`: it has an alternative (`NonEmpty`), erased; the default is optional.
+     ||| Rebuilding one from lists of unknown length goes through `mkConCase`.
+     RConCase   : FC -> RCLocal -> (alts : List RConAlt) -> (def : Maybe RCExp) -> {auto 0 ne : NonEmpty alts} -> RCExp
+     ||| A case on constants; as `RConCase`.
+     RConstCase : FC -> RCLocal -> (alts : List RConstAlt) -> (def : Maybe RCExp) -> {auto 0 ne : NonEmpty alts} -> RCExp
      RPrimVal   : FC -> Constant -> RCExp
      RErased    : FC -> RCExp
      ||| Prints its message and exits (`idris2rc2_crashC`).
@@ -565,6 +595,27 @@ data RConAlt : Type where
 public export
 data RConstAlt : Type where
      MkRConstAlt : Constant -> RCExp -> RConstAlt
+
+||| What a case with no alternative and no default is: it has no value to give.
+export
+noAlternativesMsg : String
+noAlternativesMsg = "[rc2] a case with no alternatives"
+
+||| `RConCase` from lists of unknown length. With no alternative a case is not one: with a default
+||| it is the default, and with none it has no value to give, so it is a crash (as `RC.normalize` makes it).
+||| A case that has an alternative is built as it is (the proof is found here).
+export
+mkConCase : FC -> RCLocal -> List RConAlt -> Maybe RCExp -> RCExp
+mkConCase fc sc (a :: as) d = RConCase fc sc (a :: as) d
+mkConCase _ _ [] (Just d) = d
+mkConCase fc _ [] Nothing = RCrash fc noAlternativesMsg
+
+||| `RConstCase`, as `mkConCase`.
+export
+mkConstCase : FC -> RCLocal -> List RConstAlt -> Maybe RCExp -> RCExp
+mkConstCase fc sc (a :: as) d = RConstCase fc sc (a :: as) d
+mkConstCase _ _ [] (Just d) = d
+mkConstCase fc _ [] Nothing = RCrash fc noAlternativesMsg
 
 ||| `MkRCFun`'s own top-level parameters/`retRep`: the dual (Boxed/
 ||| native) calling convention foundation (`doc/dual-abi.md`).
@@ -1116,19 +1167,49 @@ children (RMemoize _ _ _ k) = [k]
 children (RJoin _ _ _ scope body) = [scope, body]
 children _ = []
 
+conAltBody : RConAlt -> RCExp
+conAltBody (MkRConAlt _ _ _ _ b) = b
+
+setConAltBody : RConAlt -> RCExp -> RConAlt
+setConAltBody (MkRConAlt n ci t as _) b = MkRConAlt n ci t as b
+
+constAltBody : RConstAlt -> RCExp
+constAltBody (MkRConstAlt _ b) = b
+
+setConstAltBody : RConstAlt -> RCExp -> RConstAlt
+setConstAltBody (MkRConstAlt c _) b = MkRConstAlt c b
+
+||| The alternatives with the bodies of `ks` in order; one without a child keeps its own.
+zipConAlts : List RConAlt -> List RCExp -> List RConAlt
+zipConAlts [] _ = []
+zipConAlts (a :: rest) ks = setConAltBody a (fromMaybe (conAltBody a) (head' ks)) :: zipConAlts rest (drop 1 ks)
+
+zipConstAlts : List RConstAlt -> List RCExp -> List RConstAlt
+zipConstAlts [] _ = []
+zipConstAlts (a :: rest) ks = setConstAltBody a (fromMaybe (constAltBody a) (head' ks)) :: zipConstAlts rest (drop 1 ks)
+
+||| The default replaced by the one child that is left, if there is a default.
+defKeep : Maybe RCExp -> List RCExp -> Maybe RCExp
+defKeep (Just m) rest = Just (case rest of { [d] => d; _ => m })
+defKeep Nothing _ = Nothing
+
+nonEmptyZipCon : NonEmpty alts -> NonEmpty (zipConAlts alts as)
+nonEmptyZipCon IsNonEmpty = IsNonEmpty
+
+nonEmptyZipConst : NonEmpty alts -> NonEmpty (zipConstAlts alts as)
+nonEmptyZipConst IsNonEmpty = IsNonEmpty
+
 ||| `e` with its `children` replaced, in the same order.
 export
 withChildren : RCExp -> List RCExp -> RCExp
 withChildren (RLet fc v r _ _) [value, body] = RLet fc v r value body
 withChildren (RCmpCase fc op args pd _ _) [t, f] = RCmpCase fc op args pd t f
-withChildren (RConCase fc sc alts mDef) ks =
+withChildren (RConCase {ne} fc sc alts mDef) ks =
     let (as, rest) = splitAt (length alts) ks
-    in RConCase fc sc (zipWith (\(MkRConAlt n ci t a _), b => MkRConAlt n ci t a b) alts as)
-                (case (mDef, rest) of { (Just _, [d]) => Just d; _ => mDef })
-withChildren (RConstCase fc sc alts mDef) ks =
+    in RConCase {ne = nonEmptyZipCon ne} fc sc (zipConAlts alts as) (defKeep mDef rest)
+withChildren (RConstCase {ne} fc sc alts mDef) ks =
     let (as, rest) = splitAt (length alts) ks
-    in RConstCase fc sc (zipWith (\(MkRConstAlt c _), b => MkRConstAlt c b) alts as)
-                  (case (mDef, rest) of { (Just _, [d]) => Just d; _ => mDef })
+    in RConstCase {ne = nonEmptyZipConst ne} fc sc (zipConstAlts alts as) (defKeep mDef rest)
 withChildren (RDup fc v x _) [k] = RDup fc v x k
 withChildren (RDrop fc vs _) [k] = RDrop fc vs k
 withChildren (RFree fc v _) [k] = RFree fc v k
@@ -1189,10 +1270,12 @@ traverseTailChildren f (RFree fc v k) = Just (RFree fc v <$> f k)
 traverseTailChildren f (RReleaseReuse fc v k) = Just (RReleaseReuse fc v <$> f k)
 traverseTailChildren f (RReuseOffer fc sc ds us k) = Just (RReuseOffer fc sc ds us <$> f k)
 traverseTailChildren f (RCmpCase fc op args pd t e) = Just (RCmpCase fc op args pd <$> f t <*> f e)
-traverseTailChildren f (RConCase fc sc alts mDef) =
-    Just (RConCase fc sc <$> traverse (\(MkRConAlt n ci t as b) => MkRConAlt n ci t as <$> f b) alts <*> traverse f mDef)
-traverseTailChildren f (RConstCase fc sc alts mDef) =
-    Just (RConstCase fc sc <$> traverse (\(MkRConstAlt c b) => MkRConstAlt c <$> f b) alts <*> traverse f mDef)
+traverseTailChildren f (RConCase {ne} fc sc alts mDef) =
+    Just ((\(alts' ** d' ** ne') => RConCase {ne = ne'} fc sc alts' d')
+          <$> traverseCase (\(MkRConAlt n ci t as b) => MkRConAlt n ci t as <$> f b) f alts mDef ne)
+traverseTailChildren f (RConstCase {ne} fc sc alts mDef) =
+    Just ((\(alts' ** d' ** ne') => RConstCase {ne = ne'} fc sc alts' d')
+          <$> traverseCase (\(MkRConstAlt c b) => MkRConstAlt c <$> f b) f alts mDef ne)
 traverseTailChildren f (RJoin fc label params scope body) = Just (RJoin fc label params <$> f scope <*> f body)
 traverseTailChildren _ _ = Nothing
 
@@ -1207,10 +1290,10 @@ export
 mapChildren : (RCExp -> RCExp) -> RCExp -> RCExp
 mapChildren f (RLet fc v r value body) = RLet fc v r (f value) (f body)
 mapChildren f (RCmpCase fc op args pd t e) = RCmpCase fc op args pd (f t) (f e)
-mapChildren f (RConCase fc sc alts mDef) =
-    RConCase fc sc (map (\(MkRConAlt n ci t as b) => MkRConAlt n ci t as (f b)) alts) (map f mDef)
-mapChildren f (RConstCase fc sc alts mDef) =
-    RConstCase fc sc (map (\(MkRConstAlt c b) => MkRConstAlt c (f b)) alts) (map f mDef)
+mapChildren f (RConCase {ne} fc sc alts mDef) =
+    RConCase {ne = nonEmptyMap ne} fc sc (map (\(MkRConAlt n ci t as b) => MkRConAlt n ci t as (f b)) alts) (map f mDef)
+mapChildren f (RConstCase {ne} fc sc alts mDef) =
+    RConstCase {ne = nonEmptyMap ne} fc sc (map (\(MkRConstAlt c b) => MkRConstAlt c (f b)) alts) (map f mDef)
 mapChildren f (RDup fc x n k) = RDup fc x n (f k)
 mapChildren f (RDrop fc vs k) = RDrop fc vs (f k)
 mapChildren f (RFree fc x k) = RFree fc x (f k)
@@ -1227,12 +1310,12 @@ export
 traverseChildren : Applicative f => (RCExp -> f RCExp) -> RCExp -> f RCExp
 traverseChildren f (RLet fc v r value body) = RLet fc v r <$> f value <*> f body
 traverseChildren f (RCmpCase fc op args pd t e) = RCmpCase fc op args pd <$> f t <*> f e
-traverseChildren f (RConCase fc sc alts mDef) =
-    RConCase fc sc <$> traverse (\(MkRConAlt n ci tag as b) => MkRConAlt n ci tag as <$> f b) alts
-                   <*> traverse f mDef
-traverseChildren f (RConstCase fc sc alts mDef) =
-    RConstCase fc sc <$> traverse (\(MkRConstAlt c b) => MkRConstAlt c <$> f b) alts
-                     <*> traverse f mDef
+traverseChildren f (RConCase {ne} fc sc alts mDef) =
+    (\(alts' ** d' ** ne') => RConCase {ne = ne'} fc sc alts' d')
+    <$> traverseCase (\(MkRConAlt n ci tag as b) => MkRConAlt n ci tag as <$> f b) f alts mDef ne
+traverseChildren f (RConstCase {ne} fc sc alts mDef) =
+    (\(alts' ** d' ** ne') => RConstCase {ne = ne'} fc sc alts' d')
+    <$> traverseCase (\(MkRConstAlt c b) => MkRConstAlt c <$> f b) f alts mDef ne
 traverseChildren f (RDup fc x n k) = RDup fc x n <$> f k
 traverseChildren f (RDrop fc vs k) = RDrop fc vs <$> f k
 traverseChildren f (RFree fc x k) = RFree fc x <$> f k

@@ -102,7 +102,7 @@ caseParts (RConCase fc sc alts mDef) =
     put : List RCExp -> RCExp
     put bs =
         let (altBodies, defBodies) = splitAt (length alts) bs
-        in RConCase fc sc (zipWith (\(MkRConAlt n ci tag as _), b => MkRConAlt n ci tag as b) alts altBodies)
+        in mkConCase fc sc (zipWith (\(MkRConAlt n ci tag as _), b => MkRConAlt n ci tag as b) alts altBodies)
                           (case (mDef, defBodies) of
                                 (Just _, d :: _) => Just d
                                 _ => Nothing)
@@ -112,7 +112,7 @@ caseParts (RConstCase fc sc alts mDef) =
     put : List RCExp -> RCExp
     put bs =
         let (altBodies, defBodies) = splitAt (length alts) bs
-        in RConstCase fc sc (zipWith (\(MkRConstAlt c _), b => MkRConstAlt c b) alts altBodies)
+        in mkConstCase fc sc (zipWith (\(MkRConstAlt c _), b => MkRConstAlt c b) alts altBodies)
                             (case (mDef, defBodies) of
                                   (Just _, d :: _) => Just d
                                   _ => Nothing)

@@ -78,22 +78,31 @@ tryConsume nested target sc (RReleaseReuse fc v body) =
 tryConsume nested target sc (RReuseOffer fc sc2 dupOnShared dropOnUnique body) =
     let (claimed, body') = tryConsume nested target sc body
     in (claimed, RReuseOffer fc sc2 dupOnShared dropOnUnique body')
-tryConsume nested target sc (RConCase fc sc2 alts mDef) =
-    let altResults = map (tryConsumeAlt nested target sc) alts
-        defResult = map (tryConsume nested target sc) mDef
-    in (any fst altResults || maybe False fst defResult,
-        RConCase fc sc2 (map snd altResults) (map snd defResult))
+tryConsume nested target sc (RConCase {ne} fc sc2 alts mDef) =
+    finish fc sc2 (map (tryConsumeAlt nested target sc) alts) (nonEmptyMap ne)
+           (map (tryConsume nested target sc) mDef)
   where
+    -- Takes the mapped results as an argument so that `NonEmpty` is
+    -- carried by it (a `let` would hide the `map` from the checker).
+    finish : FC -> RCLocal -> (rs : List (Bool, RConAlt)) -> (0 _ : NonEmpty rs) ->
+             Maybe (Bool, RCExp) -> (Bool, RCExp)
+    finish fc sc2 rs ne' defResult =
+        (any fst rs || maybe False fst defResult,
+         RConCase {ne = nonEmptyMap ne'} fc sc2 (map snd rs) (map snd defResult))
     tryConsumeAlt : Bool -> Name -> LocalId -> RConAlt -> (Bool, RConAlt)
     tryConsumeAlt nested target sc (MkRConAlt name ci tag args body) =
         let (claimed, body') = tryConsume nested target sc body
         in (claimed, MkRConAlt name ci tag args body')
-tryConsume nested target sc (RConstCase fc sc2 alts mDef) =
-    let altResults = map (tryConsumeConstAlt nested target sc) alts
-        defResult = map (tryConsume nested target sc) mDef
-    in (any fst altResults || maybe False fst defResult,
-        RConstCase fc sc2 (map snd altResults) (map snd defResult))
+tryConsume nested target sc (RConstCase {ne} fc sc2 alts mDef) =
+    finish fc sc2 (map (tryConsumeConstAlt nested target sc) alts) (nonEmptyMap ne)
+           (map (tryConsume nested target sc) mDef)
   where
+    -- As in the `RConCase` clause above.
+    finish : FC -> RCLocal -> (rs : List (Bool, RConstAlt)) -> (0 _ : NonEmpty rs) ->
+             Maybe (Bool, RCExp) -> (Bool, RCExp)
+    finish fc sc2 rs ne' defResult =
+        (any fst rs || maybe False fst defResult,
+         RConstCase {ne = nonEmptyMap ne'} fc sc2 (map snd rs) (map snd defResult))
     tryConsumeConstAlt : Bool -> Name -> LocalId -> RConstAlt -> (Bool, RConstAlt)
     tryConsumeConstAlt nested target sc (MkRConstAlt c body) =
         let (claimed, body') = tryConsume nested target sc body in (claimed, MkRConstAlt c body')
@@ -122,8 +131,8 @@ resolveReuse nested imm (RReleaseReuse fc v body) = RReleaseReuse fc v (resolveR
 -- of the field dups this pass owes them (doc/caf-memoization.md,
 -- "Limitations").
 resolveReuse nested imm (RMemoize fc n rep body) = RMemoize fc n rep (resolveReuse nested imm body)
-resolveReuse nested imm (RConCase fc sc alts mDef) =
-    RConCase fc sc (map (resolveAlt sc) alts) (map (resolveReuse nested imm) mDef)
+resolveReuse nested imm (RConCase {ne} fc sc alts mDef) =
+    RConCase {ne = nonEmptyMap ne} fc sc (map (resolveAlt sc) alts) (map (resolveReuse nested imm) mDef)
   where
     ||| Eligible when `sc` dies in its own peeled drop list, its shape
     ||| isn't erased (NIL/NOTHING/ZERO/UNIT), and the body goes on to
@@ -165,8 +174,8 @@ resolveReuse nested imm (RConCase fc sc alts mDef) =
                        outerDrop = dropped \\ args
                    in MkRConAlt name ci tag args
                         (foldr (\v, acc => RDup emptyFC v 0 acc) (rewrapDrop outerDrop inner) dupOnSurvive)
-resolveReuse nested imm (RConstCase fc sc alts mDef) =
-    RConstCase fc sc (map resolveConstAlt alts) (map (resolveReuse nested imm) mDef)
+resolveReuse nested imm (RConstCase {ne} fc sc alts mDef) =
+    RConstCase {ne = nonEmptyMap ne} fc sc (map resolveConstAlt alts) (map (resolveReuse nested imm) mDef)
   where
     resolveConstAlt : RConstAlt -> RConstAlt
     resolveConstAlt (MkRConstAlt c body) = MkRConstAlt c (resolveReuse nested imm body)
@@ -190,8 +199,8 @@ recheckReuse : (nested : Bool) -> RCExp -> RCExp
 recheckReuse nested = go []
   where
     go : List (LocalId, Name) -> RCExp -> RCExp
-    go env (RConCase fc sc alts mDef) =
-        RConCase fc sc
+    go env (RConCase {ne} fc sc alts mDef) =
+        RConCase {ne = nonEmptyMap ne} fc sc
           (map (\(MkRConAlt n ci tag as b) => MkRConAlt n ci tag as (go (maybe env (\i => (i, n) :: env) (idOf sc)) b)) alts)
           (map (go env) mDef)
     go env (RReuseOffer fc sc ds us k) =

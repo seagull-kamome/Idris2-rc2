@@ -143,7 +143,7 @@ owned reference is **consumed exactly once** before the path ends.
 | `leak` | a path ended (return, tail call, ...) while a local still owned a reference; also a loop parameter not consumed before the next iteration |
 | `reuse-token-leak` | a `reuseOffer` reservation that no `con ... reuse=` or `releaseReuse` consumed on some path |
 | `branch-imbalance` | the arms of a `case`/`cmp` in value position (the value of a `let`) leave a local owning different numbers of references |
-| `empty-case` | a `case` with no alternative and no default. rc2 turns one into a crash when it builds the IR (`RC.normalize`) and when it folds one (`ConstFold`), so a dump that holds one means a pass left it |
+| `empty-case` | a `case` with no alternative: no default either (a crash), or only a default (the default itself). `RConCase`/`RConstCase` carry a proof that it has an alternative, and `RC.normalize` and `ConstFold` make the other shapes a crash or the default, so a dump that holds one means a pass left it, or an older rc2 wrote it |
 | `loop-imbalance` | a `continue` hands back a different number of references than the loop had at its top (a local from outside the loop consumed, or leaked, per iteration) |
 | `over-consume` | a `case` field that owns nothing (borrowed from its scrutinee) is passed on or dropped without a `dup` |
 

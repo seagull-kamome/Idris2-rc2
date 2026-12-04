@@ -294,16 +294,17 @@ mutual
                         (notInlinedStructFieldMarker ++ " prim__setField: struct/field name must be string literals")))))
     normalize fr (NmExtPrim fc p args) =
         bindMany fr args (\locs => pure $ RExtPrim fc Nothing p locs [])
-    -- A case with no alternative and no default has no value to give. Idris itself turns the
-    -- empty `case` of its source into a crash, so this is not expected; the IR never holds an
-    -- empty case (rcexpr-lint reports one), which the passes after this one rely on.
-    normalize fr (NmConCase fc _ [] Nothing) = pure $ RCrash fc "[rc2] a case with no alternatives"
-    normalize fr (NmConstCase fc _ [] Nothing) = pure $ RCrash fc "[rc2] a case with no alternatives"
+    -- A case with no alternative and no default has no value to give. Idris itself turns the empty `case`
+    -- of its source into a crash, so this is not expected. One with only a default is that default, which
+    -- `mkConCase`/`mkConstCase` make of it below. The IR holds no case without an alternative:
+    -- `RConCase`/`RConstCase` carry a proof of one, and `rcexpr-lint` reports one in a dump.
+    normalize fr (NmConCase fc _ [] Nothing) = pure $ RCrash fc noAlternativesMsg
+    normalize fr (NmConstCase fc _ [] Nothing) = pure $ RCrash fc noAlternativesMsg
     normalize fr (NmConCase fc sc alts mDef) =
         bindOne fr sc (\scl => do
             alts' <- traverse (normalizeConAlt fr) alts
             mDef' <- traverseOpt (normalize fr) mDef
-            pure $ RConCase fc scl alts' mDef')
+            pure $ mkConCase fc scl alts' mDef')
     normalize fr (NmConstCase fc sc alts mDef) = do
         fused <- tryFuseCompare fr sc alts mDef
         case fused of
@@ -312,7 +313,7 @@ mutual
                  bindOne fr sc (\scl => do
                      alts' <- traverse (\(MkNConstAlt c b) => MkRConstAlt c <$> normalize fr b) alts
                      mDef' <- traverseOpt (normalize fr) mDef
-                     pure $ RConstCase fc scl alts' mDef')
+                     pure $ mkConstCase fc scl alts' mDef')
     normalize fr (NmPrimVal fc c) = pure $ RPrimVal fc c
     normalize fr (NmErased fc) = pure $ RErased fc
     normalize fr (NmCrash fc msg) = pure $ RCrash fc msg
@@ -745,14 +746,12 @@ mutual
         f' <- branchBody natives ownedForBranches f
         pure $ wrapDups fc (splitBorrowsV natives (owned `difference` liveArgs) args)
                           (RCmpCase fc op args (boxedOperands natives (toList args)) t' f')
-    annotate natives owned (RConCase fc sc alts mDef) = do
-        alts' <- traverse (annotateConAlt natives owned sc) alts
-        mDef' <- traverseOpt (branchBody natives owned) mDef
-        pure $ RConCase fc sc alts' mDef'
-    annotate natives owned (RConstCase fc sc alts mDef) = do
-        alts' <- traverse (annotateConstAlt natives owned) alts
-        mDef' <- traverseOpt (branchBody natives owned) mDef
-        pure $ RConstCase fc sc alts' mDef'
+    annotate natives owned (RConCase {ne} fc sc alts mDef) = do
+        (alts' ** mDef' ** ne') <- traverseCase @{Applicative.CORE} (annotateConAlt natives owned sc) (branchBody natives owned) alts mDef ne
+        pure $ RConCase {ne = ne'} fc sc alts' mDef'
+    annotate natives owned (RConstCase {ne} fc sc alts mDef) = do
+        (alts' ** mDef' ** ne') <- traverseCase @{Applicative.CORE} (annotateConstAlt natives owned) (branchBody natives owned) alts mDef ne
+        pure $ RConstCase {ne = ne'} fc sc alts' mDef'
     annotate natives owned e@(RPrimVal _ _) = pure e
     annotate natives owned e@(RErased _) = pure e
     annotate natives owned e@(RCrash _ _) = pure e

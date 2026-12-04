@@ -299,12 +299,12 @@ mutual
   rewriteRegion ns counts done (RConCase fc sc [MkRConAlt n ci tag as body] Nothing) =
       let (done', body') = rewriteRegion ns counts done body
       in (done', RConCase fc sc [MkRConAlt n ci tag as body'] Nothing)
-  rewriteRegion ns counts done (RConCase fc sc alts mDef) =
-      (done, RConCase fc sc
+  rewriteRegion ns counts done (RConCase {ne} fc sc alts mDef) =
+      (done, RConCase {ne = nonEmptyMap ne} fc sc
                (map (\(MkRConAlt n ci tag as body) => MkRConAlt n ci tag as (mergeDupsExp ns body)) alts)
                (map (mergeDupsExp ns) mDef))
-  rewriteRegion ns counts done (RConstCase fc sc alts mDef) =
-      (done, RConstCase fc sc
+  rewriteRegion ns counts done (RConstCase {ne} fc sc alts mDef) =
+      (done, RConstCase {ne = nonEmptyMap ne} fc sc
                (map (\(MkRConstAlt c body) => MkRConstAlt c (mergeDupsExp ns body)) alts)
                (map (mergeDupsExp ns) mDef))
   rewriteRegion ns counts done (RLoop {sameLen} fc loopParams initial prologueDrop body) =

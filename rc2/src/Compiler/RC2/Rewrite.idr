@@ -101,10 +101,10 @@ mutual
       in RFill fc (f cell) field' @{ok'} (f value) (mapIds f postDrop)
   mapLocalsRCExp f g (RCmpCase fc op args postDrop whenTrue whenFalse) =
       RCmpCase fc op (map f args) (mapIds f postDrop) (mapLocalsRCExp f g whenTrue) (mapLocalsRCExp f g whenFalse)
-  mapLocalsRCExp f g (RConCase fc sc alts mDef) =
-      RConCase fc (f sc) (map (mapLocalsConAlt f g) alts) (map (mapLocalsRCExp f g) mDef)
-  mapLocalsRCExp f g (RConstCase fc sc alts mDef) =
-      RConstCase fc (f sc) (map (mapLocalsConstAlt f g) alts) (map (mapLocalsRCExp f g) mDef)
+  mapLocalsRCExp f g (RConCase {ne} fc sc alts mDef) =
+      RConCase {ne = nonEmptyMap ne} fc (f sc) (map (mapLocalsConAlt f g) alts) (map (mapLocalsRCExp f g) mDef)
+  mapLocalsRCExp f g (RConstCase {ne} fc sc alts mDef) =
+      RConstCase {ne = nonEmptyMap ne} fc (f sc) (map (mapLocalsConstAlt f g) alts) (map (mapLocalsRCExp f g) mDef)
   mapLocalsRCExp _ _ (RPrimVal fc c) = RPrimVal fc c
   mapLocalsRCExp _ _ (RErased fc) = RErased fc
   mapLocalsRCExp _ _ (RCrash fc msg) = RCrash fc msg
@@ -201,11 +201,11 @@ stripOwnership ids (ROp fc lazy op args postDrop) =
 stripOwnership ids (RCmpCase fc op args postDrop t f) =
     RCmpCase fc op args (filter (keepUnlessOwned ids) postDrop)
       (stripOwnership ids t) (stripOwnership ids f)
-stripOwnership ids (RConCase fc sc alts mDef) =
-    RConCase fc sc (map (\(MkRConAlt n ci tag as body) => MkRConAlt n ci tag as (stripOwnership ids body)) alts)
+stripOwnership ids (RConCase {ne} fc sc alts mDef) =
+    RConCase {ne = nonEmptyMap ne} fc sc (map (\(MkRConAlt n ci tag as body) => MkRConAlt n ci tag as (stripOwnership ids body)) alts)
       (map (stripOwnership ids) mDef)
-stripOwnership ids (RConstCase fc sc alts mDef) =
-    RConstCase fc sc (map (\(MkRConstAlt c body) => MkRConstAlt c (stripOwnership ids body)) alts)
+stripOwnership ids (RConstCase {ne} fc sc alts mDef) =
+    RConstCase {ne = nonEmptyMap ne} fc sc (map (\(MkRConstAlt c body) => MkRConstAlt c (stripOwnership ids body)) alts)
       (map (stripOwnership ids) mDef)
 stripOwnership ids (RReleaseReuse fc v body) = RReleaseReuse fc v (stripOwnership ids body)
 stripOwnership ids (RReuseOffer fc sc dupOnShared dropOnUnique body) = RReuseOffer fc sc dupOnShared dropOnUnique (stripOwnership ids body)

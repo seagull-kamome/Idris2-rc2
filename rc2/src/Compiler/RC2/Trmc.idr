@@ -175,12 +175,12 @@ rewriteBody acc ks sites (MkAcc res last hk) = go
            then withoutFinal value <$> go rest
            else RLet fc var rep value <$> go rest
     go (RCmpCase fc op args pd t e) = RCmpCase fc op args pd <$> go t <*> go e
-    go (RConCase fc sc alts mDef) =
-        RConCase fc sc <$> traverse (\(MkRConAlt n ci tag as b) => MkRConAlt n ci tag as <$> go b) alts
-                       <*> traverseOpt go mDef
-    go (RConstCase fc sc alts mDef) =
-        RConstCase fc sc <$> traverse (\(MkRConstAlt c b) => MkRConstAlt c <$> go b) alts
-                         <*> traverseOpt go mDef
+    go (RConCase {ne} fc sc alts mDef) =
+        (\(alts' ** d' ** ne') => RConCase {ne = ne'} fc sc alts' d')
+          <$> traverseCase @{Applicative.CORE} (\(MkRConAlt n ci tag as b) => MkRConAlt n ci tag as <$> go b) go alts mDef ne
+    go (RConstCase {ne} fc sc alts mDef) =
+        (\(alts' ** d' ** ne') => RConstCase {ne = ne'} fc sc alts' d')
+          <$> traverseCase @{Applicative.CORE} (\(MkRConstAlt c b) => MkRConstAlt c <$> go b) go alts mDef ne
     go e@(RCon fc n ci tag args Nothing) = case siteOf args of
         Nothing => other e
         Just (g, as', k) => do

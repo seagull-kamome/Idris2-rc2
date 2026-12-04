@@ -82,10 +82,10 @@ mapNamesG f cl l = go
         let Element field' ok' = mapFillIndex l field ok
         in RFill fc (l cell) field' @{ok'} (l value) postDrop
     go (RCmpCase fc op args postDrop t e) = RCmpCase fc op (map l args) postDrop (go t) (go e)
-    go (RConCase fc sc alts mDef) =
-        RConCase fc (l sc) (map (\(MkRConAlt n ci tag as body) => MkRConAlt n ci tag as (go body)) alts) (map go mDef)
-    go (RConstCase fc sc alts mDef) =
-        RConstCase fc (l sc) (map (\(MkRConstAlt c body) => MkRConstAlt c (go body)) alts) (map go mDef)
+    go (RConCase {ne} fc sc alts mDef) =
+        RConCase {ne = nonEmptyMap ne} fc (l sc) (map (\(MkRConAlt n ci tag as body) => MkRConAlt n ci tag as (go body)) alts) (map go mDef)
+    go (RConstCase {ne} fc sc alts mDef) =
+        RConstCase {ne = nonEmptyMap ne} fc (l sc) (map (\(MkRConstAlt c body) => MkRConstAlt c (go body)) alts) (map go mDef)
     go (RPrimVal fc c) = RPrimVal fc c
     go (RErased fc) = RErased fc
     go (RCrash fc msg) = RCrash fc msg

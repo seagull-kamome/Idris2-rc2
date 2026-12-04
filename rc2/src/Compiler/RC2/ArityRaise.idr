@@ -119,11 +119,11 @@ bareWrapperOf _ _ = Nothing
 raiseTails : SortedMap Name Name -> LocalId -> RCExp -> RCExp
 raiseTails ts w (RLet fc x rep value body) = RLet fc x rep value (raiseTails ts w body)
 raiseTails ts w (RCmpCase fc op args pd t f) = RCmpCase fc op args pd (raiseTails ts w t) (raiseTails ts w f)
-raiseTails ts w (RConCase fc sc alts mDef) =
-    RConCase fc sc (map (\(MkRConAlt n ci tag as b) => MkRConAlt n ci tag as (raiseTails ts w b)) alts)
+raiseTails ts w (RConCase {ne} fc sc alts mDef) =
+    RConCase {ne = nonEmptyMap ne} fc sc (map (\(MkRConAlt n ci tag as b) => MkRConAlt n ci tag as (raiseTails ts w b)) alts)
       (map (raiseTails ts w) mDef)
-raiseTails ts w (RConstCase fc sc alts mDef) =
-    RConstCase fc sc (map (\(MkRConstAlt c b) => MkRConstAlt c (raiseTails ts w b)) alts)
+raiseTails ts w (RConstCase {ne} fc sc alts mDef) =
+    RConstCase {ne = nonEmptyMap ne} fc sc (map (\(MkRConstAlt c b) => MkRConstAlt c (raiseTails ts w b)) alts)
       (map (raiseTails ts w) mDef)
 raiseTails _ w (RUnderApp fc g 1 xs) = RAppName fc Nothing g (xs ++ [RCLoc w])
 raiseTails _ w (RV fc (RCConstPartial g 1 caps)) = RAppName fc Nothing g (caps ++ [RCLoc w])

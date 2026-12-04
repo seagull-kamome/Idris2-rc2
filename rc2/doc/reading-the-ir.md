@@ -178,6 +178,8 @@ always-populated field (`RDelay`/`RForce`'s own `lr`), not this one.
 | `delay Lazy thunkName [v0, v1]` | `RDelay` | Builds a lazy cell over `thunkName`'s own closure, saturated with these captures (consumes them). `Lazy`, `Inf` or `Unknown` is Idris2's own `LazyReason` (`show`n, not prefixed with `~`). The first `force` of the cell evaluates and stores the result; every later `force` just returns what's stored. See `doc/lazy-memoization.md`. |
 | `force Lazy v0 postDrop=[v1]` | `RForce` | Reads `v0` (borrowed): a lazy cell's stored value if already evaluated, the cell's own thunk run and cached otherwise, or `v0` itself unchanged if it isn't a cell at all (a `Delay` that needed no cell -- see `doc/lazy-memoization.md`'s "`Delay`"). `postDrop` as on `op`. |
 
+A `case` always has at least one alt: `RConCase`/`RConstCase` carry an erased proof of it (`NonEmpty`), so a case with no alt cannot be built. With no alt and no default it has no value to give and is a `crash`; with only a default it is that default (its scrutinee is a local, read and not consumed). `RC.normalize` and `ConstFold` make those two shapes, and `rcexpr-lint` reports an `empty-case` in a dump that holds one.
+
 Alt syntax (used inside `case`, one line + indented body per alt):
 
 | Syntax | Meaning |

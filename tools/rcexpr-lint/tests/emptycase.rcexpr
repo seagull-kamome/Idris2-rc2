@@ -18,3 +18,13 @@ def ConstCaseWithAlt  (fun args= ["v1:Native Int"] ret= Boxed)
 
 def CrashInstead  (fun args= ["v1:Boxed"] ret= Boxed)
   crash "[rc2] a case with no alternatives"
+
+def DefaultOnlyConCase  (fun args= ["v1:Boxed"] ret= Boxed)
+  case v1 of
+    _ ->
+      v1
+
+def DefaultOnlyConstCase  (fun args= ["v1:Native Int"] ret= Boxed)
+  case v1 of
+    _ ->
+      [__]

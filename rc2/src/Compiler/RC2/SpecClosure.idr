@@ -50,8 +50,8 @@ mapConstAlt f (MkRConstAlt c body) = MkRConstAlt c (f body)
 mapSubExprs : (RCExp -> RCExp) -> RCExp -> RCExp
 mapSubExprs f (RLet fc var rep value body) = RLet fc var rep (f value) (f body)
 mapSubExprs f (RCmpCase fc op args postDrop t fa) = RCmpCase fc op args postDrop (f t) (f fa)
-mapSubExprs f (RConCase fc sc alts mDef) = RConCase fc sc (map (mapAlt f) alts) (map f mDef)
-mapSubExprs f (RConstCase fc sc alts mDef) = RConstCase fc sc (map (mapConstAlt f) alts) (map f mDef)
+mapSubExprs f (RConCase {ne} fc sc alts mDef) = RConCase {ne = nonEmptyMap ne} fc sc (map (mapAlt f) alts) (map f mDef)
+mapSubExprs f (RConstCase {ne} fc sc alts mDef) = RConstCase {ne = nonEmptyMap ne} fc sc (map (mapConstAlt f) alts) (map f mDef)
 mapSubExprs _ e = e
 
 ||| Combine `f`'s result over each immediate child of `e` with `op`;

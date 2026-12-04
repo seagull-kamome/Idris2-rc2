@@ -81,13 +81,13 @@ eraseDeadVars used (RLet fc var rep value body) =
     in RLet fc var' rep (eraseDeadVars used value) (eraseDeadVars used body)
 eraseDeadVars used (RCmpCase fc op args postDrop t f) =
     RCmpCase fc op args postDrop (eraseDeadVars used t) (eraseDeadVars used f)
-eraseDeadVars used (RConCase fc sc alts mDef) =
-    RConCase fc sc
+eraseDeadVars used (RConCase {ne} fc sc alts mDef) =
+    RConCase {ne = nonEmptyMap ne} fc sc
       (map (\(MkRConAlt n ci tag args body) =>
               MkRConAlt n ci tag (eraseDeadConAltFields used args) (eraseDeadVars used body)) alts)
       (map (eraseDeadVars used) mDef)
-eraseDeadVars used (RConstCase fc sc alts mDef) =
-    RConstCase fc sc (map (\(MkRConstAlt c body) => MkRConstAlt c (eraseDeadVars used body)) alts)
+eraseDeadVars used (RConstCase {ne} fc sc alts mDef) =
+    RConstCase {ne = nonEmptyMap ne} fc sc (map (\(MkRConstAlt c body) => MkRConstAlt c (eraseDeadVars used body)) alts)
       (map (eraseDeadVars used) mDef)
 eraseDeadVars used (RLoop {sameLen} fc loopParams initial prologueDrop body) =
     RLoop fc loopParams initial prologueDrop (eraseDeadVars used body)

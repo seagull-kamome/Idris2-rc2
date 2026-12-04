@@ -14,6 +14,11 @@ import Core.TT
 
 import Data.List
 
+||| A list with an element in the middle is not empty.
+nonEmptyAppCons : (xs : List a) -> NonEmpty (xs ++ y :: ys)
+nonEmptyAppCons [] = IsNonEmpty
+nonEmptyAppCons (_ :: _) = IsNonEmpty
+
 ||| `e` with its one `force` of `c` replaced by a call of `thunk` on
 ||| `caps`, or `Nothing` if that use isn't a `force`.
 replaceForce : LocalId -> Name -> List RCLocal -> RCExp -> Maybe RCExp
@@ -23,16 +28,16 @@ replaceForce c thunk caps (RLet fc var rep value body) =
     if countUsesR (RCLoc c) value > 0
        then (\v' => RLet fc var rep v' body) <$> replaceForce c thunk caps value
        else RLet fc var rep value <$> replaceForce c thunk caps body
-replaceForce c thunk caps (RConCase fc sc alts mDef) =
+replaceForce c thunk caps (RConCase {ne} fc sc alts mDef) =
     case break (\(MkRConAlt _ _ _ _ b) => countUsesR (RCLoc c) b > 0) alts of
          (before, MkRConAlt n ci tag as b :: after) =>
-             (\b' => RConCase fc sc (before ++ MkRConAlt n ci tag as b' :: after) mDef) <$> replaceForce c thunk caps b
-         (_, []) => RConCase fc sc alts . Just <$> (mDef >>= replaceForce c thunk caps)
-replaceForce c thunk caps (RConstCase fc sc alts mDef) =
+             (\b' => RConCase {ne = nonEmptyAppCons before} fc sc (before ++ MkRConAlt n ci tag as b' :: after) mDef) <$> replaceForce c thunk caps b
+         (_, []) => (\d => RConCase {ne} fc sc alts (Just d)) <$> (mDef >>= replaceForce c thunk caps)
+replaceForce c thunk caps (RConstCase {ne} fc sc alts mDef) =
     case break (\(MkRConstAlt _ b) => countUsesR (RCLoc c) b > 0) alts of
          (before, MkRConstAlt k b :: after) =>
-             (\b' => RConstCase fc sc (before ++ MkRConstAlt k b' :: after) mDef) <$> replaceForce c thunk caps b
-         (_, []) => RConstCase fc sc alts . Just <$> (mDef >>= replaceForce c thunk caps)
+             (\b' => RConstCase {ne = nonEmptyAppCons before} fc sc (before ++ MkRConstAlt k b' :: after) mDef) <$> replaceForce c thunk caps b
+         (_, []) => (\d => RConstCase {ne} fc sc alts (Just d)) <$> (mDef >>= replaceForce c thunk caps)
 replaceForce c thunk caps (RCmpCase fc op args pd t f) =
     if countUsesR (RCLoc c) t > 0
        then (\t' => RCmpCase fc op args pd t' f) <$> replaceForce c thunk caps t

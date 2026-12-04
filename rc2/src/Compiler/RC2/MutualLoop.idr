@@ -194,7 +194,7 @@ buildGroup strict calleeTable existingNames memberDefs groupNames = do
                 let renamedBody = renameRCExp ren body_i
                 pure $ MkRConstAlt (I64 (cast tag_i)) (rewriteGroupTailCalls mergedName slotCount tagOf renamedBody))
               (zip membersWithTag positions)
-    let mergedBody = RConstCase EmptyFC (RCLoc tagId) alts
+    let mergedBody = mkConstCase EmptyFC (RCLoc tagId) alts
                         (Just (RCrash EmptyFC "[rc2] internal: MutualLoop tag dispatch fell through"))
     let mergedDef = MkRCFun (map (\i => (i, RBoxed)) (tagId :: slotIds)) RBoxed False mergedBody
     let wrappers = map (\(((name_i, (args_i, _)), tag_i), pos_i) =>

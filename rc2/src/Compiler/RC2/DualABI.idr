@@ -1150,8 +1150,8 @@ applyCallSiteRewriteBody workers reps mLoopParams inTail (RLet fc var rep value 
                 RLet fc var rep value1 (applyCallSiteRewriteBody workers (insert var rep reps) mLoopParams inTail body)
 applyCallSiteRewriteBody workers reps mLoopParams inTail (RCmpCase fc op args postDrop t f) =
     RCmpCase fc op args postDrop (applyCallSiteRewriteBody workers reps mLoopParams inTail t) (applyCallSiteRewriteBody workers reps mLoopParams inTail f)
-applyCallSiteRewriteBody workers reps mLoopParams inTail (RConCase fc sc alts mDef) =
-    RConCase fc sc (map rewriteConAlt alts) (map (applyCallSiteRewriteBody workers reps mLoopParams inTail) mDef)
+applyCallSiteRewriteBody workers reps mLoopParams inTail (RConCase {ne} fc sc alts mDef) =
+    RConCase {ne = nonEmptyMap ne} fc sc (map rewriteConAlt alts) (map (applyCallSiteRewriteBody workers reps mLoopParams inTail) mDef)
   where
     -- A field a struct scrutinee carries natively is a native local in
     -- its alt, owning nothing: without it in `reps`, `postDropFor`
@@ -1167,8 +1167,8 @@ applyCallSiteRewriteBody workers reps mLoopParams inTail (RConCase fc sc alts mD
     rewriteConAlt : RConAlt -> RConAlt
     rewriteConAlt (MkRConAlt name ci tag args body) =
         MkRConAlt name ci tag args (applyCallSiteRewriteBody workers (fieldReps tag args) mLoopParams inTail body)
-applyCallSiteRewriteBody workers reps mLoopParams inTail (RConstCase fc sc alts mDef) =
-    RConstCase fc sc (map rewriteConstAlt alts) (map (applyCallSiteRewriteBody workers reps mLoopParams inTail) mDef)
+applyCallSiteRewriteBody workers reps mLoopParams inTail (RConstCase {ne} fc sc alts mDef) =
+    RConstCase {ne = nonEmptyMap ne} fc sc (map rewriteConstAlt alts) (map (applyCallSiteRewriteBody workers reps mLoopParams inTail) mDef)
   where
     rewriteConstAlt : RConstAlt -> RConstAlt
     rewriteConstAlt (MkRConstAlt c body) = MkRConstAlt c (applyCallSiteRewriteBody workers reps mLoopParams inTail body)
@@ -1250,13 +1250,13 @@ inlineFFIWorkersExp ffiInline (RLet fc var rep value body) =
     RLet fc var rep (inlineFFIWorkersExp ffiInline value) (inlineFFIWorkersExp ffiInline body)
 inlineFFIWorkersExp ffiInline (RCmpCase fc op args postDrop t f) =
     RCmpCase fc op args postDrop (inlineFFIWorkersExp ffiInline t) (inlineFFIWorkersExp ffiInline f)
-inlineFFIWorkersExp ffiInline (RConCase fc sc alts mDef) =
-    RConCase fc sc (map rewriteAlt alts) (map (inlineFFIWorkersExp ffiInline) mDef)
+inlineFFIWorkersExp ffiInline (RConCase {ne} fc sc alts mDef) =
+    RConCase {ne = nonEmptyMap ne} fc sc (map rewriteAlt alts) (map (inlineFFIWorkersExp ffiInline) mDef)
   where
     rewriteAlt : RConAlt -> RConAlt
     rewriteAlt (MkRConAlt name ci tag args body) = MkRConAlt name ci tag args (inlineFFIWorkersExp ffiInline body)
-inlineFFIWorkersExp ffiInline (RConstCase fc sc alts mDef) =
-    RConstCase fc sc (map rewriteAlt alts) (map (inlineFFIWorkersExp ffiInline) mDef)
+inlineFFIWorkersExp ffiInline (RConstCase {ne} fc sc alts mDef) =
+    RConstCase {ne = nonEmptyMap ne} fc sc (map rewriteAlt alts) (map (inlineFFIWorkersExp ffiInline) mDef)
   where
     rewriteAlt : RConstAlt -> RConstAlt
     rewriteAlt (MkRConstAlt c body) = MkRConstAlt c (inlineFFIWorkersExp ffiInline body)
@@ -1308,11 +1308,11 @@ packTails ws wNames reps (RReuseOffer fc sc dupOnShared dropOnUnique cont) =
     RReuseOffer fc sc dupOnShared dropOnUnique (packTails ws wNames reps cont)
 packTails ws wNames reps (RCmpCase fc op args postDrop t f) =
     RCmpCase fc op args postDrop (packTails ws wNames reps t) (packTails ws wNames reps f)
-packTails ws wNames reps (RConCase fc sc alts mDef) =
-    RConCase fc sc (map (\(MkRConAlt n ci tag as body) => MkRConAlt n ci tag as (packTails ws wNames reps body)) alts)
+packTails ws wNames reps (RConCase {ne} fc sc alts mDef) =
+    RConCase {ne = nonEmptyMap ne} fc sc (map (\(MkRConAlt n ci tag as body) => MkRConAlt n ci tag as (packTails ws wNames reps body)) alts)
       (map (packTails ws wNames reps) mDef)
-packTails ws wNames reps (RConstCase fc sc alts mDef) =
-    RConstCase fc sc (map (\(MkRConstAlt c body) => MkRConstAlt c (packTails ws wNames reps body)) alts)
+packTails ws wNames reps (RConstCase {ne} fc sc alts mDef) =
+    RConstCase {ne = nonEmptyMap ne} fc sc (map (\(MkRConstAlt c body) => MkRConstAlt c (packTails ws wNames reps body)) alts)
       (map (packTails ws wNames reps) mDef)
 packTails ws wNames reps (RLoop {sameLen} fc loopParams initial prologueDrop body) =
     RLoop fc loopParams initial prologueDrop
@@ -1339,7 +1339,7 @@ packTails _ _ _ e = e
 cellOf : {auto v : Ref VarId Int} -> LocalId -> SortedMap Int ConShape -> Core RCExp
 cellOf r shapes = do
     alts <- traverse alt (SortedMap.toList shapes)
-    pure (RConCase emptyFC (RCLoc r) alts Nothing)
+    pure (mkConCase emptyFC (RCLoc r) alts Nothing)
   where
     alt : (Int, ConShape) -> Core RConAlt
     alt (tag, ShapeFields n ci k) = do
@@ -1532,7 +1532,7 @@ structSites ws plan reps (RLet fc x RBoxed value body) = do
                    (wrap, cfc, alts, mDef) <- caseOn x body'
                    guard (not (maybe False (\d => contains (RCLoc x) (mentionedLocals d)) mDef))
                    alts' <- traverse (structAlt (retFieldOf rep) x) alts
-                   pure (wrap (RConCase cfc (RCLoc x) alts' mDef))
+                   pure (wrap (mkConCase cfc (RCLoc x) alts' mDef))
              in case cased of
                      Just body'' => pure (RLet fc x rep call body'')
                      Nothing => case lookup g ws of
@@ -1555,14 +1555,12 @@ structSites ws plan reps (RLoop {sameLen} fc ps initial pd body) =
     RLoop fc ps initial pd <$> structSites ws plan (foldl (\m, (i, r) => insert i r m) reps ps) body
 structSites ws plan reps (RCmpCase fc op args pd t f) =
     RCmpCase fc op args pd <$> structSites ws plan reps t <*> structSites ws plan reps f
-structSites ws plan reps (RConCase fc sc alts mDef) = do
-    alts' <- traverse (\(MkRConAlt n ci tag as b) => MkRConAlt n ci tag as <$> structSites ws plan reps b) alts
-    mDef' <- traverseOpt (structSites ws plan reps) mDef
-    pure (RConCase fc sc alts' mDef')
-structSites ws plan reps (RConstCase fc sc alts mDef) = do
-    alts' <- traverse (\(MkRConstAlt c b) => MkRConstAlt c <$> structSites ws plan reps b) alts
-    mDef' <- traverseOpt (structSites ws plan reps) mDef
-    pure (RConstCase fc sc alts' mDef')
+structSites ws plan reps (RConCase {ne} fc sc alts mDef) = do
+    (alts' ** mDef' ** ne') <- traverseCase @{Applicative.CORE} (\(MkRConAlt n ci tag as b) => MkRConAlt n ci tag as <$> structSites ws plan reps b) (structSites ws plan reps) alts mDef ne
+    pure (RConCase {ne = ne'} fc sc alts' mDef')
+structSites ws plan reps (RConstCase {ne} fc sc alts mDef) = do
+    (alts' ** mDef' ** ne') <- traverseCase @{Applicative.CORE} (\(MkRConstAlt c b) => MkRConstAlt c <$> structSites ws plan reps b) (structSites ws plan reps) alts mDef ne
+    pure (RConstCase {ne = ne'} fc sc alts' mDef')
 structSites ws plan reps (RDup fc x n k) = RDup fc x n <$> structSites ws plan reps k
 structSites ws plan reps (RDrop fc vs k) = RDrop fc vs <$> structSites ws plan reps k
 structSites ws plan reps (RFree fc x k) = RFree fc x <$> structSites ws plan reps k

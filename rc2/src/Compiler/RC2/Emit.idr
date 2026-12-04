@@ -79,8 +79,9 @@ import Compiler.RC2.WorkerName
 
 %default covering
 
-||| A case of no alt and no default (none of which can be reached), written
-||| as a crash: as nothing, the function it ends would have no `return`.
+||| A case of no alt and no default, written as a crash: as nothing, the function it ends would have
+||| no `return`. The IR holds none (`NonEmpty`); this is for `emitConCaseInto`, which drops the alts
+||| a struct return is too narrow to match (`reachable`), and can drop them all.
 noAltCrash : FC -> RCExp
 noAltCrash fc = RCrash fc "[rc2] Emit: a case of no alt"
 
@@ -636,7 +637,6 @@ mutual
     ||| dispatch strategies (a fast integer switch via `extractIntExpr`,
     ||| or the string/double equality chain).
     emitConstCaseInto : EmitDeps (Sink -> TailPositionStatus -> FC -> RCLocal -> List RConstAlt -> Maybe RCExp -> Core ())
-    emitConstCaseInto sink tailPosition fc sc [] Nothing = emitInto fc sink tailPosition (noAltCrash fc)
     emitConstCaseInto sink tailPosition fc sc alts def = do
         let sc' = varName sc
         resolvedSink <- resolveSink fc sink

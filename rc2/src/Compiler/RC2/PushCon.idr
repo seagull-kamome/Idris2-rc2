@@ -188,8 +188,8 @@ pushInto v rep consumer t =
 
     consumerFor : LocalId -> Landing -> RCExp
     consumerFor v Whole = case consumer of
-        ConC fc alts mDef => RConCase fc (RCLoc v) alts mDef
-        ConstC fc alts mDef => RConstCase fc (RCLoc v) alts mDef
+        ConC fc alts mDef => mkConCase fc (RCLoc v) alts mDef
+        ConstC fc alts mDef => mkConstCase fc (RCLoc v) alts mDef
     consumerFor v landing = case consumer of
         ConC fc alts mDef =>
             case partIndex landing >>= \i => getAt i alts of
@@ -209,8 +209,8 @@ consumerAvoids : LocalId -> Consumer -> Bool
 consumerAvoids v consumer = null (ownedUsedIn (singleton (RCLoc v)) (asExp consumer))
   where
     asExp : Consumer -> RCExp
-    asExp (ConC fc alts mDef) = RConCase fc RCNull alts mDef
-    asExp (ConstC fc alts mDef) = RConstCase fc RCNull alts mDef
+    asExp (ConC fc alts mDef) = mkConCase fc RCNull alts mDef
+    asExp (ConstC fc alts mDef) = mkConstCase fc RCNull alts mDef
 
 ||| Bottom-up over the whole body. The `Bool` is whether anything was
 ||| pushed, so only changed definitions get refolded.
@@ -241,11 +241,11 @@ pushExp (RCmpCase fc op args pd t f) = do
 pushExp (RConCase fc sc alts mDef) = do
     alts' <- traverse (\(MkRConAlt n ci tag as b) => do (b', c) <- pushExp b; pure (MkRConAlt n ci tag as b', c)) alts
     mDef' <- traverseOpt pushExp mDef
-    pure (RConCase fc sc (map fst alts') (map fst mDef'), any snd alts' || maybe False snd mDef')
+    pure (mkConCase fc sc (map fst alts') (map fst mDef'), any snd alts' || maybe False snd mDef')
 pushExp (RConstCase fc sc alts mDef) = do
     alts' <- traverse (\(MkRConstAlt c b) => do (b', ch) <- pushExp b; pure (MkRConstAlt c b', ch)) alts
     mDef' <- traverseOpt pushExp mDef
-    pure (RConstCase fc sc (map fst alts') (map fst mDef'), any snd alts' || maybe False snd mDef')
+    pure (mkConstCase fc sc (map fst alts') (map fst mDef'), any snd alts' || maybe False snd mDef')
 pushExp e = pure (e, False)
 
 ||| Every definition, with each changed one refolded so the
@@ -392,10 +392,10 @@ pushExpRC reps e = do
     rebuild (RCmpCase fc op args pd _ _) [t, f] = RCmpCase fc op args pd t f
     rebuild (RConCase fc sc alts mDef) ks =
         let (altKs, defK) = splitAt (length alts) ks
-        in RConCase fc sc (zipWith (\(MkRConAlt n ci t as _), b => MkRConAlt n ci t as b) alts altKs) (map (const (fromMaybe (RCrash fc "") (head' defK))) mDef)
+        in mkConCase fc sc (zipWith (\(MkRConAlt n ci t as _), b => MkRConAlt n ci t as b) alts altKs) (map (const (fromMaybe (RCrash fc "") (head' defK))) mDef)
     rebuild (RConstCase fc sc alts mDef) ks =
         let (altKs, defK) = splitAt (length alts) ks
-        in RConstCase fc sc (zipWith (\(MkRConstAlt c _), b => MkRConstAlt c b) alts altKs) (map (const (fromMaybe (RCrash fc "") (head' defK))) mDef)
+        in mkConstCase fc sc (zipWith (\(MkRConstAlt c _), b => MkRConstAlt c b) alts altKs) (map (const (fromMaybe (RCrash fc "") (head' defK))) mDef)
     rebuild (RDup fc x n _) [k] = RDup fc x n k
     rebuild (RDrop fc vs _) [k] = RDrop fc vs k
     rebuild (RFree fc x _) [k] = RFree fc x k

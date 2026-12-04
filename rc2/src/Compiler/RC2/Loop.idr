@@ -36,14 +36,14 @@ fillLoopContinuePostDrop loopParams reps (RLet fc var rep value body) =
 fillLoopContinuePostDrop loopParams reps (RCmpCase fc op args postDrop t f) =
     RCmpCase fc op args postDrop
       (fillLoopContinuePostDrop loopParams reps t) (fillLoopContinuePostDrop loopParams reps f)
-fillLoopContinuePostDrop loopParams reps (RConCase fc sc alts mDef) =
-    RConCase fc sc (map fillConAlt alts) (map (fillLoopContinuePostDrop loopParams reps) mDef)
+fillLoopContinuePostDrop loopParams reps (RConCase {ne} fc sc alts mDef) =
+    RConCase {ne = nonEmptyMap ne} fc sc (map fillConAlt alts) (map (fillLoopContinuePostDrop loopParams reps) mDef)
   where
     fillConAlt : RConAlt -> RConAlt
     fillConAlt (MkRConAlt n ci tag as body) =
         MkRConAlt n ci tag as (fillLoopContinuePostDrop loopParams (foldl (\m, i => insert i RBoxed m) reps as) body)
-fillLoopContinuePostDrop loopParams reps (RConstCase fc sc alts mDef) =
-    RConstCase fc sc (map (\(MkRConstAlt c body) => MkRConstAlt c (fillLoopContinuePostDrop loopParams reps body)) alts)
+fillLoopContinuePostDrop loopParams reps (RConstCase {ne} fc sc alts mDef) =
+    RConstCase {ne = nonEmptyMap ne} fc sc (map (\(MkRConstAlt c body) => MkRConstAlt c (fillLoopContinuePostDrop loopParams reps body)) alts)
       (map (fillLoopContinuePostDrop loopParams reps) mDef)
 fillLoopContinuePostDrop loopParams reps (RDup fc v extra cont) = RDup fc v extra (fillLoopContinuePostDrop loopParams reps cont)
 fillLoopContinuePostDrop loopParams reps (RDrop fc vs cont) = RDrop fc vs (fillLoopContinuePostDrop loopParams reps cont)
@@ -117,13 +117,13 @@ elideInvariantContinueArgs inv fullLoopParams (RLet fc var rep value body) =
 elideInvariantContinueArgs inv fullLoopParams (RCmpCase fc op args postDrop t f) =
     RCmpCase fc op args postDrop
       (elideInvariantContinueArgs inv fullLoopParams t) (elideInvariantContinueArgs inv fullLoopParams f)
-elideInvariantContinueArgs inv fullLoopParams (RConCase fc sc alts mDef) =
-    RConCase fc sc (map elideAlt alts) (map (elideInvariantContinueArgs inv fullLoopParams) mDef)
+elideInvariantContinueArgs inv fullLoopParams (RConCase {ne} fc sc alts mDef) =
+    RConCase {ne = nonEmptyMap ne} fc sc (map elideAlt alts) (map (elideInvariantContinueArgs inv fullLoopParams) mDef)
   where
     elideAlt : RConAlt -> RConAlt
     elideAlt (MkRConAlt n ci tag as body) = MkRConAlt n ci tag as (elideInvariantContinueArgs inv fullLoopParams body)
-elideInvariantContinueArgs inv fullLoopParams (RConstCase fc sc alts mDef) =
-    RConstCase fc sc (map (\(MkRConstAlt c body) => MkRConstAlt c (elideInvariantContinueArgs inv fullLoopParams body)) alts)
+elideInvariantContinueArgs inv fullLoopParams (RConstCase {ne} fc sc alts mDef) =
+    RConstCase {ne = nonEmptyMap ne} fc sc (map (\(MkRConstAlt c body) => MkRConstAlt c (elideInvariantContinueArgs inv fullLoopParams body)) alts)
       (map (elideInvariantContinueArgs inv fullLoopParams) mDef)
 elideInvariantContinueArgs inv fullLoopParams (RDup fc v extra cont) = RDup fc v extra (elideInvariantContinueArgs inv fullLoopParams cont)
 elideInvariantContinueArgs inv fullLoopParams (RDrop fc vs cont) = RDrop fc vs (elideInvariantContinueArgs inv fullLoopParams cont)
@@ -212,20 +212,35 @@ hoistInvariantPrefix variant (RCmpCase fc op args postDrop t f) =
     let (hoistedT, t') = hoistInvariantPrefix variant t
         (hoistedF, f') = hoistInvariantPrefix variant f
     in (hoistedT ++ hoistedF, RCmpCase fc op args postDrop t' f')
-hoistInvariantPrefix variant (RConCase fc sc alts mDef) =
-    let altResults = map (\(MkRConAlt name ci tag args body) =>
-                             let (h, body') = hoistInvariantPrefix (union variant (fromList args)) body
-                             in (h, MkRConAlt name ci tag args body')) alts
-        defResult = map (hoistInvariantPrefix variant) mDef
-    in (concatMap fst altResults ++ maybe [] fst defResult,
-        RConCase fc sc (map snd altResults) (map snd defResult))
-hoistInvariantPrefix variant (RConstCase fc sc alts mDef) =
-    let altResults = map (\(MkRConstAlt c body) =>
-                             let (h, body') = hoistInvariantPrefix variant body
-                             in (h, MkRConstAlt c body')) alts
-        defResult = map (hoistInvariantPrefix variant) mDef
-    in (concatMap fst altResults ++ maybe [] fst defResult,
-        RConstCase fc sc (map snd altResults) (map snd defResult))
+hoistInvariantPrefix variant (RConCase {ne} fc sc alts mDef) =
+    finishConCase fc sc
+        (map (\(MkRConAlt name ci tag args body) =>
+                 let (h, body') = hoistInvariantPrefix (union variant (fromList args)) body
+                 in (h, MkRConAlt name ci tag args body')) alts)
+        (nonEmptyMap ne)
+        (map (hoistInvariantPrefix variant) mDef)
+  where
+    -- Takes the mapped results as an argument so that `NonEmpty` is
+    -- carried by it (a `let` would hide the `map` from the checker).
+    finishConCase : FC -> RCLocal -> (rs : List (List (LocalId, Rep, RCExp), RConAlt)) -> (0 _ : NonEmpty rs) ->
+                    Maybe (List (LocalId, Rep, RCExp), RCExp) -> (List (LocalId, Rep, RCExp), RCExp)
+    finishConCase fc sc rs ne' defResult =
+        (concatMap fst rs ++ maybe [] fst defResult,
+         RConCase {ne = nonEmptyMap ne'} fc sc (map snd rs) (map snd defResult))
+hoistInvariantPrefix variant (RConstCase {ne} fc sc alts mDef) =
+    finishConstCase fc sc
+        (map (\(MkRConstAlt c body) =>
+                 let (h, body') = hoistInvariantPrefix variant body
+                 in (h, MkRConstAlt c body')) alts)
+        (nonEmptyMap ne)
+        (map (hoistInvariantPrefix variant) mDef)
+  where
+    -- As in the `RConCase` clause above.
+    finishConstCase : FC -> RCLocal -> (rs : List (List (LocalId, Rep, RCExp), RConstAlt)) -> (0 _ : NonEmpty rs) ->
+                      Maybe (List (LocalId, Rep, RCExp), RCExp) -> (List (LocalId, Rep, RCExp), RCExp)
+    finishConstCase fc sc rs ne' defResult =
+        (concatMap fst rs ++ maybe [] fst defResult,
+         RConstCase {ne = nonEmptyMap ne'} fc sc (map snd rs) (map snd defResult))
 hoistInvariantPrefix _ e = ([], e)
 
 ------------------------------------------------------------------------
@@ -285,11 +300,11 @@ markInvariantNative p sid (RFree fc v cont) = RFree fc v (markInvariantNative p 
 markInvariantNative p sid (RReleaseReuse fc v cont) = RReleaseReuse fc v (markInvariantNative p sid cont)
 markInvariantNative p sid (RReuseOffer fc sc dupOnShared dropOnUnique cont) =
     RReuseOffer fc sc dupOnShared dropOnUnique (markInvariantNative p sid cont)
-markInvariantNative p sid (RConCase fc sc alts mDef) =
-    RConCase fc sc (map (\(MkRConAlt n ci tag as body) => MkRConAlt n ci tag as (markInvariantNative p sid body)) alts)
+markInvariantNative p sid (RConCase {ne} fc sc alts mDef) =
+    RConCase {ne = nonEmptyMap ne} fc sc (map (\(MkRConAlt n ci tag as body) => MkRConAlt n ci tag as (markInvariantNative p sid body)) alts)
                     (map (markInvariantNative p sid) mDef)
-markInvariantNative p sid (RConstCase fc sc alts mDef) =
-    RConstCase fc sc (map (\(MkRConstAlt c body) => MkRConstAlt c (markInvariantNative p sid body)) alts)
+markInvariantNative p sid (RConstCase {ne} fc sc alts mDef) =
+    RConstCase {ne = nonEmptyMap ne} fc sc (map (\(MkRConstAlt c body) => MkRConstAlt c (markInvariantNative p sid body)) alts)
                       (map (markInvariantNative p sid) mDef)
 markInvariantNative _ _ e = e
 
@@ -423,13 +438,13 @@ dupInvariantBoxed p (RCmpCase fc op args postDrop t f) =
     -- occurrence in `args` to the shadow id -- args is left untouched
     -- here (p genuinely shouldn't still appear in it).
     RCmpCase fc op args postDrop (dupInvariantBoxed p t) (dupInvariantBoxed p f)
-dupInvariantBoxed p (RConCase fc sc alts mDef) =
+dupInvariantBoxed p (RConCase {ne} fc sc alts mDef) =
     wrapInvariantDups fc p (countInvariantDups p [sc])
-      (RConCase fc sc (map (\(MkRConAlt n ci tag as body) => MkRConAlt n ci tag as (dupInvariantBoxed p body)) alts)
+      (RConCase {ne = nonEmptyMap ne} fc sc (map (\(MkRConAlt n ci tag as body) => MkRConAlt n ci tag as (dupInvariantBoxed p body)) alts)
                        (map (dupInvariantBoxed p) mDef))
-dupInvariantBoxed p (RConstCase fc sc alts mDef) =
+dupInvariantBoxed p (RConstCase {ne} fc sc alts mDef) =
     wrapInvariantDups fc p (countInvariantDups p [sc])
-      (RConstCase fc sc (map (\(MkRConstAlt c body) => MkRConstAlt c (dupInvariantBoxed p body)) alts)
+      (RConstCase {ne = nonEmptyMap ne} fc sc (map (\(MkRConstAlt c body) => MkRConstAlt c (dupInvariantBoxed p body)) alts)
                          (map (dupInvariantBoxed p) mDef))
 dupInvariantBoxed p (RDup fc v extra cont) = RDup fc v extra (dupInvariantBoxed p cont)
 dupInvariantBoxed p (RDrop fc vs cont) = RDrop fc vs (dupInvariantBoxed p cont)

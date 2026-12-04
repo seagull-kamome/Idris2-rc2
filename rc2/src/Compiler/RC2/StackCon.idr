@@ -263,10 +263,9 @@ rewriteUses ok v fs = go
     go (RCon fc n ci tag args reuseFrom) =
         if any isV args then Nothing
         else Just (RCon fc n ci tag args (if reuseFrom == Just (RCLoc v) then Nothing else reuseFrom))
-    go (RConCase fc sc alts mDef) = do
-        alts' <- traverse (\(MkRConAlt n ci t as b) => MkRConAlt n ci t as <$> go b) alts
-        mDef' <- traverse go mDef
-        pure (RConCase fc sc alts' mDef')
+    go (RConCase {ne} fc sc alts mDef) = do
+        (alts' ** mDef' ** ne') <- traverseCase (\(MkRConAlt n ci t as b) => MkRConAlt n ci t as <$> go b) go alts mDef ne
+        pure (RConCase {ne = ne'} fc sc alts' mDef')
     go (RLet fc y RBoxed sc@(RStackCon _ _ _ _ args) rest) =
         if any isV args
            then do k <- argIndex args
@@ -313,13 +312,13 @@ mutual
               _ => fst (letWith ok env' fc x rep value' body')
   stackWalk ok env noFlat (RLoop {sameLen} fc ps initial pd k) =
       RLoop fc ps initial pd (stackWalk ok (foldl (\m, (i, r) => insert i r m) env ps) noFlat k)
-  stackWalk ok env noFlat (RConCase fc sc alts mDef) =
+  stackWalk ok env noFlat (RConCase {ne} fc sc alts mDef) =
       let boxedScrut = case sc of
                             RCLoc s => maybe False isBoxed (lookup s env)
                             _ => False
           bind : SortedMap LocalId Rep -> List LocalId -> SortedMap LocalId Rep
           bind m as = if boxedScrut then foldl (\m', a => insert a RBoxed m') m as else m
-      in RConCase fc sc (map (\(MkRConAlt n ci t as b) => MkRConAlt n ci t as (stackWalk ok (bind env as) noFlat b)) alts)
+      in RConCase {ne = nonEmptyMap ne} fc sc (map (\(MkRConAlt n ci t as b) => MkRConAlt n ci t as (stackWalk ok (bind env as) noFlat b)) alts)
                   (map (stackWalk ok env noFlat) mDef)
   stackWalk ok env noFlat e = mapChildren (stackWalk ok env noFlat) e
 

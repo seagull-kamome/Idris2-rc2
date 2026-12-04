@@ -304,7 +304,7 @@ trySinkIntoArms reps var rep value (RConCase fc sc alts mDef) =
            (map (\(MkRConAlt _ _ _ _ body) => body) alts) mDef of
          Nothing => Nothing
          Just (bodies', defBody') =>
-             Just $ RConCase fc sc
+             Just $ mkConCase fc sc
                (zipWith (\alt, b => case alt of MkRConAlt n ci tag as _ => MkRConAlt n ci tag as b) alts bodies')
                defBody'
 trySinkIntoArms reps var rep value (RConstCase fc sc alts mDef) =
@@ -312,7 +312,7 @@ trySinkIntoArms reps var rep value (RConstCase fc sc alts mDef) =
            (map (\(MkRConstAlt _ body) => body) alts) mDef of
          Nothing => Nothing
          Just (bodies', defBody') =>
-             Just $ RConstCase fc sc
+             Just $ mkConstCase fc sc
                (zipWith (\alt, b => case alt of MkRConstAlt c _ => MkRConstAlt c b) alts bodies')
                defBody'
 trySinkIntoArms _ _ _ _ _ = Nothing

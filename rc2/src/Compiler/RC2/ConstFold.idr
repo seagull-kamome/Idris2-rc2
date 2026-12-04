@@ -711,7 +711,7 @@ foldConst caf env (RCmpCase fc op args postDrop t f) =
 -- full design, and its "Bugs found" for why `RC.idr`'s `annotate`
 -- needed three added intercepts once this could produce a bare `RV`
 -- of a non-`RCConstCon`/`RCConstPartial` constant form.
-foldConst caf env (RConCase fc sc alts mDef) =
+foldConst caf env (RConCase {ne} fc sc alts mDef) =
     case resolveLocal env sc of
          RCConstCon _ _ tag args =>
              case findConAlt tag alts of
@@ -736,7 +736,7 @@ foldConst caf env (RConCase fc sc alts mDef) =
                       maybe (RCrash fc "[rc2] ConstFold: RConCase NULL scrutinee matched no alt and had no default")
                             (foldConst caf env) mDef
          sc'@(RCLoc i) => fromMaybe (byMatched i sc') (foldKnown i)
-         _ => RConCase fc sc (map (foldConstAlt caf env) alts) (map (foldConst caf env) mDef)
+         _ => RConCase {ne = nonEmptyMap ne} fc sc (map (foldConstAlt caf env) alts) (map (foldConst caf env) mDef)
   where
     foldConstAlt : CafTable -> Env -> RConAlt -> RConAlt
     foldConstAlt caf env (MkRConAlt name ci tag args body) =
@@ -793,9 +793,9 @@ foldConst caf env (RConCase fc sc alts mDef) =
     foldAltIn i (MkRConAlt n ci tag args body) =
         MkRConAlt n ci tag args (foldConst caf ({ matched $= insert i (IsCon n tag args) } env) body)
 
-    keep : LocalId -> RCLocal -> List Name -> List RConAlt -> RCExp
-    keep i sc' past as =
-        RConCase fc sc' (map (foldAltIn i) as)
+    keep : LocalId -> RCLocal -> List Name -> (as : List RConAlt) -> (0 _ : NonEmpty as) -> RCExp
+    keep i sc' past as ne' =
+        RConCase {ne = nonEmptyMap ne'} fc sc' (map (foldAltIn i) as)
                  (map (foldConst caf ({ matched $= insert i (NotCons (past ++ map altName as)) } env)) mDef)
 
     -- An alt's fields as aliases of the enclosing alt's. Every field has
@@ -818,17 +818,17 @@ foldConst caf env (RConCase fc sc alts mDef) =
     byMatched i sc' = case lookup i env.matched of
         Just (IsCon n tag outer) => case findKnownAlt n tag alts of
             Just (MkRConAlt _ _ _ inner body) =>
-                maybe (keep i sc' [] alts) (\e => foldConst caf e body) (aliasFields inner outer env)
+                maybe (keep i sc' [] alts ne) (\e => foldConst caf e body) (aliasFields inner outer env)
             Nothing => maybe unreachable (foldConst caf env) mDef
         Just (NotCons past) => case filter (\a => not (elem (altName a) past)) alts of
             [] => maybe unreachable (foldConst caf env) mDef
-            live => keep i sc' past live
-        _ => keep i sc' [] alts
+            l :: ls => keep i sc' past (l :: ls) IsNonEmpty
+        _ => keep i sc' [] alts ne
 foldConst caf env (RConstCase fc sc alts mDef) =
     case resolveConst env sc of
          Just c  => let alts' = map (foldConstConstAlt caf env) alts
                         mDef' = map (foldConst caf env) mDef
-                    in fromMaybe (RConstCase fc sc alts' mDef') (findConstAlt c alts' mDef')
+                    in fromMaybe (mkConstCase fc sc alts' mDef') (findConstAlt c alts' mDef')
          -- Without the alts of the constants an enclosing default is past;
          -- this default is past these alts' as well.
          Nothing =>
@@ -850,7 +850,7 @@ foldConst caf env (RConstCase fc sc alts mDef) =
                      -- An enclosing default is past every alt and there is no
                      -- default: no value reaches it.
                      ([], Nothing) => RCrash fc "[rc2] ConstFold: no alt of this case can be reached"
-                     _ => RConstCase fc sc' (map (foldConstConstAlt caf env) live) (map (foldConst caf envDef) mDef)
+                     _ => mkConstCase fc sc' (map (foldConstConstAlt caf env) live) (map (foldConst caf envDef) mDef)
   where
     aliasOf : RCLocal -> RCLocal
     aliasOf l = case resolveLocal env l of

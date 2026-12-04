@@ -89,11 +89,11 @@ markNativeOccurrences fid sid (RFree fc v cont) = RFree fc v (markNativeOccurren
 markNativeOccurrences fid sid (RReleaseReuse fc v cont) = RReleaseReuse fc v (markNativeOccurrences fid sid cont)
 markNativeOccurrences fid sid (RReuseOffer fc sc dupOnShared dropOnUnique cont) =
     RReuseOffer fc sc dupOnShared dropOnUnique (markNativeOccurrences fid sid cont)
-markNativeOccurrences fid sid (RConCase fc sc alts mDef) =
-    RConCase fc sc (map (\(MkRConAlt n ci tag as body) => MkRConAlt n ci tag as (markNativeOccurrences fid sid body)) alts)
+markNativeOccurrences fid sid (RConCase {ne} fc sc alts mDef) =
+    RConCase {ne = nonEmptyMap ne} fc sc (map (\(MkRConAlt n ci tag as body) => MkRConAlt n ci tag as (markNativeOccurrences fid sid body)) alts)
                     (map (markNativeOccurrences fid sid) mDef)
-markNativeOccurrences fid sid (RConstCase fc sc alts mDef) =
-    RConstCase fc sc (map (\(MkRConstAlt c body) => MkRConstAlt c (markNativeOccurrences fid sid body)) alts)
+markNativeOccurrences fid sid (RConstCase {ne} fc sc alts mDef) =
+    RConstCase {ne = nonEmptyMap ne} fc sc (map (\(MkRConstAlt c body) => MkRConstAlt c (markNativeOccurrences fid sid body)) alts)
                       (map (markNativeOccurrences fid sid) mDef)
 markNativeOccurrences _ _ e = e
 
@@ -236,24 +236,24 @@ reannotateFieldOwnership fid owned (RCmpCase fc op args postDrop t f) =
     -- occurrence in `args` to the shadow id -- args is left untouched
     -- here (fid genuinely shouldn't still appear in it).
     (False, RCmpCase fc op args postDrop (finalizeBranch fid owned t) (finalizeBranch fid owned f))
-reannotateFieldOwnership fid owned (RConCase fc sc alts mDef) =
+reannotateFieldOwnership fid owned (RConCase {ne} fc sc alts mDef) =
     -- The scrutinee is only borrowed, never consumed, except by an
     -- alt matching a NIL/NOTHING/ZERO/UNIT-style constructor (RC.idr's
     -- own `annotateConAlt`): every other alt, and the default, still
     -- owns `fid` and must drop it itself. See `doc/con-alt-native.md`'s
     -- "Bugs found and fixed" #4.
-    let alts' = map (\(MkRConAlt n ci tag as body) =>
-                        let erased = isNullCon ci
-                            ownedHere = if erased && sc == RCLoc fid then False else owned
-                        in MkRConAlt n ci tag as (finalizeBranch fid ownedHere body)) alts
-        mDef' = map (finalizeBranch fid owned) mDef
-    in (False, RConCase fc sc alts' mDef')
-reannotateFieldOwnership fid owned (RConstCase fc sc alts mDef) =
+    (False, RConCase {ne = nonEmptyMap ne} fc sc
+        (map (\(MkRConAlt n ci tag as body) =>
+                 let erased = isNullCon ci
+                     ownedHere = if erased && sc == RCLoc fid then False else owned
+                 in MkRConAlt n ci tag as (finalizeBranch fid ownedHere body)) alts)
+        (map (finalizeBranch fid owned) mDef))
+reannotateFieldOwnership fid owned (RConstCase {ne} fc sc alts mDef) =
     -- A constant case only reads `sc` (Emit's `emitConstCaseInto`):
     -- it consumes no reference, so `fid` stays owned in every alt.
-    let alts' = map (\(MkRConstAlt c body) => MkRConstAlt c (finalizeBranch fid owned body)) alts
-        mDef' = map (finalizeBranch fid owned) mDef
-    in (False, RConstCase fc sc alts' mDef')
+    (False, RConstCase {ne = nonEmptyMap ne} fc sc
+        (map (\(MkRConstAlt c body) => MkRConstAlt c (finalizeBranch fid owned body)) alts)
+        (map (finalizeBranch fid owned) mDef))
 reannotateFieldOwnership fid owned (RDup fc v extra cont) =
     let (o, cont') = reannotateFieldOwnership fid owned cont in (o, RDup fc v extra cont')
 reannotateFieldOwnership fid owned (RDrop fc vs cont) =
@@ -362,7 +362,7 @@ applyConAltNativeExp strict imm nextId (RCmpCase fc op args postDrop t f) =
 applyConAltNativeExp strict imm nextId (RConCase fc sc alts mDef) =
     let (nextId1, alts') = goAlts nextId alts
         (nextId2, mDef') = goMaybe nextId1 mDef
-    in (nextId2, RConCase fc sc alts' mDef')
+    in (nextId2, mkConCase fc sc alts' mDef')
   where
     -- Recurse into this alt's own body first (promoting any more
     -- deeply nested alt's own fields), then promote this alt's own
@@ -389,7 +389,7 @@ applyConAltNativeExp strict imm nextId (RConCase fc sc alts mDef) =
 applyConAltNativeExp strict imm nextId (RConstCase fc sc alts mDef) =
     let (nextId1, alts') = goAlts nextId alts
         (nextId2, mDef') = goMaybe nextId1 mDef
-    in (nextId2, RConstCase fc sc alts' mDef')
+    in (nextId2, mkConstCase fc sc alts' mDef')
   where
     goAlts : Int -> List RConstAlt -> (Int, List RConstAlt)
     goAlts n [] = (n, [])

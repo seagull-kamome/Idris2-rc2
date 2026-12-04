@@ -139,11 +139,13 @@ checkRead defName ctx st (RVar i) =
     if alive st i then [] else [MkAnomaly defName UseAfterFree i ctx]
 checkRead _ _ _ _ = []
 
-||| A case with no alternative and no default: rc2 turns it into a crash before any pass
-||| that rewrites it, so one in a dump is a pass that left it.
+||| A case with no alternative: a crash when it has no default either, and the default itself when it has
+||| one. `RConCase`/`RConstCase` cannot be built so (`NonEmpty`), so one in a dump is a pass that left it
+||| or a dump from an older rc2.
 emptyCase : String -> RCLocal -> List a -> Maybe b -> List Anomaly
 emptyCase dn sc [] Nothing = [MkAnomaly dn EmptyCase (case sc of RVar i => i; _ => 0) "case with no alternatives"]
-emptyCase _ _ _ _ = []
+emptyCase dn sc [] (Just _) = [MkAnomaly dn EmptyCase (case sc of RVar i => i; _ => 0) "case with a default and no alternative"]
+emptyCase _ _ (_ :: _) _ = []
 
 checkReads : String -> String -> OwnState -> List RCLocal -> List Anomaly
 checkReads defName ctx st = concatMap (checkRead defName ctx st)
