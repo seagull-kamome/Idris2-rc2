@@ -1,5 +1,47 @@
--- nodeRefs: directReads and mentionedLocals as they were, on 36 shapes
-all agree
+-- nodeRefs: the walks as they were, on 43 shapes
+RV: same
+RAppName: same
+RAppNameRep: differs (a later node, expected)
+RAppFFIInline: differs (a later node, expected)
+RUnderApp: same
+RApp: same
+RLet: same
+RCon: same
+RCon, no reuse: same
+RRetPack: same
+RStackCon: same
+ROp: same
+RExtPrim: same
+RStructGet: same
+RStructSet: same
+RFill: same
+RFill, constant index: same
+RCmpCase: same
+RConCase: same
+RConstCase: same
+RPrimVal: same
+RErased: same
+RCrash: same
+RDup: same
+RDrop: same
+RFree: same
+RReleaseReuse: same
+RLoop: differs (a later node, expected)
+RLoopContinue: differs (a later node, expected)
+RReuseOffer: same
+RMemoize: same
+RDelay: same
+RForce: same
+RJoin: differs (a later node, expected)
+RJump: differs (a later node, expected)
+a let hides its variable from its body: same
+a let does not hide its variable from its value: same
+an alt hides its fields from itself, not from the default: same
+an alt hides only its own fields: same
+a case in the value of a let, a use after it: same
+dup, drop and offer around a read: same
+a chain of lets: same
+a node with an RCNull, an RCErased and an RCWorld operand: same
 -- mkConCase
 two alts and a default: case [A,B] default=yes
 an alt, no default: case [A] default=no

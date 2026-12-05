@@ -674,55 +674,6 @@ isStore (RStructSet {}) = True
 isStore _ = False
 
 ------------------------------------------------------------------------
--- Structural analyses used by RC.idr (ownership annotation) and
--- Compiler.RC2.Reuse (constructor-reuse-in-place bookkeeping).
-
-export
-freeLocalsR : RCExp -> SortedSet RCLocal
-freeLocalsR (RV _ v) = singleton v
-freeLocalsR (RAppName _ _ _ args) = fromList args
-freeLocalsR (RUnderApp _ _ _ args) = fromList args
-freeLocalsR (RApp _ _ c args) = fromList (c :: forget args)
-freeLocalsR (RLet _ var _ value body) =
-    union (freeLocalsR value) (delete (RCLoc var) (freeLocalsR body))
--- `reuseFrom` isn't counted here (or in countUsesR below) -- like
--- ROp's postDrop, the local it names is already counted via its own
--- real binding site (the enclosing RConCase's `sc`), so adding it
--- again would only be redundant, never additive.
-freeLocalsR (RCon _ _ _ _ args _) = fromList args
-freeLocalsR (RRetPack _ _ _ fields) = fromList fields
-freeLocalsR (RStackCon _ _ _ _ args) = fromList args
-freeLocalsR (ROp _ _ _ args _) = fromList (toList args)
-freeLocalsR (RExtPrim _ _ _ args _) = fromList args
-freeLocalsR (RStructGet _ structVar _ _) = singleton structVar
-freeLocalsR (RStructSet _ structVar _ value _) = fromList [structVar, value]
-freeLocalsR (RFill _ cell field value _) = fromList [cell, field, value]
-freeLocalsR (RCmpCase _ _ args _ t f) =
-    union (fromList (toList args)) (union (freeLocalsR t) (freeLocalsR f))
-freeLocalsR (RConCase _ sc alts mDef) =
-    let altsFree = map (\(MkRConAlt _ _ _ args body) =>
-                          difference (freeLocalsR body) (fromList (map RCLoc args))) alts
-        allFree = maybe altsFree (\d => freeLocalsR d :: altsFree) mDef
-    in insert sc (concat allFree)
-freeLocalsR (RConstCase _ sc alts mDef) =
-    let altsFree = map (\(MkRConstAlt _ body) => freeLocalsR body) alts
-        allFree = maybe altsFree (\d => freeLocalsR d :: altsFree) mDef
-    in insert sc (concat allFree)
-freeLocalsR (RDup _ v _ body) = insert (RCLoc v) (freeLocalsR body)
-freeLocalsR (RDrop _ vars body) = union (fromList (map RCLoc vars)) (freeLocalsR body)
-freeLocalsR (RFree _ v body) = insert (RCLoc v) (freeLocalsR body)
-freeLocalsR (RReleaseReuse _ v body) = insert (RCLoc v) (freeLocalsR body)
-freeLocalsR (RReuseOffer _ sc dupOnShared dropOnUnique body) =
-    union (insert (RCLoc sc) (fromList (map RCLoc dupOnShared) `union` fromList (map RCLoc dropOnUnique))) (freeLocalsR body)
-freeLocalsR (RMemoize _ _ _ body) = freeLocalsR body
-freeLocalsR (RDelay _ _ _ caps) = fromList caps
-freeLocalsR (RForce _ _ v _) = fromList [v]
-freeLocalsR (RJoin _ _ params scope body) =
-    union (freeLocalsR scope)
-          (difference (freeLocalsR body) (fromList (map (RCLoc . fst) params)))
-freeLocalsR (RJump _ _ args) = fromList args
-freeLocalsR _ = empty
-
 export
 children : RCExp -> List RCExp
 children (RLet _ _ _ value body) = [value, body]
@@ -809,6 +760,45 @@ nodeRefs (RDelay _ _ _ caps) = map (Operand,) caps
 nodeRefs (RForce _ _ v pd) = (Operand, v) :: map ((PostDrop,) . RCLoc) pd
 nodeRefs (RJoin {}) = []
 nodeRefs (RJump _ _ args) = map (Operand,) args
+
+||| The children of `e`, each with the locals it binds for that child alone: a `let`'s variable for its body, an
+||| alternative's fields for that alternative, a loop's parameters for its body, a join point's parameters for its
+||| body. (No `RConCase` default, `RLet` value or `RJoin` scope binds anything.) The order is `children`'s.
+export
+childScopes : RCExp -> List (List LocalId, RCExp)
+childScopes (RLet _ var _ value body) = [([], value), ([var], body)]
+childScopes (RConCase _ _ alts mDef) = map (\(MkRConAlt _ _ _ as b) => (as, b)) alts ++ map (\d => ([], d)) (toList mDef)
+childScopes (RLoop _ ps _ _ k) = [(map fst ps, k)]
+childScopes (RJoin _ _ params scope body) = [([], scope), (map fst params, body)]
+childScopes e = map (\c => ([], c)) (children e)
+
+||| The kinds the "is this local used" walks count (`freeLocalsR`, `mentionsLocal`, `countUsesR`): every
+||| position that reads the local or acts on it (`dup`, `drop`, `free`, `releaseReuse`, `reuseOffer`), but
+||| not a `postDrop`/`prologueDrop` entry, which only repeats an operand the same node reads, nor a `reuse=`.
+||| Before RC annotation only `Operand` exists, so there the walks count exactly the reads.
+export
+isUse : RefKind -> Bool
+isUse PostDrop = False
+isUse ReuseFrom = False
+isUse _ = True
+
+-- (`nodeRefs`, `childScopes` and `isUse` come first: the walks below are written on them.)
+
+-- Structural analyses used by RC.idr (ownership annotation) and
+-- Compiler.RC2.Reuse (constructor-reuse-in-place bookkeeping).
+
+||| The locals `e` uses that it does not bind itself (`isUse` kinds; a binder hides its local from the
+||| scope it is the binder of, `childScopes`). The set grows along one walk that carries the binders in
+||| scope down, rather than being built per subtree and merged on the way back up, which for a long chain of
+||| `let`s copied the set of the whole rest at every link.
+export
+freeLocalsR : RCExp -> SortedSet RCLocal
+freeLocalsR = go empty empty
+  where
+    go : SortedSet RCLocal -> SortedSet RCLocal -> RCExp -> SortedSet RCLocal
+    go bound acc e =
+        let acc' = foldl (\a, (k, x) => if isUse k && not (contains x bound) then insert x a else a) acc (nodeRefs e)
+        in foldl (\a, (bs, c) => go (foldl (\s, b => insert (RCLoc b) s) bound bs) a c) acc' (childScopes e)
 
 ||| `insert` every element of `xs`, one at a time, into `acc` -- never
 ||| `union (fromList xs) acc`, see `mentionedLocalsAcc`'s own note on
@@ -940,87 +930,29 @@ ownedUsedIn : (targets : SortedSet RCLocal) -> RCExp -> SortedSet RCLocal
 ownedUsedIn targets e =
     fst (ownedUsedGo targets (length (Prelude.toList targets)) (empty, 0) e)
 
-||| `contains l (freeLocalsR e)` without building the set: the same clauses,
-||| binder subtraction included, but it stops at the first hit.
+||| `contains l (freeLocalsR e)` without building the set: the same kinds and the same binders, but it
+||| stops at the first hit.
 export
 mentionsLocal : RCLocal -> RCExp -> Bool
-mentionsLocal l (RV _ v) = v == l
-mentionsLocal l (RAppName _ _ _ args) = elem l args
-mentionsLocal l (RUnderApp _ _ _ args) = elem l args
-mentionsLocal l (RApp _ _ c args) = c == l || elem l args
-mentionsLocal l (RLet _ var _ value body) =
-    mentionsLocal l value || (l /= RCLoc var && mentionsLocal l body)
-mentionsLocal l (RCon _ _ _ _ args _) = elem l args
-mentionsLocal l (RRetPack _ _ _ fields) = elem l fields
-mentionsLocal l (RStackCon _ _ _ _ args) = elem l args
-mentionsLocal l (ROp _ _ _ args _) = elem l (toList args)
-mentionsLocal l (RExtPrim _ _ _ args _) = elem l args
-mentionsLocal l (RStructGet _ structVar _ _) = structVar == l
-mentionsLocal l (RStructSet _ structVar _ value _) = structVar == l || value == l
-mentionsLocal l (RFill _ cell field value _) = cell == l || field == l || value == l
-mentionsLocal l (RCmpCase _ _ args _ t f) =
-    elem l (toList args) || mentionsLocal l t || mentionsLocal l f
-mentionsLocal l (RConCase _ sc alts mDef) =
-    sc == l
-    || any (\(MkRConAlt _ _ _ args body) => not (elem l (map RCLoc args)) && mentionsLocal l body) alts
-    || maybe False (mentionsLocal l) mDef
-mentionsLocal l (RConstCase _ sc alts mDef) =
-    sc == l
-    || any (\(MkRConstAlt _ body) => mentionsLocal l body) alts
-    || maybe False (mentionsLocal l) mDef
-mentionsLocal l (RDup _ v _ body) = RCLoc v == l || mentionsLocal l body
-mentionsLocal l (RDrop _ vars body) = elem l (map RCLoc vars) || mentionsLocal l body
-mentionsLocal l (RFree _ v body) = RCLoc v == l || mentionsLocal l body
-mentionsLocal l (RReleaseReuse _ v body) = RCLoc v == l || mentionsLocal l body
-mentionsLocal l (RReuseOffer _ sc dupOnShared dropOnUnique body) =
-    RCLoc sc == l || elem l (map RCLoc dupOnShared) || elem l (map RCLoc dropOnUnique) || mentionsLocal l body
-mentionsLocal l (RMemoize _ _ _ body) = mentionsLocal l body
-mentionsLocal l (RDelay _ _ _ caps) = elem l caps
-mentionsLocal l (RForce _ _ v _) = v == l
-mentionsLocal _ _ = False
+mentionsLocal l e =
+    any (\(k, x) => isUse k && x == l) (nodeRefs e)
+    || any (\(bs, c) => not (elem l (map RCLoc bs)) && mentionsLocal l c) (childScopes e)
 
 ||| How many times `l` is referenced anywhere in `e` -- unlike
 ||| `freeLocalsR`'s set (which collapses repeats), RC.idr's
 ||| `inlineableRep` needs the exact count to tell "referenced exactly
 ||| once, safe to splice its defining expression in at that one site
 ||| instead of declaring a variable" apart from "referenced more than
-||| once, inlining would duplicate its computation."
+||| once, inlining would duplicate its computation." Counts the `isUse`
+||| kinds, an `RDup` for `S extra` references, and does not look at binders.
 export
 countUsesR : RCLocal -> RCExp -> Nat
-countUsesR l (RV _ v) = if v == l then 1 else 0
-countUsesR l (RAppName _ _ _ args) = length (filter (== l) args)
-countUsesR l (RUnderApp _ _ _ args) = length (filter (== l) args)
-countUsesR l (RApp _ _ c args) = length (filter (== l) (c :: forget args))
-countUsesR l (RLet _ _ _ value body) = countUsesR l value + countUsesR l body
-countUsesR l (RCon _ _ _ _ args _) = length (filter (== l) args)
-countUsesR l (RRetPack _ _ _ fields) = length (filter (== l) fields)
-countUsesR l (RStackCon _ _ _ _ args) = length (filter (== l) args)
-countUsesR l (ROp _ _ _ args _) = length (filter (== l) (toList args))
-countUsesR l (RExtPrim _ _ _ args _) = length (filter (== l) args)
-countUsesR l (RStructGet _ structVar _ _) = if structVar == l then 1 else 0
-countUsesR l (RStructSet _ structVar _ value _) = length (filter (== l) [structVar, value])
-countUsesR l (RFill _ cell field value _) = length (filter (== l) [cell, field, value])
-countUsesR l (RCmpCase _ _ args _ t f) =
-    length (filter (== l) (toList args)) + countUsesR l t + countUsesR l f
-countUsesR l (RConCase _ sc alts mDef) =
-    (if sc == l then 1 else 0)
-    + sum (map (\(MkRConAlt _ _ _ _ body) => countUsesR l body) alts)
-    + maybe 0 (countUsesR l) mDef
-countUsesR l (RConstCase _ sc alts mDef) =
-    (if sc == l then 1 else 0)
-    + sum (map (\(MkRConstAlt _ body) => countUsesR l body) alts)
-    + maybe 0 (countUsesR l) mDef
-countUsesR l (RDup _ v extra body) = (if RCLoc v == l then S extra else 0) + countUsesR l body
-countUsesR l (RDrop _ vars body) = length (filter (== l) (map RCLoc vars)) + countUsesR l body
-countUsesR l (RFree _ v body) = (if RCLoc v == l then 1 else 0) + countUsesR l body
-countUsesR l (RReleaseReuse _ v body) = (if RCLoc v == l then 1 else 0) + countUsesR l body
-countUsesR l (RReuseOffer _ sc dupOnShared dropOnUnique body) =
-    (if RCLoc sc == l then 1 else 0) + length (filter (== l) (map RCLoc dupOnShared))
-    + length (filter (== l) (map RCLoc dropOnUnique)) + countUsesR l body
-countUsesR l (RMemoize _ _ _ body) = countUsesR l body
-countUsesR l (RDelay _ _ _ caps) = length (filter (== l) caps)
-countUsesR l (RForce _ _ v _) = if v == l then 1 else 0
-countUsesR l _ = 0
+countUsesR l e = here + sum (map (countUsesR l) (children e))
+  where
+    here : Nat
+    here = case e of
+                RDup _ v extra _ => if RCLoc v == l then S extra else 0
+                _ => length (filter (\(k, x) => isUse k && x == l) (nodeRefs e))
 
 export
 usedConstructorsR : RCExp -> SortedSet Name

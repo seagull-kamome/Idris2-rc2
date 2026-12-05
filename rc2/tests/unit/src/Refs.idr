@@ -95,7 +95,128 @@ oldMentionedAcc acc (RJump _ _ args) = insertAll args acc
 -- RPrimVal/RErased/RCrash: no locals at all.
 oldMentionedAcc acc _ = acc
 
+--
 ------------------------------------------------------------------------
+-- freeLocalsR, mentionsLocal and countUsesR as they were (before they were written on nodeRefs)
+
+oldFree : RCExp -> SortedSet RCLocal
+oldFree (RV _ v) = singleton v
+oldFree (RAppName _ _ _ args) = fromList args
+oldFree (RUnderApp _ _ _ args) = fromList args
+oldFree (RApp _ _ c args) = fromList (c :: forget args)
+oldFree (RLet _ var _ value body) =
+    union (oldFree value) (delete (RCLoc var) (oldFree body))
+-- `reuseFrom` isn't counted here (or in countUsesR below) -- like
+-- ROp's postDrop, the local it names is already counted via its own
+-- real binding site (the enclosing RConCase's `sc`), so adding it
+-- again would only be redundant, never additive.
+oldFree (RCon _ _ _ _ args _) = fromList args
+oldFree (RRetPack _ _ _ fields) = fromList fields
+oldFree (RStackCon _ _ _ _ args) = fromList args
+oldFree (ROp _ _ _ args _) = fromList (toList args)
+oldFree (RExtPrim _ _ _ args _) = fromList args
+oldFree (RStructGet _ structVar _ _) = singleton structVar
+oldFree (RStructSet _ structVar _ value _) = fromList [structVar, value]
+oldFree (RFill _ cell field value _) = fromList [cell, field, value]
+oldFree (RCmpCase _ _ args _ t f) =
+    union (fromList (toList args)) (union (oldFree t) (oldFree f))
+oldFree (RConCase _ sc alts mDef) =
+    let altsFree = map (\(MkRConAlt _ _ _ args body) =>
+                          difference (oldFree body) (fromList (map RCLoc args))) alts
+        allFree = maybe altsFree (\d => oldFree d :: altsFree) mDef
+    in insert sc (concat allFree)
+oldFree (RConstCase _ sc alts mDef) =
+    let altsFree = map (\(MkRConstAlt _ body) => oldFree body) alts
+        allFree = maybe altsFree (\d => oldFree d :: altsFree) mDef
+    in insert sc (concat allFree)
+oldFree (RDup _ v _ body) = insert (RCLoc v) (oldFree body)
+oldFree (RDrop _ vars body) = union (fromList (map RCLoc vars)) (oldFree body)
+oldFree (RFree _ v body) = insert (RCLoc v) (oldFree body)
+oldFree (RReleaseReuse _ v body) = insert (RCLoc v) (oldFree body)
+oldFree (RReuseOffer _ sc dupOnShared dropOnUnique body) =
+    union (insert (RCLoc sc) (fromList (map RCLoc dupOnShared) `union` fromList (map RCLoc dropOnUnique))) (oldFree body)
+oldFree (RMemoize _ _ _ body) = oldFree body
+oldFree (RDelay _ _ _ caps) = fromList caps
+oldFree (RForce _ _ v _) = fromList [v]
+oldFree (RJoin _ _ params scope body) =
+    union (oldFree scope)
+          (difference (oldFree body) (fromList (map (RCLoc . fst) params)))
+oldFree (RJump _ _ args) = fromList args
+oldFree _ = empty
+
+oldMentions : RCLocal -> RCExp -> Bool
+oldMentions l (RV _ v) = v == l
+oldMentions l (RAppName _ _ _ args) = elem l args
+oldMentions l (RUnderApp _ _ _ args) = elem l args
+oldMentions l (RApp _ _ c args) = c == l || elem l args
+oldMentions l (RLet _ var _ value body) =
+    oldMentions l value || (l /= RCLoc var && oldMentions l body)
+oldMentions l (RCon _ _ _ _ args _) = elem l args
+oldMentions l (RRetPack _ _ _ fields) = elem l fields
+oldMentions l (RStackCon _ _ _ _ args) = elem l args
+oldMentions l (ROp _ _ _ args _) = elem l (toList args)
+oldMentions l (RExtPrim _ _ _ args _) = elem l args
+oldMentions l (RStructGet _ structVar _ _) = structVar == l
+oldMentions l (RStructSet _ structVar _ value _) = structVar == l || value == l
+oldMentions l (RFill _ cell field value _) = cell == l || field == l || value == l
+oldMentions l (RCmpCase _ _ args _ t f) =
+    elem l (toList args) || oldMentions l t || oldMentions l f
+oldMentions l (RConCase _ sc alts mDef) =
+    sc == l
+    || any (\(MkRConAlt _ _ _ args body) => not (elem l (map RCLoc args)) && oldMentions l body) alts
+    || maybe False (oldMentions l) mDef
+oldMentions l (RConstCase _ sc alts mDef) =
+    sc == l
+    || any (\(MkRConstAlt _ body) => oldMentions l body) alts
+    || maybe False (oldMentions l) mDef
+oldMentions l (RDup _ v _ body) = RCLoc v == l || oldMentions l body
+oldMentions l (RDrop _ vars body) = elem l (map RCLoc vars) || oldMentions l body
+oldMentions l (RFree _ v body) = RCLoc v == l || oldMentions l body
+oldMentions l (RReleaseReuse _ v body) = RCLoc v == l || oldMentions l body
+oldMentions l (RReuseOffer _ sc dupOnShared dropOnUnique body) =
+    RCLoc sc == l || elem l (map RCLoc dupOnShared) || elem l (map RCLoc dropOnUnique) || oldMentions l body
+oldMentions l (RMemoize _ _ _ body) = oldMentions l body
+oldMentions l (RDelay _ _ _ caps) = elem l caps
+oldMentions l (RForce _ _ v _) = v == l
+oldMentions _ _ = False
+
+oldCount : RCLocal -> RCExp -> Nat
+oldCount l (RV _ v) = if v == l then 1 else 0
+oldCount l (RAppName _ _ _ args) = length (filter (== l) args)
+oldCount l (RUnderApp _ _ _ args) = length (filter (== l) args)
+oldCount l (RApp _ _ c args) = length (filter (== l) (c :: forget args))
+oldCount l (RLet _ _ _ value body) = oldCount l value + oldCount l body
+oldCount l (RCon _ _ _ _ args _) = length (filter (== l) args)
+oldCount l (RRetPack _ _ _ fields) = length (filter (== l) fields)
+oldCount l (RStackCon _ _ _ _ args) = length (filter (== l) args)
+oldCount l (ROp _ _ _ args _) = length (filter (== l) (toList args))
+oldCount l (RExtPrim _ _ _ args _) = length (filter (== l) args)
+oldCount l (RStructGet _ structVar _ _) = if structVar == l then 1 else 0
+oldCount l (RStructSet _ structVar _ value _) = length (filter (== l) [structVar, value])
+oldCount l (RFill _ cell field value _) = length (filter (== l) [cell, field, value])
+oldCount l (RCmpCase _ _ args _ t f) =
+    length (filter (== l) (toList args)) + oldCount l t + oldCount l f
+oldCount l (RConCase _ sc alts mDef) =
+    (if sc == l then 1 else 0)
+    + sum (map (\(MkRConAlt _ _ _ _ body) => oldCount l body) alts)
+    + maybe 0 (oldCount l) mDef
+oldCount l (RConstCase _ sc alts mDef) =
+    (if sc == l then 1 else 0)
+    + sum (map (\(MkRConstAlt _ body) => oldCount l body) alts)
+    + maybe 0 (oldCount l) mDef
+oldCount l (RDup _ v extra body) = (if RCLoc v == l then S extra else 0) + oldCount l body
+oldCount l (RDrop _ vars body) = length (filter (== l) (map RCLoc vars)) + oldCount l body
+oldCount l (RFree _ v body) = (if RCLoc v == l then 1 else 0) + oldCount l body
+oldCount l (RReleaseReuse _ v body) = (if RCLoc v == l then 1 else 0) + oldCount l body
+oldCount l (RReuseOffer _ sc dupOnShared dropOnUnique body) =
+    (if RCLoc sc == l then 1 else 0) + length (filter (== l) (map RCLoc dupOnShared))
+    + length (filter (== l) (map RCLoc dropOnUnique)) + oldCount l body
+oldCount l (RMemoize _ _ _ body) = oldCount l body
+oldCount l (RDelay _ _ _ caps) = length (filter (== l) caps)
+oldCount l (RForce _ _ v _) = if v == l then 1 else 0
+oldCount l _ = 0
+
+----------------------------------------------------------------------
 -- The shapes: one node of each kind of `RCExp`, and a few nested
 
 l : Int -> RCLocal
@@ -112,6 +233,11 @@ leaf = RPrimVal EmptyFC (I 0)
 
 field : StructField
 field = MkStructField "S" [("x", CFInt)] "x" CFInt Here
+
+-- n lets, each using the one before, and a use of an outer local at the end.
+chain : Nat -> RCExp
+chain Z = RAppName EmptyFC Nothing f [l 1000, l 1]
+chain (S k) = RLet EmptyFC (i (cast (S k) + 1)) RBoxed (RAppName EmptyFC Nothing f [l (cast k + 1), l 2000]) (chain k)
 
 -- Every kind of node, with locals of its own (10, 11, ... per node).
 corpus : List (String, RCExp)
@@ -151,22 +277,35 @@ corpus =
   , ("RForce", RForce EmptyFC LLazy (l 10) [i 11])
   , ("RJoin", RJoin EmptyFC 0 [(i 10, RBoxed)] (RJump EmptyFC 0 [l 11]) (RV EmptyFC (l 12)))
   , ("RJump", RJump EmptyFC 0 [l 10, l 11])
+  , ("a let hides its variable from its body", RLet EmptyFC (i 10) RBoxed (RV EmptyFC (l 11)) (RV EmptyFC (l 10)))
+  , ("a let does not hide its variable from its value", RLet EmptyFC (i 10) RBoxed (RV EmptyFC (l 10)) (RV EmptyFC (l 11)))
+  , ("an alt hides its fields from itself, not from the default",
+       RConCase EmptyFC (l 10) [MkRConAlt f DATACON (Just 0) [i 11] (RV EmptyFC (l 11))] (Just (RV EmptyFC (l 11))))
+  , ("an alt hides only its own fields",
+       RConCase EmptyFC (l 10)
+                [ MkRConAlt f DATACON (Just 0) [i 11] (RV EmptyFC (l 11))
+                , MkRConAlt f DATACON (Just 1) [i 12] (RV EmptyFC (l 11)) ] Nothing)
+  , ("a case in the value of a let, a use after it", RLet EmptyFC (i 10) RBoxed (RConstCase EmptyFC (l 11) [MkRConstAlt (I 0) (RV EmptyFC (l 12))] Nothing) (RAppName EmptyFC Nothing f [l 10, l 12, l 13]))
+  , ("dup, drop and offer around a read", RDup EmptyFC (i 10) 2 (RDrop EmptyFC [i 11] (RReuseOffer EmptyFC (i 12) [i 13] [i 14] (RAppName EmptyFC Nothing f [l 10, l 10]))))
+  , ("a chain of lets", chain 60)
   , ("a node with an RCNull, an RCErased and an RCWorld operand", RAppName EmptyFC Nothing f [RCNull, RCErased, RCWorld, l 10])
   ]
 
-||| Number of constructors of `RCExp` that `corpus` has to reach: one per entry above that is not a variant.
-kinds : Nat
-kinds = 36
+-- The nodes that exist only after RC annotation, Loop and DualABI: the old walks did not look at their
+-- operands (or, for `RLoop` and `RJoin`, inside them); the new ones do.
+laterNodes : List String
+laterNodes = ["RAppNameRep", "RAppFFIInline", "RLoop", "RLoopContinue", "RJoin", "RJump"]
+
+agrees : RCExp -> Bool
+agrees e = oldDirectReads e == directReads e
+           && Data.SortedSet.toList (oldMentionedAcc empty e) == Data.SortedSet.toList (mentionedLocals e)
+           && Data.SortedSet.toList (oldFree e) == Data.SortedSet.toList (freeLocalsR e)
+           && all (\n => oldMentions (l n) e == mentionsLocal (l n) e && oldCount (l n) e == countUsesR (l n) e) ([0 .. 20] ++ [1000, 2000])
 
 export
 checkRefs : IO ()
 checkRefs = do
-  let bad = filter (\(_, e) => oldDirectReads e /= directReads e
-                               || Data.SortedSet.toList (oldMentionedAcc empty e) /= Data.SortedSet.toList (mentionedLocalsAcc' e))
-                   corpus
-  putStrLn ("-- nodeRefs: directReads and mentionedLocals as they were, on " ++ show (length corpus) ++ " shapes")
-  traverse_ (\(n, _) => putStrLn ("differs: " ++ n)) bad
-  putStrLn (if null bad then "all agree" else "DIFFERENT")
- where
-  mentionedLocalsAcc' : RCExp -> SortedSet RCLocal
-  mentionedLocalsAcc' = mentionedLocals
+  putStrLn ("-- nodeRefs: the walks as they were, on " ++ show (length corpus) ++ " shapes")
+  traverse_ (\(n, e) => putStrLn (n ++ ": " ++ (if agrees e then "same"
+                                                  else if any (\p => isPrefixOf p n) laterNodes then "differs (a later node, expected)"
+                                                  else "DIFFERENT"))) corpus
