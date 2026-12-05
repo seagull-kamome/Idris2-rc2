@@ -991,6 +991,23 @@ mentionsLocal l e = any (\(k, x) => isUse k && x == l) (nodeRefs e) || inScopes 
     inScopes [(bs, c)] = not (elem l (map RCLoc bs)) && mentionsLocal l c
     inScopes ((bs, c) :: rest) = (not (elem l (map RCLoc bs)) && mentionsLocal l c) || inScopes rest
 
+||| The locals `e` names in a position of an `isUse` kind, binders ignored: what `mentionsLocal` looks for, as a
+||| set. For a local that `e` does not bind itself (the only kind anyone asks about), `contains l (usedLocals e)`
+||| is `mentionsLocal l e`; unlike it, one walk answers for every local. Written as `mentionedLocalsAcc` is, with
+||| one accumulator and a tail call on a single child.
+export
+usedLocalsAcc : SortedSet RCLocal -> RCExp -> SortedSet RCLocal
+usedLocalsAcc acc e =
+    let acc' = foldl (\a, (k, x) => if isUse k then insert x a else a) acc (nodeRefs e)
+    in case children e of
+            [k] => usedLocalsAcc acc' k
+            ks => foldl usedLocalsAcc acc' ks
+
+||| `usedLocalsAcc` from nothing.
+export
+usedLocals : RCExp -> SortedSet RCLocal
+usedLocals = usedLocalsAcc empty
+
 ||| `contains l (mentionedLocals e)` without building the set: `l` named in any kind of position anywhere in
 ||| `e`, binders ignored; it stops at the first hit.
 export

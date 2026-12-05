@@ -100,6 +100,8 @@ RJoin whose body reads its parameter: strip same, drop same, uses more
 a case of two alts and a default: strip same, drop same, uses same
 RMemoize around a drop: strip differs, drop same, uses more
 a node with an RCNull, an RCErased and an RCWorld operand: strip same, drop same, uses same
+-- usedLocals: every local mentionsLocal finds is in it; with no binder in the expression it is freeLocalsR
+agree on every shape
 -- children, childScopes, withChildren and mapChildren agree
 agree on every shape
 -- what the walks say of the nodes that exist after RC annotation (the old walks said nothing)

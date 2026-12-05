@@ -490,6 +490,11 @@ checkRefs = do
                                      nw = namedAnywhere (l i) e
                                  in if o && not nw then "LESS" else if w == "LESS" then w else if o /= nw then "more" else w) "same" ids
       in putStrLn (n ++ ": strip " ++ (if strip then "same" else "differs") ++ ", drop " ++ (if dropO then "same" else "DIFFERENT") ++ ", uses " ++ uses)) corpus
+  putStrLn "-- usedLocals: every local mentionsLocal finds is in it; with no binder in the expression it is freeLocalsR"
+  let usedBad = filter (\(_, e) =>
+                          not (all (\n => not (mentionsLocal (l n) e) || contains (l n) (usedLocals e)) ([0 .. 20] ++ [1000, 2000]))
+                          || (not (anyBinder e) && Data.SortedSet.toList (usedLocals e) /= Data.SortedSet.toList (freeLocalsR e))) corpus
+  putStrLn (if null usedBad then "agree on every shape" else "DIFFERENT on: " ++ joinBy ", " (map fst usedBad))
   putStrLn "-- children, childScopes, withChildren and mapChildren agree"
   let treeBad = filter (\(_, e) => fingerprint (withChildren e (children e)) /= fingerprint e
                                    || fingerprint (mapChildren id e) /= fingerprint e
@@ -519,3 +524,5 @@ checkRefs = do
     , ("RJoin whose body reads its parameter", 11, (True, True, True))
     , ("RJoin whose body reads its parameter", 10, (False, False, True))
     ]
+  anyBinder : RCExp -> Bool
+  anyBinder e = any (\(bs, c) => not (null bs) || anyBinder c) (childScopes e)

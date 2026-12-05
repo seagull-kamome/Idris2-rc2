@@ -435,6 +435,15 @@ constExtPrimValue : Name -> List RCLocal -> Maybe Constant
 constExtPrimValue (NS _ (UN (Basic "prim__codegen"))) [] = Just (Str "rc2")
 constExtPrimValue _ _ = Nothing
 
+||| A folded expression with the locals it uses (`usedLocals`). The set is worked out only if a `let` above
+||| asks for it (it is `Lazy`, and kept once worked out).
+Folded : Type
+Folded = (RCExp, Lazy (SortedSet RCLocal))
+
+||| `e` as a `Folded`: its set is a scan of `e`, done when asked.
+scanned : RCExp -> Folded
+scanned e = (e, delay (usedLocals e))
+
 -- `foldConst` is self-recursive only (never mutually recursive with a
 -- sibling function) -- its two small per-alt helpers are each called
 -- from exactly one of its own case clauses, so they live as `where`
@@ -442,148 +451,157 @@ constExtPrimValue _ _ = Nothing
 -- calls `foldConst` itself directly, which is fine since it's the
 -- enclosing definition being defined.
 foldConst : CafTable -> Env -> RCExp -> RCExp
--- `value` folds first (recursively, so a nested `RLet` chain like
--- `[1,2,3,4,5]`'s own ANF folds inside-out), then the *fold result*
--- (not the original shape) is classified -- see
--- rc2/doc/const-con-fold.md's Bug #1 for why that distinction matters.
--- A `RPrimVal`/`RCConstCon`/`RCConstPartial` result means "a known
--- constant": insert into `env`, drop the `RLet` if `body` (post-fold)
--- does not reference the variable.
-foldConst caf env (RLet fc var rep value body) =
-    let value' = foldConst caf env value
-    in case value' of
-            -- Only a native-eligible constant (`litRep`) is safe to
-            -- splice into `env`/other nodes' `args` in place of the
-            -- `RCLoc` -- a `BI` must keep its real `RCLoc` so `annotate`
-            -- keeps tracking its ownership. See rc2/doc/const-con-fold.md's
-            -- Bug #2: this guard is what fixes a confirmed `BI` memory leak.
-            -- A `Str` literal is an immortal static, so it splices like a
-            -- native one (rc2/doc/const-caf-fold.md, "String literals").
-            RPrimVal _ c =>
-                case litRep c of
-                     Just _ =>
-                         let body' = foldConst caf (insertConst var (Element (RCConst c) ItIsConst2) env) body
-                         in if mentionsLocal (RCLoc var) body'
-                               then RLet fc var rep value' body'
-                               else body'
-                     -- A large `Integer` literal keeps its `let` (see
-                     -- above) but lends its value to the ops reading it;
-                     -- once they have all folded, nothing needs it.
-                     Nothing => case c of
-                         BI _ =>
-                             let body' = foldConst caf ({ bigLits $= insert var c } env) body
-                             in if mentionsLocal (RCLoc var) body'
-                                   then RLet fc var rep value' body'
-                                   else body'
-                         Str _ =>
-                             let body' = foldConst caf (insertConst var (Element (RCConst c) ItIsConst2) env) body
-                             in if mentionsLocal (RCLoc var) body'
-                                   then RLet fc var rep value' body'
-                                   else body'
-                         _ => if c == WorldVal then foldNull var (Element RCWorld ItIsWorld2) else RLet fc var rep value' (foldConst caf env body)
-            RV _ cval@(RCConstCon {}) =>
-                let body' = foldConst caf (insertConst var (Element cval ItIsConstCon2) env) body
-                in if mentionsLocal (RCLoc var) body'
-                      then RLet fc var rep value' body'
-                      else body'
-            -- Mirrors the `RCConstCon` arm above for a `let`-rebinding
-            -- of an already-folded closure constant, and also catches
-            -- a bare `RUnderApp fc n missing []` used directly as a
-            -- `let`'s value (the `RUnderApp` case below already folds
-            -- that shape to this same `RV` form first). See
-            -- rc2/doc/const-closure-fold.md's "Gap: a let-rebinding of
-            -- an already-folded closure didn't propagate".
-            RV _ cval@(RCEmptyCon {}) =>
-                let body' = foldConst caf (insertConst var (Element cval ItIsEmptyCon2) env) body
-                in if mentionsLocal (RCLoc var) body'
-                      then RLet fc var rep value' body'
-                      else body'
-            RV _ cval@(RCConstPartial {}) =>
-                let body' = foldConst caf (insertConst var (Element cval ItIsConstPartial2) env) body
-                in if mentionsLocal (RCLoc var) body'
-                      then RLet fc var rep value' body'
-                      else body'
-            -- The same for a string a CAF substitution (`cafValueOf`) or an
-            -- inlined CAF left as a bare `RCConst`, and for a native-eligible
-            -- constant a local became, such as a constant-case scrutinee in
-            -- its alt (`RPrimVal` above says why not a `BI`).
-            RV _ (RCConst c) =>
-                if isJust (litRep c) || (case c of { Str _ => True; _ => False })
-                   then let body' = foldConst caf (insertConst var (Element (RCConst c) ItIsConst2) env) body
-                        in if mentionsLocal (RCLoc var) body'
-                              then RLet fc var rep value' body'
-                              else body'
-                   else RLet fc var rep value' (foldConst caf env body)
-            RErased _ => foldNull var (Element RCErased ItIsErased2)
-            RV _ RCErased => foldNull var (Element RCErased ItIsErased2)
-            RV _ RCWorld => foldNull var (Element RCWorld ItIsWorld2)
-            RV _ RCNull => foldNull var (Element RCNull ItIsNull2)
-            -- A non-escaping constructor with a non-constant field,
-            -- possibly at the end of a let chain: the chain's bindings
-            -- are floated out so the fields stay in scope for `body`.
-            -- Its local, if still used afterwards, is its one native
-            -- field's box. An escaping one is left alone: its native
-            -- fields would be boxed again at every use instead of once.
-            -- See rc2/doc/constructor-escape-analysis.md's "Rewrite A".
-            ROp _ Nothing (Cast t IntegerType) [a] _ =>
-                if isJust (widenSpec t)
-                   then let body' = foldConst caf ({ widened $= insert var (t, resolveLocal env a) } env) body
-                        in if mentionsLocal (RCLoc var) body'
-                              then RLet fc var rep value' body'
-                              else body'
-                   else RLet fc var rep value' (foldConst caf env body)
-            _ => case splitLetChain value' of
-                      (wrap, con@(RCon _ n _ tag args Nothing)) =>
-                          if maybe True (\u => contains (RCLoc var) u.escaping) env.uses || any isBigLiteral args
-                             then RLet fc var rep value' (foldConst caf env body)
-                             else let boxPos = singleNative args
-                                      body' = foldConst caf ({ knownCons $= insert var (MkKnownCon n tag args boxPos) } env) body
-                                  in wrap $ if contains (RCLoc var) (ownedUsedIn (singleton (RCLoc var)) body')
-                                               then RLet fc var rep (maybe con (\k => boxOf k args) boxPos) body'
-                                               else body'
-                      -- The same for a partial application only ever applied:
-                      -- each saturating `RApp` of it becomes a direct call, so
-                      -- the closure is never built.
-                      (wrap, pa@(RUnderApp _ n missing args@(_ :: _))) =>
-                          if maybe True (\u => contains (RCLoc var) u.escaping) env.uses
-                             then RLet fc var rep value' (foldConst caf env body)
-                             else let body' = foldConst caf ({ knownPartials $= insert var (n, missing, args) } env) body
-                                  in wrap $ if contains (RCLoc var) (ownedUsedIn (singleton (RCLoc var)) body')
-                                               then RLet fc var rep pa body'
-                                               else body'
-                      _ => RLet fc var rep value' (foldConst caf env body)
+foldConst caf env0 e0@(RLet {}) = fst (foldLet env0 e0)
   where
-    -- A value held as C `NULL` (an erased value, the world token, a
-    -- nullary constructor): every reader takes the constant instead, and
-    -- the `let` goes once none is left.
-    foldNull : LocalId -> Subset RCLocal IsAnyConstLocal -> RCExp
-    foldNull var c =
-        let body' = foldConst caf (insertConst var c env) body
-        in if mentionsLocal (RCLoc var) body'
-              then RLet fc var rep (foldConst caf env value) body'
-              else body'
+    -- A `let` chain is folded by `foldLet`, which hands back, with the folded expression, the set of locals it
+    -- uses (`usedLocals`), built only if a `let` above asks. The `let`s of constants below ask whether
+    -- their variable is still read once the body has been folded; scanning the whole folded body for it at
+    -- every such `let` cost the length of the chain times the size of the body. Now the set of a body is
+    -- its tail's (scanned once) plus the references of each `let` on the way back up, and a `let` is
+    -- dropped by one lookup. The set is exactly `usedLocals` of the expression returned, so the answer is
+    -- `mentionsLocal`'s.
+    mutual
+      foldBody : Env -> RCExp -> Folded
+      foldBody env e@(RLet {}) = foldLet env e
+      foldBody env e = scanned (foldConst caf env e)
 
-    splitLetChain : RCExp -> (RCExp -> RCExp, RCExp)
-    splitLetChain (RLet fc' v r e b) = let (wrap, t) = splitLetChain b in (RLet fc' v r e . wrap, t)
-    splitLetChain e = (id, e)
+      -- `value` folds first (recursively, so a nested `RLet` chain like
+      -- `[1,2,3,4,5]`'s own ANF folds inside-out), then the *fold result*
+      -- (not the original shape) is classified -- see
+      -- rc2/doc/const-con-fold.md's Bug #1 for why that distinction matters.
+      -- A `RPrimVal`/`RCConstCon`/`RCConstPartial` result means "a known
+      -- constant": insert into `env`, drop the `RLet` if `body` (post-fold)
+      -- does not reference the variable.
+      foldLet : Env -> RCExp -> Folded
+      foldLet env (RLet fc var rep value body) =
+          let value' = foldConst caf env value
+          in case value' of
+                  -- Only a native-eligible constant (`litRep`) is safe to
+                  -- splice into `env`/other nodes' `args` in place of the
+                  -- `RCLoc` -- a `BI` must keep its real `RCLoc` so `annotate`
+                  -- keeps tracking its ownership. See rc2/doc/const-con-fold.md's
+                  -- Bug #2: this guard is what fixes a confirmed `BI` memory leak.
+                  -- A `Str` literal is an immortal static, so it splices like a
+                  -- native one (rc2/doc/const-caf-fold.md, "String literals").
+                  RPrimVal _ c =>
+                      case litRep c of
+                           Just _ => keepIfUsed (insertConst var (Element (RCConst c) ItIsConst2) env) value'
+                           -- A large `Integer` literal keeps its `let` (see
+                           -- above) but lends its value to the ops reading it;
+                           -- once they have all folded, nothing needs it.
+                           Nothing => case c of
+                               BI _ => keepIfUsed ({ bigLits $= insert var c } env) value'
+                               Str _ => keepIfUsed (insertConst var (Element (RCConst c) ItIsConst2) env) value'
+                               _ => if c == WorldVal then foldNull var (Element RCWorld ItIsWorld2) else plain value'
+                  RV _ cval@(RCConstCon {}) => keepIfUsed (insertConst var (Element cval ItIsConstCon2) env) value'
+                  -- Mirrors the `RCConstCon` arm above for a `let`-rebinding
+                  -- of an already-folded closure constant, and also catches
+                  -- a bare `RUnderApp fc n missing []` used directly as a
+                  -- `let`'s value (the `RUnderApp` case below already folds
+                  -- that shape to this same `RV` form first). See
+                  -- rc2/doc/const-closure-fold.md's "Gap: a let-rebinding of
+                  -- an already-folded closure didn't propagate".
+                  RV _ cval@(RCEmptyCon {}) => keepIfUsed (insertConst var (Element cval ItIsEmptyCon2) env) value'
+                  RV _ cval@(RCConstPartial {}) => keepIfUsed (insertConst var (Element cval ItIsConstPartial2) env) value'
+                  -- The same for a string a CAF substitution (`cafValueOf`) or an
+                  -- inlined CAF left as a bare `RCConst`, and for a native-eligible
+                  -- constant a local became, such as a constant-case scrutinee in
+                  -- its alt (`RPrimVal` above says why not a `BI`).
+                  RV _ (RCConst c) =>
+                      if isJust (litRep c) || (case c of { Str _ => True; _ => False })
+                         then keepIfUsed (insertConst var (Element (RCConst c) ItIsConst2) env) value'
+                         else plain value'
+                  RErased _ => foldNull var (Element RCErased ItIsErased2)
+                  RV _ RCErased => foldNull var (Element RCErased ItIsErased2)
+                  RV _ RCWorld => foldNull var (Element RCWorld ItIsWorld2)
+                  RV _ RCNull => foldNull var (Element RCNull ItIsNull2)
+                  -- A non-escaping constructor with a non-constant field,
+                  -- possibly at the end of a let chain: the chain's bindings
+                  -- are floated out so the fields stay in scope for `body`.
+                  -- Its local, if still used afterwards, is its one native
+                  -- field's box. An escaping one is left alone: its native
+                  -- fields would be boxed again at every use instead of once.
+                  -- See rc2/doc/constructor-escape-analysis.md's "Rewrite A".
+                  ROp _ Nothing (Cast t IntegerType) [a] _ =>
+                      if isJust (widenSpec t)
+                         then keepIfUsed ({ widened $= insert var (t, resolveLocal env a) } env) value'
+                         else plain value'
+                  _ => case splitLetChain value' of
+                            (wrap, con@(RCon _ n _ tag args Nothing)) =>
+                                if maybe True (\u => contains (RCLoc var) u.escaping) env.uses || any isBigLiteral args
+                                   then plain value'
+                                   else let boxPos = singleNative args
+                                            body' = foldConst caf ({ knownCons $= insert var (MkKnownCon n tag args boxPos) } env) body
+                                        in scanned $ wrap $ if contains (RCLoc var) (ownedUsedIn (singleton (RCLoc var)) body')
+                                                               then RLet fc var rep (maybe con (\k => boxOf k args) boxPos) body'
+                                                               else body'
+                            -- The same for a partial application only ever applied:
+                            -- each saturating `RApp` of it becomes a direct call, so
+                            -- the closure is never built.
+                            (wrap, pa@(RUnderApp _ n missing args@(_ :: _))) =>
+                                if maybe True (\u => contains (RCLoc var) u.escaping) env.uses
+                                   then plain value'
+                                   else let body' = foldConst caf ({ knownPartials $= insert var (n, missing, args) } env) body
+                                        in scanned $ wrap $ if contains (RCLoc var) (ownedUsedIn (singleton (RCLoc var)) body')
+                                                              then RLet fc var rep pa body'
+                                                              else body'
+                            _ => plain value'
+        where
+          -- TEMPORARY (removed before merge): the set answers as `mentionsLocal` on the folded body does.
+          selfCheck : LocalId -> RCExp -> Lazy (SortedSet RCLocal) -> Bool
+          selfCheck v b used =
+              let answer = contains (RCLoc v) (force used)
+              in if answer == mentionsLocal (RCLoc v) b then answer
+                    else assert_total (idris_crash "ConstFold self-check: the used set and mentionsLocal disagree")
 
-    -- A `BI` field must keep a real `RCLoc` for ownership
-    -- (rc2/doc/const-con-fold.md's Bug #2), so it can't be aliased.
-    isBigLiteral : RCLocal -> Bool
-    isBigLiteral (RCConst (BI x)) = not (immInt64 x)
-    isBigLiteral _ = False
+          -- `body` folded in `env'`; the `let` stays, with `v'` as its value, if `var` is still used, and is
+          -- dropped otherwise.
+          keepIfUsed : Env -> RCExp -> Folded
+          keepIfUsed env' v' =
+              let (body', used) = foldBody env' body
+              in if selfCheck var body' used
+                    then (RLet fc var rep v' body', delay (usedLocalsAcc (force used) v'))
+                    else (body', used)
 
-    isNative : RCLocal -> Bool
-    isNative (RCLoc j) = maybe False (\u => contains j u.natives) env.uses
-    isNative _ = False
+          -- The `let` unchanged round a folded body.
+          plain : RCExp -> Folded
+          plain v' =
+              let (body', used) = foldBody env body
+              in (RLet fc var rep v' body', delay (usedLocalsAcc (force used) v'))
 
-    singleNative : List RCLocal -> Maybe Nat
-    singleNative args = case filter (isNative . snd) (zip [0 .. length args] args) of
-                             [(k, _)] => Just k
-                             _ => Nothing
+          -- A value held as C `NULL` (an erased value, the world token, a
+          -- nullary constructor): every reader takes the constant instead, and
+          -- the `let` goes once none is left.
+          foldNull : LocalId -> Subset RCLocal IsAnyConstLocal -> Folded
+          foldNull var c =
+              let (body', used) = foldBody (insertConst var c env) body
+              in if selfCheck var body' used
+                    then let value'' = foldConst caf env value
+                         in (RLet fc var rep value'' body', delay (usedLocalsAcc (force used) value''))
+                    else (body', used)
 
-    boxOf : Nat -> List RCLocal -> RCExp
-    boxOf k args = maybe (RCrash fc "[rc2] ConstFold: known constructor lost its native field") (RV fc) (getAt k args)
+          splitLetChain : RCExp -> (RCExp -> RCExp, RCExp)
+          splitLetChain (RLet fc' v r e b) = let (wrap, t) = splitLetChain b in (RLet fc' v r e . wrap, t)
+          splitLetChain e = (id, e)
+
+          -- A `BI` field must keep a real `RCLoc` for ownership
+          -- (rc2/doc/const-con-fold.md's Bug #2), so it can't be aliased.
+          isBigLiteral : RCLocal -> Bool
+          isBigLiteral (RCConst (BI x)) = not (immInt64 x)
+          isBigLiteral _ = False
+
+          isNative : RCLocal -> Bool
+          isNative (RCLoc j) = maybe False (\u => contains j u.natives) env.uses
+          isNative _ = False
+
+          singleNative : List RCLocal -> Maybe Nat
+          singleNative args = case filter (isNative . snd) (zip [0 .. length args] args) of
+                                   [(k, _)] => Just k
+                                   _ => Nothing
+
+          boxOf : Nat -> List RCLocal -> RCExp
+          boxOf k args = maybe (RCrash fc "[rc2] ConstFold: known constructor lost its native field") (RV fc) (getAt k args)
+      foldLet env e = scanned (foldConst caf env e)
 foldConst _ env (RV fc l) = RV fc (resolveLocal env l)
 -- A `RCon` whose `args` are all -- directly or via `env` -- already
 -- constant folds to `RV` of a single `RCConstCon`. `reuseFrom` is
