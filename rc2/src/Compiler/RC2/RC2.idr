@@ -254,6 +254,60 @@ inlineNamed disabled keep main defs =
     if stageOff NoInline disabled then pure (main, defs)
     else logTime 2 "rc2: Inline (before lifting)" $ inlineCExp (if stageOff NoInlineCalls disabled then 0 else inlineCallsThreshold) keep main defs
 
+||| The "Early inline" stage of `toRCDefs`: `LateInline`'s single-caller
+||| splicing, run before RC annotation, with the folds it makes possible.
+||| `--directive notinyinline` sets the tiny-callee size to 0; `strict` and
+||| `roots` are `toRCDefs`'s own.
+|||
+||| One splice, then what it exposes: partials the bind left applied, the
+||| refold, the push into tails. The first round always runs to the end;
+||| another follows while the last one changed something (at most
+||| `maxEarlyInlineRounds` more), since each can expose a tiny callee the one
+||| before could not see. `carry` is what the previous round changed
+||| (`Nothing`, the first round: everything), `resume` the analysis state to
+||| continue from. rc2/doc/inlining.md, "Rounds are incremental".
+earlyInlineRounds : {auto c : Ref Ctxt Defs} -> {auto v : Ref VarId Int} -> Maybe Strict -> List String -> (roots : List Name)
+                 -> List (Name, RCDef) -> Core (List (Name, RCDef))
+earlyInlineRounds strict directives roots defs0 = do
+    let tiny : Nat = if stageOff NoTinyInline directives then 0 else tinyCalleeSize
+    let foldOne : RCDef -> Core RCDef
+        foldOne d = do
+            d1 <- if stageOff NoPushApply directives then pure d else pushApplyDef d
+            d2 <- case foldSingleForceDef d1 of
+                       MkRCFun a r w b => (\b' => MkRCFun a r w b') <$> foldKnownPartials b
+                       other => pure other
+            pure (foldConstDef True empty d2)
+        round : Maybe (SortedSet Name) -> Maybe (Carried, SortedSet Name) -> List (Name, RCDef)
+             -> Core (Bool, Maybe (SortedSet Name), Maybe (Carried, SortedSet Name), List (Name, RCDef))
+        round carry resume ds = do
+            (spliced, state, ds0) <- applyLateInlineWith strict tiny "Early inline" True roots (map snd resume) resume ds
+            let wanted : Name -> Bool
+                wanted n = case carry of
+                                Nothing => True
+                                Just cs => contains n cs || contains n spliced
+            folded <- logTime 3 "rc2: Early inline (folds)" $
+                        traverse (\(n, d) => if wanted n then (\d' => (n, d')) <$> foldOne d else pure (n, d)) ds0
+            let foldChanged = changedNames wanted ds0 folded
+            (pushed, pushNames) <- if stageOff NoPushCon directives then pure (folded, SortedSet.empty)
+                                      else logTime 3 "rc2: Early inline (PushCon)" $ applyPushConNames folded
+            -- The next round re-folds what this one changed or spliced into, and
+            -- resumes the analysis from this one's state, told that every
+            -- definition folded or pushed into here has changed whether or not
+            -- its size did.
+            let touched = SortedSet.union pushNames spliced
+            let rewritten = map (SortedSet.union touched) carry
+            pure ( not (null touched) || not (null foldChanged)
+                 , Just (SortedSet.union foldChanged touched)
+                 , (,) <$> state <*> rewritten   -- only once a round has a `carry`
+                 , pushed )
+        rounds : Nat -> Maybe (SortedSet Name) -> Maybe (Carried, SortedSet Name) -> List (Name, RCDef) -> Core (List (Name, RCDef))
+        rounds Z _ _ ds = pure ds
+        rounds (S k) carry resume ds = do
+            (changed, carry', resume', ds') <- round carry resume ds
+            if changed then rounds k carry' resume' ds' else pure ds'
+    (changed, carry, resume, first) <- round Nothing Nothing defs0
+    if changed then rounds maxEarlyInlineRounds carry resume first else pure first
+
 ||| Optional pipeline-stage disabling via `--directive no<stagename>`,
 ||| for A/B regression isolation without editing `toRCDefs` itself and
 ||| rebuilding `idris2-rc2`. See `rc2/doc/directives.md` for the full
@@ -310,52 +364,7 @@ toRCDefs strict directives incremental roots thunks preFolded0 = do
     -- conversion) and no CAF (not memoized yet) qualifies this early. The splices are refolded and re-pushed here;
     -- the later LateInline stage handles whatever is left.
     earlyInlined <- unlessOff [NoEarlyInline, NoLateInline, NoConstFold] directives dictSpecialized $
-        logTime 2 "rc2: Early inline" $ do
-                              let tiny : Nat = if stageOff NoTinyInline directives then 0 else tinyCalleeSize
-                              -- One splice, then what it exposes: partials the bind left applied,
-                              -- the refold, the push into tails. The first round always runs to
-                              -- the end; another follows while the last one changed something,
-                              -- since each can expose a tiny callee the one before could not see.
-                              -- `carry` is what the previous round changed (`Nothing`, the first
-                              -- round: everything), `resume` the analysis state to continue from.
-                              -- rc2/doc/inlining.md, "Rounds are incremental".
-                              let foldOne : RCDef -> Core RCDef
-                                  foldOne d = do
-                                      d1 <- if stageOff NoPushApply directives then pure d else pushApplyDef d
-                                      d2 <- case foldSingleForceDef d1 of
-                                                 MkRCFun a r w b => (\b' => MkRCFun a r w b') <$> foldKnownPartials b
-                                                 other => pure other
-                                      pure (foldConstDef True empty d2)
-                                  round : Maybe (SortedSet Name) -> Maybe (Carried, SortedSet Name) -> List (Name, RCDef)
-                                       -> Core (Bool, Maybe (SortedSet Name), Maybe (Carried, SortedSet Name), List (Name, RCDef))
-                                  round carry resume ds = do
-                                      (spliced, state, ds0) <- applyLateInlineWith strict tiny "Early inline" True roots (map snd resume) resume ds
-                                      let wanted : Name -> Bool
-                                          wanted n = case carry of
-                                                          Nothing => True
-                                                          Just cs => contains n cs || contains n spliced
-                                      folded <- logTime 3 "rc2: Early inline (folds)" $
-                                                  traverse (\(n, d) => if wanted n then (\d' => (n, d')) <$> foldOne d else pure (n, d)) ds0
-                                      let foldChanged = changedNames wanted ds0 folded
-                                      (pushed, pushNames) <- if stageOff NoPushCon directives then pure (folded, SortedSet.empty)
-                                                                else logTime 3 "rc2: Early inline (PushCon)" $ applyPushConNames folded
-                                      -- The next round re-folds what this one changed or spliced into, and
-                                      -- resumes the analysis from this one's state, told that every
-                                      -- definition folded or pushed into here has changed whether or not
-                                      -- its size did.
-                                      let touched = SortedSet.union pushNames spliced
-                                      let rewritten = map (SortedSet.union touched) carry
-                                      pure ( not (null touched) || not (null foldChanged)
-                                           , Just (SortedSet.union foldChanged touched)
-                                           , (,) <$> state <*> rewritten   -- only once a round has a `carry`
-                                           , pushed )
-                                  rounds : Nat -> Maybe (SortedSet Name) -> Maybe (Carried, SortedSet Name) -> List (Name, RCDef) -> Core (List (Name, RCDef))
-                                  rounds Z _ _ ds = pure ds
-                                  rounds (S k) carry resume ds = do
-                                      (changed, carry', resume', ds') <- round carry resume ds
-                                      if changed then rounds k carry' resume' ds' else pure ds'
-                              (changed, carry, resume, first) <- round Nothing Nothing dictSpecialized
-                              if changed then rounds maxEarlyInlineRounds carry resume first else pure first
+        logTime 2 "rc2: Early inline" $ earlyInlineRounds strict directives roots dictSpecialized
     -- doc/caf-memoization.md: right after ConstFold (and the
     -- specialization pass above, whose own clones are never 0-arg CAFs
     -- regardless) and strictly before Phase 2 (toRCDefPostFold's own
