@@ -20,7 +20,7 @@ mutualLoopTag : String
 mutualLoopTag = "rc2_mutualLoop"
 
 ||| The prefix of an ordinary dual-ABI worker's name (`DualABI.freshName`), and
-||| of an FFI worker's. `isMutualLoopWorker` recognises a worker by it.
+||| of an FFI worker's. `isWorkerName` and `isMutualLoopWorker` recognise a worker by it.
 export
 workerPrefix, ffiWorkerPrefix : String
 workerPrefix = "idris2rc2_worker_"

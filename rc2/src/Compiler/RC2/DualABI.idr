@@ -38,7 +38,6 @@ import Core.Context.Log
 
 import Data.SortedMap
 import Data.SortedSet
-import Data.String
 import Data.Vect
 
 %default covering
@@ -792,13 +791,8 @@ callArgNativeReads : WorkerTable -> LocalId -> RCExp -> SortedSet NativeTy
 callArgNativeReads workers var e =
     fromMaybe empty (lookup var (callArgNativeReadsFor workerPositions (SortedSet.singleton var) e))
   where
-    repTy : Rep -> Maybe NativeTy
-    repTy (RNative ty) = Just ty
-    repTy (RInlineNative ty) = Just ty
-    repTy _ = Nothing
-
     workerPositions : Name -> Maybe (List (Maybe NativeTy))
-    workerPositions n = map (\w => map repTy w.workerArgReps) (lookup n workers)
+    workerPositions n = map (\w => map nativeRepTy w.workerArgReps) (lookup n workers)
 
 ||| Each usable `%foreign` declaration with a native return: that type and its
 ||| argument count (`tailValueRepsWith`).
@@ -1343,7 +1337,7 @@ retargetCall _ _ _ = Nothing
 
 ||| One alt, rewritten for a struct scrutinee: a known tag and at most
 ||| `maxRetFields` fields, as every constructor a struct worker returns
-||| has. The struct owns each Boxed field; one `fieldType` says it carries
+||| has. The struct owns each Boxed field; one that `fieldType` says it carries
 ||| natively owns nothing: every ownership operation on it is gone
 ||| (`stripOwnershipWith True`), and a Boxed use of it is boxed afresh at
 ||| that point by Emit, which is what the removed `dup` paid for. A field
@@ -1595,6 +1589,7 @@ nullTyOf (RNative ty) = toMaybe (nullTy ty) ty
 nullTyOf (RInlineNative ty) = toMaybe (nullTy ty) ty
 nullTyOf _ = Nothing
 
+||| A `Rep` that is always C `NULL`: the world or an erased value.
 nullRep : Rep -> Bool
 nullRep = isJust . nullTyOf
 
