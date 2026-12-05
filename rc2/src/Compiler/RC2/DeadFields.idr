@@ -10,6 +10,8 @@
 ||| This module was licensed by BSD3. see LICENSE file for detail.
 module Compiler.RC2.DeadFields
 
+import Compiler.RC2.WorkerName
+
 import Core.CompileExpr
 import Core.Context
 import Core.TT
@@ -167,9 +169,6 @@ callsOf g e =
 keyOf : Name -> Reads -> String
 keyOf f rs = show f ++ "|" ++ show (sort (map (\(n, bs) => (show n, bs)) rs))
 
-isOurs : Name -> Bool
-isOurs f = isPrefixOf "{rc2_" (show f)
-
 mutual
   ||| `e` with each call whose result is taken apart at once by a `case` that leaves fields unread
   ||| made a call of a copy that does not make them.
@@ -234,7 +233,7 @@ mutual
            Nothing =>
                case lookup f defs of
                     Just (MkNmFun params@(_ :: _) body) =>
-                        if isOurs f || st.count >= maxCopies then (Nothing, { memo $= insert key Nothing } st) else
+                        if isRc2Synthesised f || st.count >= maxCopies then (Nothing, { memo $= insert key Nothing } st) else
                         let copy = MN ("rc2_dropf_" ++ show st.count) 0
                             st1 = { memo $= insert key (Just copy), count $= S } st
                         in case dropTails defs f copy rs body of

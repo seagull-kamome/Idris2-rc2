@@ -188,7 +188,7 @@ buildGroup strict calleeTable existingNames memberDefs groupNames = do
     tagId <- freshVarId
     slotIds <- traverse (const freshVarId) (replicate slotCount ())
     let slotAt : Nat -> LocalId
-        slotAt g = fromMaybe deadId (lookup g (zip [0 .. slotCount] slotIds))
+        slotAt g = fromMaybe deadId (getAt g slotIds)
     alts <- traverse (\(((name_i, (args_i, body_i)), tag_i), pos_i) => do
                 let ren : Renaming = SortedMap.fromList (zip args_i (map slotAt pos_i))
                 let renamedBody = renameRCExp ren body_i

@@ -102,11 +102,10 @@ ptrParams strict table argIds body =
 ||| pointer passed on through a chain of functions is found at each link.
 export covering
 ptrCalleeTable : Maybe Strict -> List (Name, RCDef) -> CalleeTable
-ptrCalleeTable strict defs = go (the Nat 4) foreignEntries
+ptrCalleeTable strict defs =
+    let foreignEntries : CalleeTable := fromList (mapMaybe (\(n, d) => map (n,) (foreignCallee d)) defs)
+    in go foreignEntries (the Nat 4) foreignEntries
   where
-    foreignEntries : CalleeTable
-    foreignEntries = fromList (mapMaybe (\(n, d) => map (n,) (foreignCallee d)) defs)
-
     entryOf : CalleeTable -> (Name, RCDef) -> Maybe (Name, List (Maybe NativeTy))
     entryOf table (n, MkRCFun args _ False body) =
         let ps = ptrParams strict table (map fst args) body
@@ -115,9 +114,9 @@ ptrCalleeTable strict defs = go (the Nat 4) foreignEntries
               else Just (n, map (\(p, _) => if contains p ps then Just TPtr else Nothing) args)
     entryOf _ _ = Nothing
 
-    go : Nat -> CalleeTable -> CalleeTable
-    go Z table = table
-    go (S k) table = go k (mergeWith const (fromList (mapMaybe (entryOf table) defs)) foreignEntries)
+    go : (foreignEntries : CalleeTable) -> Nat -> CalleeTable -> CalleeTable
+    go _ Z table = table
+    go foreignEntries (S k) table = go foreignEntries k (mergeWith const (fromList (mapMaybe (entryOf table) defs)) foreignEntries)
 
 ||| Whole-program table built once from the post-MutualLoop/pre-Loop def
 ||| list, threaded into every applyLoop call. A position is `TPrim` where the

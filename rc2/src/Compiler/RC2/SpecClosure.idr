@@ -376,6 +376,11 @@ record Built where
   needs : List SpecKey
   chains : Nat
 
+||| The CAF table of the whole program: each 0-argument definition that is a constant, by name. Built once
+||| per round (not per key).
+rebuildCafTable : List (Name, RCDef) -> CafTable
+rebuildCafTable = foldl (\tbl, (n, d) => maybe tbl (\v => insert n v tbl) (cafValueOf d)) empty
+
 ||| One round of speculative closure-argument specialization, driven to a
 ||| fixpoint by `applySpecRounds`. `prevTable`/`done` carry the clones
 ||| kept in earlier rounds: their keys are not rebuilt, and the table is
@@ -392,9 +397,12 @@ applySpecClosure : {auto c : Ref Ctxt Defs} -> {auto v : Ref VarId Int} -> {auto
 applySpecClosure prevTable done defs = do
     timingEnabled <- elem "timing" <$> getDirectives (Other "rc2")
     keys <- maybeLogTimeOver timingEnabled 0 (pure "rc2: SpecClosure: collect+group opportunities")
-             (pure (filter (\(k, _) => not (contains k done)) (SortedMap.toList byKey)))
+             (pure (filter (\(k, _) => not (contains k done)) (SortedMap.toList (opportunitiesByKey defs))))
     caf <- maybeLogTimeOver timingEnabled 0 (pure ("rc2: SpecClosure: rebuildCafTable (" ++ show (length defs) ++ " defs, once)"))
              (pure (rebuildCafTable defs))
+    -- Bound in the body once and passed to `buildAll`: the `let` form is evaluated once however often it is read
+    -- (a `where` definition of it would be rebuilt at every read).
+    let defOf : SortedMap Name RCDef := SortedMap.fromList defs
     built <- maybeLogTimeOver timingEnabled 0 (pure "rc2: SpecClosure: buildAll (build + fold the clones)")
                (buildAll defOf caf done [] (map (\(k, opps) => (k, capturedOf opps)) keys))
     let accepted = acceptClosed done built
@@ -415,15 +423,6 @@ applySpecClosure prevTable done defs = do
     redirectDef table (MkRCFun a r w body) = MkRCFun a r w (redirectCallSitesTable table body)
     redirectDef _ d = d
 
-    -- Referenced exactly once, at the `buildAll defOf ...` call above,
-    -- which then threads it as a parameter. That is load-bearing, not
-    -- style: a `where` definition is lambda-lifted into a function of
-    -- the enclosing pattern variables it mentions, so every *further*
-    -- reference here would rebuild the whole map. See
-    -- `applySpecConstCon`'s own `defOf` for what that costs when the
-    -- reference sits inside the per-key loop instead.
-    defOf : SortedMap Name RCDef
-    defOf = SortedMap.fromList defs
     -- `missing` is part of the key, not just `target` (doc's own
     -- "Internal structure" -> "Records" paragraph).
     addOpp : SortedMap SpecKey (List Opportunity) -> Opportunity -> SortedMap SpecKey (List Opportunity)
@@ -434,18 +433,17 @@ applySpecClosure prevTable done defs = do
     -- (`concatMap`, the obvious spelling): `concat` left-nests `++`, so
     -- every definition's list gets copied past the whole prefix built
     -- so far. Same trap, and same fix, as `Compiler.RC2.LateInline`'s own `analyse`.
-    byKey : SortedMap SpecKey (List Opportunity)
-    byKey = foldl (\acc, (_, d) => case d of
-                        MkRCFun _ _ _ body => foldl addOpp acc (collectOpportunities empty body)
-                        _ => acc)
-                  (the (SortedMap SpecKey (List Opportunity)) empty) defs
+    opportunitiesByKey : List (Name, RCDef) -> SortedMap SpecKey (List Opportunity)
+    opportunitiesByKey ds =
+        foldl (\acc, (_, d) => case d of
+                    MkRCFun _ _ _ body => foldl addOpp acc (collectOpportunities empty body)
+                    _ => acc)
+              (the (SortedMap SpecKey (List Opportunity)) empty) ds
 
     capturedOf : List Opportunity -> Nat
     capturedOf (o :: _) = length o.closure.capturedArgs
     capturedOf [] = 0
 
-    rebuildCafTable : List (Name, RCDef) -> CafTable
-    rebuildCafTable = foldl (\tbl, (n, d) => maybe tbl (\v => insert n v tbl) (cafValueOf d)) empty
 
     ||| Builds one clone for one key and checks that its parameter is
     ||| gone once folded; `Nothing` if the parameter is used some other
@@ -765,7 +763,7 @@ applySpecConstCon : {auto c : Ref Ctxt Defs} -> {auto fr : Ref FreshId Int}
 applySpecConstCon prevTable done defs = do
     timingEnabled <- elem "timing" <$> getDirectives (Other "rc2")
     keys <- maybeLogTimeOver timingEnabled 0 (pure "rc2: SpecConstCon: collect keys")
-              (pure (filter (\(k, _) => not (contains k done)) (SortedMap.toList byKey)))
+              (pure (filter (\(k, _) => not (contains k done)) (SortedMap.toList (constKeys defs))))
     let caf = rebuildCafTable defs
     -- Bound in the body, ONCE, and threaded into `buildConstAll` as a
     -- parameter -- deliberately NOT a `where` clause. A `where`
@@ -799,14 +797,13 @@ applySpecConstCon prevTable done defs = do
     -- count), so this groups into a set rather than a list-valued map
     -- -- and, same trap as above, folds into it per definition instead
     -- of flattening every definition's own list together first.
-    byKey : SortedMap ConstKey ()
-    byKey = foldl (\acc, (_, d) => case d of
-                        MkRCFun _ _ _ body => foldl addOpp acc (collectConstOpportunities body)
-                        _ => acc)
-                  (the (SortedMap ConstKey ()) empty) defs
+    constKeys : List (Name, RCDef) -> SortedMap ConstKey ()
+    constKeys ds =
+        foldl (\acc, (_, d) => case d of
+                    MkRCFun _ _ _ body => foldl addOpp acc (collectConstOpportunities body)
+                    _ => acc)
+              (the (SortedMap ConstKey ()) empty) ds
 
-    rebuildCafTable : List (Name, RCDef) -> CafTable
-    rebuildCafTable = foldl (\tbl, (n, d) => maybe tbl (\v => insert n v tbl) (cafValueOf d)) empty
 
 ------------------------------------------------------------------------
 -- Fixpoint driver

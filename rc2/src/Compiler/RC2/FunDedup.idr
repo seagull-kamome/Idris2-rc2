@@ -1,5 +1,5 @@
 ||| Merges functions whose bodies are the same up to the numbering of
-||| their local variables (a structural comparison, never printed text), the last whole-program step of `toRCDefs` (it also runs before `ShareSubtrees`, rc2/doc/shared-subtrees.md)
+||| their local variables (a structural comparison; only a primitive operation is compared by its printed name, as `PrimFn` has no `Eq`), the last whole-program step of `toRCDefs` (it also runs before `ShareSubtrees`, rc2/doc/shared-subtrees.md)
 ||| (rc2/doc/fun-dedup.md). Cloning and lifting leave many such
 ||| functions: closures lifted from identical lambdas, specialisation
 ||| clones that ended up the same, DualABI workers of equal wrappers.
@@ -354,7 +354,7 @@ eqReps (x :: xs) (y :: ys) = eqRep x y && eqReps xs ys
 eqReps _ _ = False
 
 eqLazy : Maybe LazyReason -> Maybe LazyReason -> Bool
-eqLazy x y = show x == show y
+eqLazy x y = x == y
 
 mutual
   ||| `Just` the pairing after the two expressions, if they are equal up to
@@ -370,9 +370,9 @@ mutual
   eqE env (RUnderApp _ n1 m1 a1) (RUnderApp _ n2 m2 a2) =
       if m1 == m2 && eqName env n1 n2 && eqLs env a1 a2 then Just env else Nothing
   eqE env (RDelay _ lr1 n1 c1) (RDelay _ lr2 n2 c2) =
-      if show lr1 == show lr2 && eqName env n1 n2 && eqLs env c1 c2 then Just env else Nothing
+      if lr1 == lr2 && eqName env n1 n2 && eqLs env c1 c2 then Just env else Nothing
   eqE env (RForce _ lr1 v1 pd1) (RForce _ lr2 v2 pd2) =
-      if show lr1 == show lr2 && eqL env v1 v2 && eqIds env pd1 pd2 then Just env else Nothing
+      if lr1 == lr2 && eqL env v1 v2 && eqIds env pd1 pd2 then Just env else Nothing
   eqE env (RApp _ l1 c1 a1) (RApp _ l2 c2 a2) =
       if eqLazy l1 l2 && eqL env c1 c2 && eqLs env (forget a1) (forget a2) then Just env else Nothing
   eqE env (RLet _ v1 r1 val1 b1) (RLet _ v2 r2 val2 b2) =

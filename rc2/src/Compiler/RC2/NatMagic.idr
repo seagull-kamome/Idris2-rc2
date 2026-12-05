@@ -7,6 +7,8 @@
 ||| This module was licensed by BSD3. see LICENSE file for detail.
 module Compiler.RC2.NatMagic
 
+import Compiler.RC2.WorkerName
+
 import Core.CompileExpr
 import Core.Context
 import Core.TT
@@ -14,9 +16,6 @@ import Core.TT
 import Data.Vect
 
 %default covering
-
-isFun : String -> Name -> Bool
-isFun s n = show n == s
 
 prelude : String -> Name
 prelude s = NS (mkNamespace "Prelude.Types") (UN (Basic s))
@@ -47,7 +46,7 @@ applyNatMagic = map replace
   where
     replace : (Name, FC, NamedDef) -> (Name, FC, NamedDef)
     replace (n, fc, MkNmFun [m, k] body) =
-        if isFun "Data.Nat.isLTE" n then (n, fc, MkNmFun [m, k] (isLTEBody m k))
-        else if isFun "Data.Nat.lte" n then (n, fc, MkNmFun [m, k] (lteBody m k))
+        if isNamed "Data.Nat.isLTE" n then (n, fc, MkNmFun [m, k] (isLTEBody m k))
+        else if isNamed "Data.Nat.lte" n then (n, fc, MkNmFun [m, k] (lteBody m k))
         else (n, fc, MkNmFun [m, k] body)
     replace d = d

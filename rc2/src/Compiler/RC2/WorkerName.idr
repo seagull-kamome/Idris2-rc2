@@ -54,3 +54,14 @@ export
 isMutualLoopWorker : Name -> Bool
 isMutualLoopWorker (MN s _) = isPrefixOf (workerPrefix ++ mutualLoopTag ++ "_") s
 isMutualLoopWorker _ = False
+
+||| Whether `n` is a name one of rc2's own passes made: `MN "rc2_..." i`, which `show` prints as `{rc2_...:i}`
+||| (a specialised clone, a lifted closure, a merged loop, ...). Not a name the program or its libraries gave.
+export
+isRc2Synthesised : Name -> Bool
+isRc2Synthesised n = isPrefixOf "{rc2_" (show n)
+
+||| Whether `n` is the function that `show` prints as `s` (`"Data.Nat.lte"`).
+export
+isNamed : String -> Name -> Bool
+isNamed s n = show n == s

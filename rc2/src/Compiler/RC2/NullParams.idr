@@ -184,14 +184,11 @@ bothUses x y = Both x y
 ||| effect, crash or loop before the continuation can prevent the later call.
 total
 worldUse : SortedMap Name Int -> Fn -> WorldUse
-worldUse ids g = go g.body
+worldUse ids g = go (fromList [ (p, k) | (k, p) <- withIndex g.params ]) g.body
   where
-    paramIx : SortedMap LocalId Nat
-    paramIx = fromList [ (p, k) | (k, p) <- withIndex g.params ]
-
-    argPos : (Nat, RCLocal) -> Maybe (Nat, Nat)
-    argPos (k, RCLoc v) = map (k,) (lookup v g.aliases >>= (\p => lookup p paramIx))
-    argPos _ = Nothing
+    argPos : SortedMap LocalId Nat -> (Nat, RCLocal) -> Maybe (Nat, Nat)
+    argPos paramIx (k, RCLoc v) = map (k,) (lookup v g.aliases >>= (\p => lookup p paramIx))
+    argPos _ _ = Nothing
 
     immediate : RCExp -> Bool
     immediate (RV _ _) = True
@@ -201,26 +198,27 @@ worldUse ids g = go g.body
     immediate _ = False
 
     mutual
-        go : RCExp -> WorldUse
-        go (RAppName _ Nothing n args) =
-            case (lookup n ids, mapMaybe argPos (withIndex args)) of
+        -- `paramIx`: each parameter's position, built once by `worldUse` and passed down.
+        go : SortedMap LocalId Nat -> RCExp -> WorldUse
+        go paramIx (RAppName _ Nothing n args) =
+            case (lookup n ids, mapMaybe (argPos paramIx) (withIndex args)) of
                  (Just i, ps@(_ :: _)) => Call i ps
                  _ => NoUse
-        go (RLet _ _ _ value body) = if immediate value then go body else go value
-        go (RDup _ _ _ body) = go body
-        go (RCmpCase _ _ _ [] left right) = bothUses (go left) (go right)
-        go (RConCase _ _ alts (Just def)) = conUses (go def) alts
-        go (RConstCase _ _ alts (Just def)) = constUses (go def) alts
-        go (RLoop _ _ _ [] body) = go body  -- g.aliases excludes its rebound slots
-        go _ = NoUse
+        go paramIx (RLet _ _ _ value body) = if immediate value then go paramIx body else go paramIx value
+        go paramIx (RDup _ _ _ body) = go paramIx body
+        go paramIx (RCmpCase _ _ _ [] left right) = bothUses (go paramIx left) (go paramIx right)
+        go paramIx (RConCase _ _ alts (Just def)) = conUses paramIx (go paramIx def) alts
+        go paramIx (RConstCase _ _ alts (Just def)) = constUses paramIx (go paramIx def) alts
+        go paramIx (RLoop _ _ _ [] body) = go paramIx body  -- g.aliases excludes its rebound slots
+        go _ _ = NoUse
 
-        conUses : WorldUse -> List RConAlt -> WorldUse
-        conUses def [] = def
-        conUses def (MkRConAlt _ _ _ _ body :: rest) = bothUses (go body) (conUses def rest)
+        conUses : SortedMap LocalId Nat -> WorldUse -> List RConAlt -> WorldUse
+        conUses _ def [] = def
+        conUses paramIx def (MkRConAlt _ _ _ _ body :: rest) = bothUses (go paramIx body) (conUses paramIx def rest)
 
-        constUses : WorldUse -> List RConstAlt -> WorldUse
-        constUses def [] = def
-        constUses def (MkRConstAlt _ body :: rest) = bothUses (go body) (constUses def rest)
+        constUses : SortedMap LocalId Nat -> WorldUse -> List RConstAlt -> WorldUse
+        constUses _ def [] = def
+        constUses paramIx def (MkRConstAlt _ body :: rest) = bothUses (go paramIx body) (constUses paramIx def rest)
 
 ||| A call demands its callee's world positions. A branch demands only their
 ||| intersection. A delay, partial application or path without a call demands none.

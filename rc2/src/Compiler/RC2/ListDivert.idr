@@ -10,6 +10,8 @@
 ||| This module was licensed by BSD3. see LICENSE file for detail.
 module Compiler.RC2.ListDivert
 
+import Compiler.RC2.WorkerName
+
 import Core.CompileExpr
 import Core.Context
 import Core.TT
@@ -140,9 +142,6 @@ unionUsed = mergeLeft
 allDiverted : List Diverted
 allDiverted = [DAppend, DMap, DFilter, DMapMaybe, DZipWith]
 
-isFun : String -> Name -> Bool
-isFun s n = show n == s
-
 ||| `[]` (also `Lin`, the same constructor).
 isNil : NamedCExp -> Bool
 isNil (NmCon _ _ NIL _ []) = True
@@ -157,23 +156,23 @@ divert fc f args = case args of
     -- or `reverseOnto ys (reverse xs)`. One alternative for every two-argument call: a `case`
     -- takes the first alternative that matches, so these cannot be three.
     [a, b] =>
-        if isFun "Prelude.Types.List.tailRecAppend" f then Just (DAppend, [a, b])
-        else if isFun "Prelude.Types.List.reverseOnto" f
+        if isNamed "Prelude.Types.List.tailRecAppend" f then Just (DAppend, [a, b])
+        else if isNamed "Prelude.Types.List.reverseOnto" f
            then case b of
                      NmApp _ (NmRef _ g) [z, xs] =>
-                         if isFun "Prelude.Types.List.reverseOnto" g && isNil z then Just (DAppend, [xs, a]) else Nothing
+                         if isNamed "Prelude.Types.List.reverseOnto" g && isNil z then Just (DAppend, [xs, a]) else Nothing
                      NmApp _ (NmRef _ g) [xs] =>
-                         if isFun "Prelude.Types.List.reverse" g then Just (DAppend, [xs, a]) else Nothing
+                         if isNamed "Prelude.Types.List.reverse" g then Just (DAppend, [xs, a]) else Nothing
                      _ => Nothing
            else Nothing
     [z, g, xs] =>
         -- upstream's zipWith is naive already, but tests `xs` then `ys` through defaults, so it is
         -- no walker; `rc2_zipWith` tests them in the same order as one `case` each
-        if isFun "Data.List.zipWith" f then Just (DZipWith, [z, g, xs])
+        if isNamed "Data.List.zipWith" f then Just (DZipWith, [z, g, xs])
         else if not (isNil z) then Nothing
-        else if isFun "Prelude.Types.List.mapAppend" f then Just (DMap, [g, xs])
-        else if isFun "Prelude.Types.List.filterAppend" f then Just (DFilter, [g, xs])
-        else if isFun "Prelude.Types.List.mapMaybeAppend" f then Just (DMapMaybe, [g, xs])
+        else if isNamed "Prelude.Types.List.mapAppend" f then Just (DMap, [g, xs])
+        else if isNamed "Prelude.Types.List.filterAppend" f then Just (DFilter, [g, xs])
+        else if isNamed "Prelude.Types.List.mapMaybeAppend" f then Just (DMapMaybe, [g, xs])
         else Nothing
     _ => Nothing
 
@@ -257,11 +256,11 @@ fuseChain fc rfc c =
 consume : FC -> FC -> Name -> List NamedCExp -> Maybe (NamedCExp, Used)
 consume fc rfc f args = case args of
     [g, z, xs] =>
-        if isFun "Prelude.Types.foldl" f then go CFoldl [g, z] xs
-        else if isFun "Prelude.Types.foldr" f then go CFoldr [g, z] xs
-        else if isFun "Prelude.Types.foldMap" f then go CFoldMap [g, z] xs
+        if isNamed "Prelude.Types.foldl" f then go CFoldl [g, z] xs
+        else if isNamed "Prelude.Types.foldr" f then go CFoldr [g, z] xs
+        else if isNamed "Prelude.Types.foldMap" f then go CFoldMap [g, z] xs
         else Nothing
-    [n, xs] => if isFun "Prelude.Types.List.lengthPlus" f then go CLength [n] xs else Nothing
+    [n, xs] => if isNamed "Prelude.Types.List.lengthPlus" f then go CLength [n] xs else Nothing
     _ => Nothing
   where
     -- the loop each segment is folded with: a foldMap is a foldl
@@ -376,7 +375,7 @@ restCallIn rest e =
 ||| (`walkersOf` decides that). Not one of the definitions this pass adds, which it already knows.
 walkerOf : Name -> NamedDef -> Maybe Walker
 walkerOf f (MkNmFun args (NmConCase _ (NmLocal _ p) [a1, a2] Nothing)) =
-    if isPrefixOf "{rc2_" (show f) && f /= divertedName DZipWith then Nothing else
+    if isRc2Synthesised f && f /= divertedName DZipWith then Nothing else
     case (findIndex (== p) args, listAlts a1 a2) of
          (Just k, Just (nilB, x, rest, consB)) =>
              let pos = finToNat k
