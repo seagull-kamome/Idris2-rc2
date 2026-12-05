@@ -429,11 +429,13 @@ with anything already in scope).
 #### `stripOwnership` -- removing a promoted parameter's stale bookkeeping
 
 ```idris
-stripOwnership : SortedSet Int -> RCExp -> RCExp
+stripOwnership : SortedSet LocalId -> RCExp -> RCExp
 ```
 
-Removes every `RDup`/`RDrop`/`RFree` target, and every `ROp`/
-`RCmpCase` `postDrop` entry, naming one of `ids` (the *shadow* ids,
+(`stripOwnershipWith False`, `Rewrite.idr`; the same walk with `True` also filters a `reuseOffer`'s
+`dupOnShared`/`dropOnUnique`, which `DualABI`'s struct case wants.)
+Removes every `RDup`/`RDrop`/`RFree` target, and every
+`postDrop`/`prologueDrop` entry of every node that has one (`mapPostDrops`), naming one of `ids` (the *shadow* ids,
 post-rename -- not the original parameter ids, since by the time this
 runs every value-reading occurrence has already been redirected to the
 shadow). A native value never needs reference-count bookkeeping at all
@@ -537,7 +539,7 @@ unconditional `RDrop` immediately after the shadow read) -- no
 **One correctness bug found landing this, caught the same way every
 `RCExp`-walking function in this codebase eventually finds one --
 `RCExp.idr`'s own `countUsesR`, used to check whether a parameter has
-any surviving occurrence at all, has no `RLoop`/`RLoopContinue` case.**
+any surviving occurrence at all, had no `RLoop`/`RLoopContinue` case.**
 It was designed for Phase 2 (`RC.idr`'s own `annotate`), which never
 sees an `RLoop` -- `Compiler.RC2.Loop` produces the first one strictly
 afterward -- so its own catch-all silently returns zero for a tree that
@@ -554,6 +556,10 @@ dedicated `usesInvariant` (`Loop.idr`'s own local copy of
 extending `countUsesR` itself, the same "re-declare locally instead of
 widening a shared function's own contract" choice `assignShadowIds`
 already makes.
+
+*Since #424:* the walks of locals are written on `RCExp.nodeRefs`, so `countUsesR` sees `RLoop`/`RLoopContinue`
+itself, and `usesInvariant` is `namedAnywhere` (a local named in any kind of position, a `postDrop` included).
+The separate name stays because the question is a different one: any mention at all, binders ignored.
 
 A second, distinct bug found alongside the first: `dupInvariantBoxed`
 itself also had no `RLoop`/`RLoopContinue` case (its own comment

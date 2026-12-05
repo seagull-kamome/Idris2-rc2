@@ -133,10 +133,11 @@ renameRCExp : Renaming -> RCExp -> RCExp
 #### `stripOwnership` -- 昇格したパラメータの古い所有権記録の除去
 
 ```idris
-stripOwnership : SortedSet Int -> RCExp -> RCExp
+stripOwnership : SortedSet LocalId -> RCExp -> RCExp
 ```
 
-`ids`のいずれかを対象とする`RDup`/`RDrop`/`RFree`のターゲットと、`ROp`/`RCmpCase`の`postDrop`のエントリをすべて取り除く。`ids`はリネーム後の*シャドウ*idであり、元のパラメータのidではない。これが走る時点で、値を読み取る出現はすべてシャドウに向け直し済みだからである。ネイティブの値には、参照カウントの記録が一切要らない。生のCスカラーには参照カウントのヘッダがなく、`idris2rc2_dup`/`idris2rc2_drop`/`idris2rc2_free`に渡しようがないからである。`annotate`が、*元の*まだBoxedだったパラメータのdup/dropの寿命について決めた内容(ループ本体の複数のBoxedコンテキストの箇所から読まれていた時点の判断)は、もう当てはまらない。そのまま残すのではなく、完全に取り除く必要がある。
+(`Rewrite.idr`の`stripOwnershipWith False`。`True`にすると、`reuseOffer`の`dupOnShared`/`dropOnUnique`も絞り込む。`DualABI`の構造体のcaseが使う。)
+`ids`のいずれかを対象とする`RDup`/`RDrop`/`RFree`のターゲットと、`postDrop`/`prologueDrop`を持つすべてのノードのエントリ(`mapPostDrops`)をすべて取り除く。`ids`はリネーム後の*シャドウ*idであり、元のパラメータのidではない。これが走る時点で、値を読み取る出現はすべてシャドウに向け直し済みだからである。ネイティブの値には、参照カウントの記録が一切要らない。生のCスカラーには参照カウントのヘッダがなく、`idris2rc2_dup`/`idris2rc2_drop`/`idris2rc2_free`に渡しようがないからである。`annotate`が、*元の*まだBoxedだったパラメータのdup/dropの寿命について決めた内容(ループ本体の複数のBoxedコンテキストの箇所から読まれていた時点の判断)は、もう当てはまらない。そのまま残すのではなく、完全に取り除く必要がある。
 
 **これが安全な理由**: 昇格したパラメータの*他の*出現が、すべて先に実行した`renameRCExp`の呼び出しでシャドウに向け直されているからである。取り除くdropを今も必要とするBoxedの読み取りは、木のどこにも残っていない。もし残っていたら、この手順は不健全になる。リネームを先に、剥がしを後に行い、どちらも同じシャドウidの集合をキーにするという順序が、2つの手順を組み合わせて正しい全体にしている。
 
@@ -153,6 +154,8 @@ stripOwnership : SortedSet Int -> RCExp -> RCExp
 **`dup`だけを使い、`move`を使わない理由。** `ConAltNative`の`reannotateFieldOwnership`は、`RC.idr`の`annotate`と同じ「最初の出現がmoveし、以降はdupする」規則を使う。分解されたフィールドを使うaltの本体は、外側の呼び出し1回につき高々1回しか実行されないので、そこでは安全である。ところが、ループ不変パラメータで残ったBoxedコンテキストの読み取りは、ループの*continue*経路上にありうる。つまり、テキスト上の同じ出現が、反復ごとに再実行される。最初の(テキスト上で先の)反復の使用でmoveすると、パラメータの唯一の生きた参照を手放すことになる。後の反復が同じローカルをまた読むと、moveを受け取った呼び出し先がすでにdropしている場合に、use-after-freeになる。そこで、残ったBoxedコンテキストの出現はすべて無条件に`dup`する(`dupInvariantBoxed`。`RC.idr`の`splitBorrows`のような引数リストの走査だが、参照すべき`owned`の状態はない。moveしてよい唯一の「最初の」出現というものがないからである)。パラメータ自身の解放は、ループの残り全体の評価が終わるまで遅らせて、1回だけ行う。具体的には、`withHoistedExprs`の結果を、まず新しい`resultVar`に束縛する(`RC.idr`の`dropDeadLet`が、不要になった通常のBoxedローカルに使うのと同じ、束縛してからdropして返す形である)。こうすれば、`p`のdropは、それを読む枝が何回実行されたかに関係なく、ちょうど1回だけ走る。残ったBoxedコンテキストの出現が全くないパラメータは、元の単純な形(シャドウの読み取りの直後に無条件の`RDrop`)のままで、`resultVar`は要らない。
 
 **この変更の導入時に見つかった正しさのバグ(1つ目)。** このコードベースで`RCExp`を走査するすべての関数がいつかは遭遇する種類のバグであり、同じ方法で見つかった。`RCExp.idr`の`countUsesR`は、パラメータに残った出現が1つでもあるかを調べるのに使っていたが、`RLoop`/`RLoopContinue`のケースを持たない。この関数はPhase 2(`RC.idr`の`annotate`)のために設計されており、`annotate`は`RLoop`を目にしない(`Compiler.RC2.Loop`が最初に生成するのは、その後だからである)。そのため、`RLoop`を含む木に対しては、包括的なケースが気づかれないままゼロを返す。`wrapInvariantShadows`が渡すのはまさにそのような木である(そこでの`acc`は、ほぼ必ず`RLoop`そのもの、または`RLoop`を包む`RLet`の連鎖である)。ループ本体の*中に*実在する、生きたBoxedコンテキストの読み取りを持つパラメータは、すべてこの検査から見えなくなり、直後にdropされてしまった。`valgrind`で確認した実際のクラッシュ(`malloc(): unaligned tcache chunk detected`)であり、開発中に`tests/Test110Loop/LoopInvariantParam.idr`の`sumWithBoxedContinuePath`/`sumWithBoxedExitOnly`で捕捉した。修正は、専用の`usesInvariant`を作ることで行った(`countUsesR`のロジックを`Loop.idr`の内部にコピーし、`RLoop`/`RLoopContinue`のケースを加えたもの)。`countUsesR`自体を拡張しなかったのは、共有関数の契約を広げず、ローカルに再宣言するという`assignShadowIds`がすでに採っている方針に合わせたためである。
+
+*#424以後*: ローカルの走査は`RCExp.nodeRefs`の上に書かれていて、`countUsesR`は`RLoop`/`RLoopContinue`を自分で見る。`usesInvariant`は`namedAnywhere`(あらゆる種類の位置、`postDrop`を含めて、ローカルが名指しされているか)である。別の名前を残しているのは、問いが違うからである(束縛を無視して、とにかく一度でも言及されているか)。
 
 **2つ目のバグ。** 1つ目と同時に見つかった別のバグである。`dupInvariantBoxed`にも、`RLoop`/`RLoopContinue`のケースがなかった。そのコメントは、このパスが「`Compiler.RC2.MutualLoop`/`Compiler.RC2.DualABI`が`RLoop`を生成するより厳密に前に動く」と述べていたが、これは事実であっても的外れだった。`dupInvariantBoxed`が`acc`に対して走る時点では、`applyLoop`自身がすでに`RLoop`を作っているからである。ケースがないため、ループ本体の中にあるBoxedコンテキストの出現には、そもそも到達できなかった。その出現は`dup`されないまま残るのに、パラメータの解放はループの後で無条件に走る。その枝を実際に通った反復で、use-after-freeになる。修正では、2つのケースを追加し、ループ自身の`body`へ再帰させた(念のため、`initial`/`prologueDrop`/`continue`の`args`も再帰の対象にしたが、実際にはそこに`p`が現れることは想定していない。`p`が不変である場所では、`markInvariantNative`がすでにそれらをシャドウidに向け直している)。
 

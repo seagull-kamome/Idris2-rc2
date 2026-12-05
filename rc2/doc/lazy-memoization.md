@@ -217,9 +217,9 @@ only ever read and written through `av`, an IORef only through `v`.
   a pass that walks the tree only through those three needs no case of
   its own. `captures`/`v` are still locals, though, and anything that
   reads, renames or substitutes locals needs an explicit case even on a
-  leaf: `freeLocalsR`, `countUsesR`, `mentionedLocalsAcc` and
-  `directReads` (`RCExp.idr`) each have one, and so does `ConstFold`'s
-  own `foldConst` substitution. A pass with a catch-all clause that
+  leaf: `nodeRefs` (`RCExp.idr`) has one (`RDelay`'s captures,
+  `RForce`'s `v` and `postDrop`), and `freeLocalsR`, `countUsesR`, `mentionedLocals` and `directReads` are
+  written on it; `ConstFold`'s own `foldConst` substitution has its own. A pass with a catch-all clause that
   forgets one of these would silently skip `RDelay`/`RForce` instead --
   the same silent-miss shape `caf-memoization.md`'s own "Limitations"
   section documents for `RMemoize`.

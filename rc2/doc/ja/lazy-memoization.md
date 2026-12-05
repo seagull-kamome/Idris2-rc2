@@ -106,7 +106,7 @@ idris2-lspを段階2でコンパイルすると、定義18,048個、`delay`が1,
 - リフト: 本体がまだ値でない`Delay`は、自身の束縛パラメータなしで、`RC.idr`の`lift`を直接呼ぶ(originは`FromDelay lr`)。したがって生成されるサンクが取るのは捕捉だけであり、中にあるラムダとは決して統合されない。本体がラムダである`Delay`は、上の「すでに値である場合」の1つにあたる。これは、そのラムダを単独でリフトしたときとまったく同じ方法でリフトされる。`lambda`を通り、`lambda`がラムダ自身のパラメータを蓄積してから`lift`を呼ぶ(originは`FromLambda`)。それがかつて`Delay`であったことを示すものは、`LiftInfo`には何も残らない。
 - `children`/`mapChildren`/`traverseChildren`(`RCExp.idr`)から見ると、`RDelay`/`RForce`は葉であり、再帰して降りていく`RCExp`の子がない。したがって、木をこの3つだけでたどるパスには、専用の節は要らない。
 
-  ただし、`captures`と`v`はローカル変数であり、ローカル変数の読み取り、名前の付け替え、置換を行う処理には、葉であっても明示的な節が要る。`RCExp.idr`の`freeLocalsR`、`countUsesR`、`mentionedLocalsAcc`、`directReads`と、`ConstFold`自身の`foldConst`の置換が、それぞれ節を持っている。包括的な節を持つパスでこれらのどれかを書き忘れると、`RDelay`/`RForce`が気づかれないまま飛ばされる。これは、`caf-memoization.md`の「制限」の節が`RMemoize`について記載している、気づかないうちに取りこぼす形と同じである。
+  ただし、`captures`と`v`はローカル変数であり、ローカル変数の読み取り、名前の付け替え、置換を行う処理には、葉であっても明示的な節が要る。`RCExp.idr`の`nodeRefs`が節を1つ持ち(`RDelay`の`captures`、`RForce`の`v`と`postDrop`)、`freeLocalsR`、`countUsesR`、`mentionedLocals`、`directReads`はその上に書かれている。`ConstFold`自身の`foldConst`の置換は、自前の節を持つ。包括的な節を持つパスでこれらのどれかを書き忘れると、`RDelay`/`RForce`が気づかれないまま飛ばされる。これは、`caf-memoization.md`の「制限」の節が`RMemoize`について記載している、気づかないうちに取りこぼす形と同じである。
 
 ## `ConstFold`
 

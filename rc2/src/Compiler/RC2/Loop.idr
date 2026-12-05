@@ -314,6 +314,11 @@ markInvariantNative _ _ e = e
 ||| written for the nodes before Loop runs, `countUsesR` as it once was, undercounts such a tree: the crash in
 ||| rc2/doc/loop-conversion.md's "Loop-invariant parameter elision", Test110Loop/LoopInvariantParam.idr). A yes/no
 ||| question, so it stops at the first occurrence.
+|||
+||| It is wider than what `dupInvariantBoxed` goes on to `dup` (that walk, written by hand, names operands and
+||| leaves a `postDrop`, a `reuse=` and the inside of `RMemoize` alone). That is safe only because the ownership
+||| operations on a promoted parameter, `postDrop`s included, have been removed by `stripOwnership` before this
+||| runs, so `p` is named only by operands; a change that lets one survive has to teach `dupInvariantBoxed` too.
 usesInvariant : LocalId -> RCExp -> Bool
 usesInvariant p = namedAnywhere (RCLoc p)
 
@@ -574,7 +579,7 @@ applyLoopFromId nextId0 strict calleeTable noPromote self (MkRCFun args retRep i
                   -- Wrap each native-shadow-promoted invariant parameter
                   -- with its own one-time `RLet`: if no Boxed-context
                   -- occurrence of `p` survived `markInvariantNative`
-                  -- above (`countUsesR` finds none), this is the
+                  -- above (`usesInvariant` finds none), this is the
                   -- simple shape -- an unconditional `RDrop`
                   -- right after the shadow read. Otherwise (see this
                   -- module's own header note above for the full

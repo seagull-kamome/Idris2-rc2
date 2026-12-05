@@ -1416,13 +1416,10 @@ retargetCall _ _ _ = Nothing
 ||| `e` with every ownership operation on `f` gone: a field the struct
 ||| carries natively has no reference count. A Boxed use of it is boxed
 ||| afresh at that point by Emit, which is what the removed `dup` paid for.
-dropOwnership : LocalId -> RCExp -> RCExp
-dropOwnership f = stripOwnershipWith True (SortedSet.singleton f)
-
 ||| One alt, rewritten for a struct scrutinee: a known tag and at most
 ||| `maxRetFields` fields, as every constructor a struct worker returns
 ||| has. The struct owns each Boxed field; one `fieldType` says it carries
-||| natively owns nothing (`dropOwnership`). A field blanked to `0` has
+||| natively owns nothing (`stripOwnershipWith True`). A field blanked to `0` has
 ||| no local left to drop, so that alt is not rewritten.
 structAlt : (Int -> Nat -> Maybe PrimType) -> LocalId -> RConAlt -> Maybe RConAlt
 structAlt fieldType v (MkRConAlt n ci (Just tag) as b) =
@@ -1430,7 +1427,7 @@ structAlt fieldType v (MkRConAlt n ci (Just tag) as b) =
     else let indexed : List (Nat, LocalId) := zip [0 .. length as] as
              natives : List LocalId := map snd (filter (\kf => isJust (fieldType tag (fst kf))) indexed)
              boxed : List LocalId := map snd (filter (\kf => isNothing (fieldType tag (fst kf))) indexed)
-         in MkRConAlt n ci (Just tag) as . (\b' => foldr dropOwnership b' natives) <$> structRC v boxed b
+         in MkRConAlt n ci (Just tag) as . (\b' => stripOwnershipWith True (SortedSet.fromList natives) b') <$> structRC v boxed b
 structAlt _ _ _ = Nothing
 
 ||| Whether the struct `rep` is wide enough for an alt's fields. A worker is as wide as the widest constructor

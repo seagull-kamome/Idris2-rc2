@@ -5,6 +5,7 @@
 module Refs
 
 import Compiler.RC2.RCExp
+import Compiler.RC2.Pretty
 import Compiler.RC2.Rewrite
 import Compiler.RC2.Util
 
@@ -423,14 +424,25 @@ corpus =
   , ("a case in the value of a let, a use after it", RLet EmptyFC (i 10) RBoxed (RConstCase EmptyFC (l 11) [MkRConstAlt (I 0) (RV EmptyFC (l 12))] Nothing) (RAppName EmptyFC Nothing f [l 10, l 12, l 13]))
   , ("dup, drop and offer around a read", RDup EmptyFC (i 10) 2 (RDrop EmptyFC [i 11] (RReuseOffer EmptyFC (i 12) [i 13] [i 14] (RAppName EmptyFC Nothing f [l 10, l 10]))))
   , ("a chain of lets", chain 60)
-  , ("RMemoize around a drop", RMemoize EmptyFC f RBoxed (RDrop EmptyFC [i 10] (RV EmptyFC (l 11))))
+  , ("RLoop whose body reads its parameter", RLoop EmptyFC [(i 10, RBoxed)] [l 11] [i 12] (RV EmptyFC (l 10)))
+  , ("RLoop whose initial value is an outer local of the parameter's id", RLoop EmptyFC [(i 10, RBoxed)] [l 10] [] (RV EmptyFC (l 10)))
+  , ("RJoin whose body reads its parameter", RJoin EmptyFC 0 [(i 10, RBoxed)] (RJump EmptyFC 0 [l 11]) (RV EmptyFC (l 10)))
+  , ("a case of two alts and a default", RConCase EmptyFC (l 10)
+        [ MkRConAlt f DATACON (Just 0) [i 11] (RV EmptyFC (l 11))
+        , MkRConAlt f DATACON (Just 1) [i 12] (RV EmptyFC (l 12)) ] (Just (RV EmptyFC (l 13))))
+  , ("RMemoize around a drop",
+ RMemoize EmptyFC f RBoxed (RDrop EmptyFC [i 10] (RV EmptyFC (l 11))))
   , ("a node with an RCNull, an RCErased and an RCWorld operand", RAppName EmptyFC Nothing f [RCNull, RCErased, RCWorld, l 10])
   ]
 
 -- The nodes that exist only after RC annotation, Loop and DualABI: the old walks did not look at their
 -- operands (or, for `RLoop` and `RJoin`, inside them); the new ones do.
 laterNodes : List String
-laterNodes = ["RAppNameRep", "RAppFFIInline", "RLoop", "RLoopContinue", "RJoin", "RJump"]
+laterNodes =
+  [ "RAppNameRep", "RAppFFIInline", "RLoop", "RLoopContinue", "RJoin", "RJump"
+  , "RLoop whose body reads its parameter"
+  , "RLoop whose initial value is an outer local of the parameter's id"
+  , "RJoin whose body reads its parameter" ]
 
 agrees : RCExp -> Bool
 agrees e = oldDirectReads e == directReads e
@@ -438,27 +450,10 @@ agrees e = oldDirectReads e == directReads e
            && Data.SortedSet.toList (oldFree e) == Data.SortedSet.toList (freeLocalsR e)
            && all (\n => oldMentions (l n) e == mentionsLocal (l n) e && oldCount (l n) e == countUsesR (l n) e) ([0 .. 20] ++ [1000, 2000])
 
-kindNo : RefKind -> Nat
-kindNo Operand = 0
-kindNo PostDrop = 1
-kindNo DupOf = 2
-kindNo DropOf = 3
-kindNo FreeOf = 4
-kindNo ReleaseOf = 5
-kindNo OfferScrutinee = 6
-kindNo OfferDup = 7
-kindNo OfferDrop = 8
-kindNo ReuseFrom = 9
-
-||| Every reference of every node, in order: two expressions with the same fingerprint have the same locals read,
-||| dropped, dup'd and released in the same places (`RExpr` has no `Eq`).
-fingerprint : RCExp -> List (Nat, RCLocal)
-fingerprint e = map (\(k, x) => (kindNo k, x)) (nodeRefs e) ++ concatMap fingerprint (children e)
-
-||| The word for how a new walk compares with the old one on a shape: for a yes/no walk the new one may only say
-||| more ("more": it was `False` and is `True`), never less.
-verdict : Bool -> Bool -> String
-verdict old new = if old == new then "same" else if new then "more" else "LESS"
+||| `e` as the dump prints it (`RCExp` has no `Eq`): every constructor, its names, `Rep`s, tags and locals, in
+||| order. Two expressions with the same fingerprint are the same up to the `FC`s.
+fingerprint : RCExp -> String
+fingerprint e = prettyProgram empty [(UN (Basic "f"), MkRCFun [] RBoxed False e)]
 
 ids : List Int
 ids = [10, 11, 12, 13, 14]
@@ -481,7 +476,7 @@ checkRefs : IO ()
 checkRefs = do
   putStrLn ("-- nodeRefs: the walks as they were, on " ++ show (length corpus) ++ " shapes")
   traverse_ (\(n, e) => putStrLn (n ++ ": " ++ (if agrees e then "same"
-                                                  else if any (\p => isPrefixOf p n) laterNodes then "differs (a later node, expected)"
+                                                  else if elem n laterNodes then "differs (a later node, expected)"
                                                   else "DIFFERENT"))) corpus
   putStrLn "-- mapPostDrops names exactly the PostDrop entries of nodeRefs"
   putStrLn (if all (postDropsMatch . snd) corpus then "agree on every shape" else "DIFFERENT on: " ++ joinBy ", " (map fst (filter (not . postDropsMatch . snd) corpus)))
@@ -495,3 +490,32 @@ checkRefs = do
                                      nw = namedAnywhere (l i) e
                                  in if o && not nw then "LESS" else if w == "LESS" then w else if o /= nw then "more" else w) "same" ids
       in putStrLn (n ++ ": strip " ++ (if strip then "same" else "differs") ++ ", drop " ++ (if dropO then "same" else "DIFFERENT") ++ ", uses " ++ uses)) corpus
+  putStrLn "-- children, childScopes, withChildren and mapChildren agree"
+  let treeBad = filter (\(_, e) => fingerprint (withChildren e (children e)) /= fingerprint e
+                                   || fingerprint (mapChildren id e) /= fingerprint e
+                                   || map (fingerprint . snd) (childScopes e) /= map fingerprint (children e)) corpus
+  putStrLn (if null treeBad then "agree on every shape" else "DIFFERENT on: " ++ joinBy ", " (map fst treeBad))
+  putStrLn "-- what the walks say of the nodes that exist after RC annotation (the old walks said nothing)"
+  traverse_ (\(n, k, wanted) =>
+      case lookup n corpus of
+           Nothing => putStrLn (n ++ ": no such shape")
+           Just e => let seen = (contains (l k) (freeLocalsR e), mentionsLocal (l k) e, countUsesR (l k) e > 0)
+                     in putStrLn (n ++ ", local " ++ show k ++ ": " ++ (if seen == wanted then "as expected" else "WRONG " ++ show seen)))
+    expectations
+ where
+  -- (shape, local, (in freeLocalsR, mentionsLocal, countUsesR > 0)): an operand is seen by all three; a
+  -- loop's or join's parameter is hidden in its body by the first two (`countUsesR` looks at no binder).
+  expectations : List (String, Int, (Bool, Bool, Bool))
+  expectations =
+    [ ("RAppNameRep", 10, (True, True, True)), ("RAppNameRep", 12, (False, False, False))
+    , ("RAppFFIInline", 10, (True, True, True))
+    , ("RLoopContinue", 10, (True, True, True))
+    , ("RJump", 10, (True, True, True))
+    , ("RLoop", 11, (True, True, True))
+    , ("RLoop whose body reads its parameter", 11, (True, True, True))
+    , ("RLoop whose body reads its parameter", 10, (False, False, True))
+    , ("RLoop whose initial value is an outer local of the parameter's id", 10, (True, True, True))
+    , ("RJoin", 11, (True, True, True))
+    , ("RJoin whose body reads its parameter", 11, (True, True, True))
+    , ("RJoin whose body reads its parameter", 10, (False, False, True))
+    ]

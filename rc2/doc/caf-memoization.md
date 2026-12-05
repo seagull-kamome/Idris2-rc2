@@ -165,6 +165,10 @@ pass-through case for `RMemoize` (this file's own stated design goal:
 - `usedConstructorsR (RMemoize _ _ _ body) = usedConstructorsR body`
 - `foldRCNamesR`'s own `go` -- pass through into `body` the same way.
 
+*Since #424* the first two are no longer clauses of their own: `freeLocalsR`, `countUsesR` and the other
+walks of locals are written on `nodeRefs` (where `RMemoize` names no local) and `children` (where it has the
+pass-through case). `usedConstructorsR` and `foldRCNamesR` still have their own.
+
 `Reuse`/`ConAltNative`/`MutualLoop`/`DeadCode`/`DupMerge` needed no
 changes. Building after adding the constructor was taken as a complete
 audit, since Idris2's coverage checker flags every non-total pattern

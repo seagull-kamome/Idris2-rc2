@@ -719,10 +719,12 @@ data RefKind
   | ||| the cell an `RCon` reuses (`reuse=`)
     ReuseFrom
 
-||| The locals `e` itself names (not its children's), each with why. The one place that lists, node by
-||| node, where locals sit: no clause is a catch-all, so a node kind added to `RCExp` is a compile error here
-||| until it says where its locals are. The order within a node is the order `directReads` has always
-||| returned them in.
+||| The locals `e` itself names (not its children's), each with why. The list the walks of locals are written on:
+||| no clause is a catch-all, so a node kind added to `RCExp` is a compile error here until it says where its
+||| locals are. The order within a node is the order `directReads` has always returned them in. A few walks
+||| are still written by hand and have to be told about a new node separately: `ownedUsedGo` (it does not look
+||| inside `RJoin`/`RJump`, which only exist after the pass that uses it), `foldRCNamesR`, `Sink.genuinelyUsedR`,
+||| `Loop.dupInvariantBoxed`/`markInvariantNative`, `ConAltNative.reannotateFieldOwnership`.
 |||
 ||| Adding a kind of node to `RCExp`: say where its locals are here, whether it carries a `postDrop` in
 ||| `mapPostDrops`, and what it has below it in `children`, `childScopes`, `withChildren`, `mapChildren` and
@@ -818,8 +820,13 @@ childScopes e = map (\c => ([], c)) (children e)
 
 ||| The kinds the "is this local used" walks count (`freeLocalsR`, `mentionsLocal`, `countUsesR`): every
 ||| position that reads the local or acts on it (`dup`, `drop`, `free`, `releaseReuse`, `reuseOffer`), but
-||| not a `postDrop`/`prologueDrop` entry, which only repeats an operand the same node reads, nor a `reuse=`.
-||| Before RC annotation only `Operand` exists, so there the walks count exactly the reads.
+||| not a `postDrop`/`prologueDrop` entry, which for a call or a primitive only repeats an operand the same node
+||| reads, nor a `reuse=`. Before RC annotation only `Operand` exists, so there the walks count exactly the reads.
+|||
+||| One exception to "only repeats an operand": an `RLoop`'s `prologueDrop` names the parameter the loop has
+||| shadowed natively, which no operand of the loop names. After Loop, a walk of these kinds says such a
+||| parameter is not used by the loop; `namedAnywhere` is the one that sees it. No caller asks that of an
+||| `RLoop` today.
 export
 isUse : RefKind -> Bool
 isUse PostDrop = False
@@ -860,12 +867,16 @@ insertAll xs acc = foldl (flip insert) acc xs
 ||| Inserting into a single accumulator has no merge step at all.
 mentionedLocalsAcc : SortedSet RCLocal -> RCExp -> SortedSet RCLocal
 mentionedLocalsAcc acc e =
-    foldl mentionedLocalsAcc (insertAll (map snd (nodeRefs e)) acc) (children e)
+    let acc' = insertAll (map snd (nodeRefs e)) acc
+    in case children e of
+            -- one child (a `let` body, a `dup`, a loop body): a tail call, so a long chain takes no stack
+            [k] => mentionedLocalsAcc acc' k
+            ks => foldl mentionedLocalsAcc acc' ks
 
 ||| Every `RCLocal` named anywhere in `e`, in a position of any `RefKind` (`nodeRefs`): operands and
 ||| the ownership positions alike, a `postDrop` entry included. `freeLocalsR`, `mentionsLocal` and `countUsesR`
 ||| count only the `isUse` kinds and respect binders; this one is for the caller that asks "is it named at
-||| all" (`Compiler.RC2.DeadVars`, at the very end of the pipeline).
+||| all" (`Compiler.RC2.DeadVars`, at the very end of the pipeline; also `DualABI`, `StackCon` and `JoinPoints`).
 |||
 ||| Deliberately *not* subtracting binders is what lets a caller ask
 ||| the question once for a whole definition instead of once per
@@ -908,8 +919,8 @@ ownedUsedGo targets wanted st@(_, found) e =
     step (RForce _ _ v _) = hit st v
     step (RApp _ _ c args) = hits (hit st c) (forget args)
     -- `reuseFrom`/`postDrop` positions are deliberately not counted, to
-    -- stay exactly `freeLocalsR`'s own answer (see its own note on why
-    -- they'd be redundant there).
+    -- stay what `isUse` counts (the `PostDrop` and `ReuseFrom` kinds repeat
+    -- a position some other node already names).
     step (RCon _ _ _ _ args _) = hits st args
     step (RRetPack _ _ _ fields) = hits st fields
     step (RStackCon _ _ _ _ args) = hits st args
@@ -972,15 +983,24 @@ ownedUsedIn targets e =
 ||| stops at the first hit.
 export
 mentionsLocal : RCLocal -> RCExp -> Bool
-mentionsLocal l e =
-    any (\(k, x) => isUse k && x == l) (nodeRefs e)
-    || any (\(bs, c) => not (elem l (map RCLoc bs)) && mentionsLocal l c) (childScopes e)
+mentionsLocal l e = any (\(k, x) => isUse k && x == l) (nodeRefs e) || inScopes (childScopes e)
+  where
+    -- the last child is a tail call, as in the hand-written clauses (`a || b` with `b` the last)
+    inScopes : List (List LocalId, RCExp) -> Bool
+    inScopes [] = False
+    inScopes [(bs, c)] = not (elem l (map RCLoc bs)) && mentionsLocal l c
+    inScopes ((bs, c) :: rest) = (not (elem l (map RCLoc bs)) && mentionsLocal l c) || inScopes rest
 
 ||| `contains l (mentionedLocals e)` without building the set: `l` named in any kind of position anywhere in
 ||| `e`, binders ignored; it stops at the first hit.
 export
 namedAnywhere : RCLocal -> RCExp -> Bool
-namedAnywhere l e = any ((== l) . snd) (nodeRefs e) || any (namedAnywhere l) (children e)
+namedAnywhere l e = any ((== l) . snd) (nodeRefs e) || inChildren (children e)
+  where
+    inChildren : List RCExp -> Bool
+    inChildren [] = False
+    inChildren [c] = namedAnywhere l c
+    inChildren (c :: rest) = namedAnywhere l c || inChildren rest
 
 ||| How many times `l` is referenced anywhere in `e` -- unlike
 ||| `freeLocalsR`'s set (which collapses repeats), RC.idr's

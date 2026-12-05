@@ -163,7 +163,7 @@ RStructGet : FC -> (structVar : RCLocal) -> StructField -> (postDrop : List Loca
 RStructSet : FC -> (structVar : RCLocal) -> StructField -> (value : RCLocal) -> (postDrop : List LocalId) -> RCExp
 ```
 
-`StructField`は、構造体の宣言済みのフィールドリスト、フィールドの名前と`CFType`、そのフィールドがリストに含まれることの、消去される証明である。`RStructSet`はUnitに評価される。`postDrop`は`ROp`の`postDrop`フィールドと同じ役割だが、意味はより狭い。このノードが最後の使用になるオペランド (`structVar`、`RStructSet`では`value`も) を並べたもので、読み書きのあとにdropされる。Phase 1の直後は`[]`である。どちらのノードも、`dup`は一切挿入しない。`RCExp`を走査するすべてのパスに、2つのノードのケースがある (`RCExp.idr`の`freeLocalsR`/`countUsesR`/`mentionedLocalsAcc`、`Rewrite.idr`の`stripOwnership`、`Sink.idr`の`genuinelyUsedR`、`ConAltNative.idr`、`ConstFold.idr`、`DualABI.idr`、`LateInline.idr`など)。`structVar`と`value`は、常にそれらのローカルの使用として数えられる。`DualABI`は、どちらのノードの結果もネイティブな値としては扱わない (結果は常に、`packCFType`が出力するBoxedな値である)。
+`StructField`は、構造体の宣言済みのフィールドリスト、フィールドの名前と`CFType`、そのフィールドがリストに含まれることの、消去される証明である。`RStructSet`はUnitに評価される。`postDrop`は`ROp`の`postDrop`フィールドと同じ役割だが、意味はより狭い。このノードが最後の使用になるオペランド (`structVar`、`RStructSet`では`value`も) を並べたもので、読み書きのあとにdropされる。Phase 1の直後は`[]`である。どちらのノードも、`dup`は一切挿入しない。`RCExp`を走査するすべてのパスに、2つのノードのケースがある (`RCExp.idr`の`nodeRefs`と`mapPostDrops`、およびその上に書かれた`freeLocalsR`/`countUsesR`/`mentionedLocals`、`Rewrite.idr`の`stripOwnershipWith`、`Sink.idr`の`genuinelyUsedR`、`ConAltNative.idr`、`ConstFold.idr`、`DualABI.idr`、`LateInline.idr`など)。`structVar`と`value`は、常にそれらのローカルの使用として数えられる。`DualABI`は、どちらのノードの結果もネイティブな値としては扱わない (結果は常に、`packCFType`が出力するBoxedな値である)。
 
 ### Phase 1 (`normalize`): `prim__getField`/`prim__setField`を新しいノードに変換する
 
@@ -332,7 +332,7 @@ rc2は完全に独立したパッケージであり、`idris2-src`を編集す�
 - `idris2-src/src/Compiler/RefC/RefC.idr`: `cStatementsFromANF`の`AExtPrim`のディスパッチ (RefCとrc2が共有する`prims`ホワイトリスト)、`cTypeOfCFType`/`extractValue`/`packCFType`の`CFStruct`のケース (rc2が写した欠落と同じもの)。
 - `rc2/src/Compiler/RC2/Emit.idr`: `emitRC`の`RExtPrim`のケース (`prims`ホワイトリスト。`prim__getField`/`prim__setField`はもう載っていない)、`RStructGet`/`RStructSet`のケース、`generateCSourceFile`/`header` (`StructDefs`の収集と`typedef struct`の出力。上の「設計」のPart BとC)。
 - `rc2/src/Compiler/RC2/Emit/Util.idr`: `cTypeOfCFType`/`extractValue`/`packCFType`の`CFStruct`のケース (Part A。`CFPtr`と同じ出力である。以前は`idris_crash`と、未定義の`makeStruct`の呼び出しだった)、および`collectStructDefs` (Part B)。
-- `rc2/src/Compiler/RC2/RCExp.idr`: `StructField`、`RStructGet`/`RStructSet`のノード (その`postDrop`は`ROp`と同じ役割を持つが、`ROp`の`splitBorrows`/`wrapDups`によるdupの挿入という半分は持たない)、`%foreign`定義の`CFType`のリストが行き着く`MkRCForeign`、およびこれらのノードのケースを持つ構造解析の関数 (`freeLocalsR`/`countUsesR`/`mentionedLocalsAcc`)。
+- `rc2/src/Compiler/RC2/RCExp.idr`: `StructField`、`RStructGet`/`RStructSet`のノード (その`postDrop`は`ROp`と同じ役割を持つが、`ROp`の`splitBorrows`/`wrapDups`によるdupの挿入という半分は持たない)、`%foreign`定義の`CFType`のリストが行き着く`MkRCForeign`、およびこれらのノードのケースを持つ構造解析の関数 (`nodeRefs`、`mapPostDrops`、およびその上に書かれた走査)。
 - `rc2/src/Compiler/RC2/RC.idr`に関する項目は次のとおり。
   - `normalize`の`prim__getField`/`prim__setField`のケースと`structField` (Phase 1)。
   - `annotate`の`RStructGet`/`RStructSet`のケースと`dropIfLastUse` (Phase 2)。`ROp`の`splitBorrows`/`wrapDups`はdupを挿入するが、`dropIfLastUse`は決して挿入しない。

@@ -353,9 +353,6 @@ eqReps [] [] = True
 eqReps (x :: xs) (y :: ys) = eqRep x y && eqReps xs ys
 eqReps _ _ = False
 
-eqLazy : Maybe LazyReason -> Maybe LazyReason -> Bool
-eqLazy x y = x == y
-
 mutual
   ||| `Just` the pairing after the two expressions, if they are equal up to
   ||| the pairing of their locals. Constructors this does not cover (struct
@@ -363,7 +360,7 @@ mutual
   eqE : Env -> RCExp -> RCExp -> Maybe Env
   eqE env (RV _ x) (RV _ y) = if eqL env x y then Just env else Nothing
   eqE env (RAppName _ l1 n1 a1) (RAppName _ l2 n2 a2) =
-      if eqLazy l1 l2 && eqName env n1 n2 && eqLs env a1 a2 then Just env else Nothing
+      if l1 == l2 && eqName env n1 n2 && eqLs env a1 a2 then Just env else Nothing
   eqE env (RAppNameRep _ n1 ar1 rr1 pd1 a1) (RAppNameRep _ n2 ar2 rr2 pd2 a2) =
       if eqName env n1 n2 && eqReps ar1 ar2 && eqRep rr1 rr2 && eqIds env pd1 pd2 && eqLs env a1 a2
          then Just env else Nothing
@@ -374,7 +371,7 @@ mutual
   eqE env (RForce _ lr1 v1 pd1) (RForce _ lr2 v2 pd2) =
       if lr1 == lr2 && eqL env v1 v2 && eqIds env pd1 pd2 then Just env else Nothing
   eqE env (RApp _ l1 c1 a1) (RApp _ l2 c2 a2) =
-      if eqLazy l1 l2 && eqL env c1 c2 && eqLs env (forget a1) (forget a2) then Just env else Nothing
+      if l1 == l2 && eqL env c1 c2 && eqLs env (forget a1) (forget a2) then Just env else Nothing
   eqE env (RLet _ v1 r1 val1 b1) (RLet _ v2 r2 val2 b2) =
       if not (eqRep r1 r2) then Nothing
       else eqE env val1 val2 >>= \env1 => bind v1 v2 env1 >>= \env2 => eqE env2 b1 b2
@@ -384,10 +381,10 @@ mutual
   eqE env (RRetPack _ n1 t1 f1) (RRetPack _ n2 t2 f2) =
       if n1 == n2 && t1 == t2 && eqLs env f1 f2 then Just env else Nothing
   eqE env (ROp _ l1 o1 a1 pd1) (ROp _ l2 o2 a2 pd2) =
-      if eqLazy l1 l2 && show o1 == show o2 && eqLs env (toList a1) (toList a2) && eqIds env pd1 pd2
+      if l1 == l2 && show o1 == show o2 && eqLs env (toList a1) (toList a2) && eqIds env pd1 pd2
          then Just env else Nothing
   eqE env (RExtPrim _ l1 p1 a1 pd1) (RExtPrim _ l2 p2 a2 pd2) =
-      if eqLazy l1 l2 && p1 == p2 && eqLs env a1 a2 && eqIds env pd1 pd2 then Just env else Nothing
+      if l1 == l2 && p1 == p2 && eqLs env a1 a2 && eqIds env pd1 pd2 then Just env else Nothing
   eqE env (RFill _ c1 k1 v1 pd1) (RFill _ c2 k2 v2 pd2) =
       if eqL env k1 k2 && eqL env c1 c2 && eqL env v1 v2 && eqIds env pd1 pd2 then Just env else Nothing
   eqE env (RCmpCase _ o1 a1 pd1 t1 e1) (RCmpCase _ o2 a2 pd2 t2 e2) =

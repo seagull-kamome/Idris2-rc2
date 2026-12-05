@@ -372,8 +372,8 @@ field but a narrower meaning: it lists the operands (`structVar`, and for
 `RStructSet` also `value`) for which this node is the last use, so they
 are dropped after the read or write. It is `[]` after Phase 1. Neither
 node ever inserts a `dup`. Every pass that walks `RCExp` has cases for
-them (`freeLocalsR`/`countUsesR`/`mentionedLocalsAcc` in `RCExp.idr`,
-`Rewrite.idr`'s `stripOwnership`, `Sink.idr`'s `genuinelyUsedR`,
+them (`nodeRefs` and `mapPostDrops` in `RCExp.idr`, which `freeLocalsR`, `countUsesR` and `mentionedLocals` are written on,
+`Rewrite.idr`'s `stripOwnershipWith`, `Sink.idr`'s `genuinelyUsedR`,
 `ConAltNative.idr`, `ConstFold.idr`, `DualABI.idr`, `LateInline.idr` and
 so on); `structVar` and `value` always count as uses of those locals.
 `DualABI` never treats the result of either node as a native value
@@ -876,7 +876,7 @@ lifetime question above -- not currently planned.
   `RStructSet` nodes (their `postDrop` has `ROp`'s role without its
   `splitBorrows`/`wrapDups` dup-insertion half), `MkRCForeign`, where a
   `%foreign` def's own `CFType` list ends up, and the structural-analysis
-  functions (`freeLocalsR`/`countUsesR`/`mentionedLocalsAcc`) that have
+  functions (`nodeRefs`, `mapPostDrops`, and the walks written on them) that have
   cases for the nodes.
 - `rc2/src/Compiler/RC2/RC.idr` -- `normalize`'s `prim__getField`/
   `prim__setField` cases and `structField` (Phase 1), `annotate`'s

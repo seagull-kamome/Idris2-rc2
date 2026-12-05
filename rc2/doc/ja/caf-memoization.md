@@ -86,6 +86,8 @@ Inline (Lifted level)
 - `usedConstructorsR (RMemoize _ _ _ body) = usedConstructorsR body`
 - `foldRCNamesR`の`go`も、同じように`body`へ素通しする。
 
+*#424以後*: 最初の2つは独立した節ではなくなった。`freeLocalsR`や`countUsesR`などのローカルの走査は`nodeRefs`(`RMemoize`はローカルを名指ししない)と`children`(`RMemoize`の素通しの節がある)の上に書かれている。`usedConstructorsR`と`foldRCNamesR`は、今も自前の節を持つ。
+
 `Reuse`、`ConAltNative`、`MutualLoop`、`DeadCode`、`DupMerge`は、変更が要らなかった。コンストラクタを追加したあとのビルドが通れば、網羅的な監査になると考えていた。Idris2のカバレッジチェッカは、全域でないパターンマッチをすべて指摘するからである。しかしこれが保証するのは、包括パターンを*持たない*マッチだけである。
 
 `Sink`の`applySinkExp`とDualABIの`applyCallSiteRewriteBody`/`inlineFFIWorkersExp`は、最後が`_ = e`で終わる。そのためビルドは通ったが、メモ化された本体に対しては何もせずに素通りしていた。ネイティブな呼び出し箇所の書き換えも、FFIのインライン展開も、CAF内でのシンクも行われなかったのである。この問題は2026-09-25に、インライン展開によって`main`のIO本体全体が`__mainExpression`というCAFの中に入るようになったときに見つかった(`constructor-escape-analysis.md`)。現在は3つとも`RMemoize`を素通しするようになっており、`tests/Test89CafDualABI`がこれを検査する。

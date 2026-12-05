@@ -1,4 +1,4 @@
--- nodeRefs: the walks as they were, on 44 shapes
+-- nodeRefs: the walks as they were, on 48 shapes
 RV: same
 RAppName: same
 RAppNameRep: differs (a later node, expected)
@@ -41,6 +41,10 @@ an alt hides only its own fields: same
 a case in the value of a let, a use after it: same
 dup, drop and offer around a read: same
 a chain of lets: same
+RLoop whose body reads its parameter: differs (a later node, expected)
+RLoop whose initial value is an outer local of the parameter's id: differs (a later node, expected)
+RJoin whose body reads its parameter: differs (a later node, expected)
+a case of two alts and a default: same
 RMemoize around a drop: same
 a node with an RCNull, an RCErased and an RCWorld operand: same
 -- mapPostDrops names exactly the PostDrop entries of nodeRefs
@@ -90,8 +94,27 @@ an alt hides only its own fields: strip same, drop same, uses same
 a case in the value of a let, a use after it: strip same, drop same, uses same
 dup, drop and offer around a read: strip same, drop same, uses same
 a chain of lets: strip same, drop same, uses same
+RLoop whose body reads its parameter: strip same, drop same, uses same
+RLoop whose initial value is an outer local of the parameter's id: strip same, drop same, uses same
+RJoin whose body reads its parameter: strip same, drop same, uses more
+a case of two alts and a default: strip same, drop same, uses same
 RMemoize around a drop: strip differs, drop same, uses more
 a node with an RCNull, an RCErased and an RCWorld operand: strip same, drop same, uses same
+-- children, childScopes, withChildren and mapChildren agree
+agree on every shape
+-- what the walks say of the nodes that exist after RC annotation (the old walks said nothing)
+RAppNameRep, local 10: as expected
+RAppNameRep, local 12: as expected
+RAppFFIInline, local 10: as expected
+RLoopContinue, local 10: as expected
+RJump, local 10: as expected
+RLoop, local 11: as expected
+RLoop whose body reads its parameter, local 11: as expected
+RLoop whose body reads its parameter, local 10: as expected
+RLoop whose initial value is an outer local of the parameter's id, local 10: as expected
+RJoin, local 11: as expected
+RJoin whose body reads its parameter, local 11: as expected
+RJoin whose body reads its parameter, local 10: as expected
 -- mkConCase
 two alts and a default: case [A,B] default=yes
 an alt, no default: case [A] default=no
