@@ -537,8 +537,15 @@ inlineInto strict tiny defOf eligible tinyOnly self = go empty empty []
     splices : SortedSet LocalId -> Name -> List RCLocal -> Bool
     splices closures n args =
         (contains n eligible || (contains n tinyOnly && (fitsNow tinyAlwaysSize n || (any (isClosure closures) args && fitsNow tiny n))))
-          && not (callsBack defOf self n)
+          && saturated n args && not (callsBack defOf self n)
       where
+        -- A partial named application can survive in separately lowered modules.
+        -- Splicing its unsupplied formals would introduce unbound locals.
+        saturated : Name -> List RCLocal -> Bool
+        saturated name actuals = case lookup name defOf of
+            Just (MkRCFun formals _ _ _) => length formals == length actuals
+            _ => False
+
         isClosure : SortedSet LocalId -> RCLocal -> Bool
         isClosure cl (RCLoc i) = contains i cl
         isClosure _ (RCConstPartial {}) = True
