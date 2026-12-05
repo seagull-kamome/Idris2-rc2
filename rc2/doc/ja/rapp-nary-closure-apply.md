@@ -185,7 +185,7 @@ chainArgs _ _ _ = Nothing
 
 - `RC.idr`のPhase 2 `annotate`: `splitBorrows natives owned [c, a]` -> `splitBorrows natives owned (c :: args)`
 - `ConAltNative.idr`の`reannotateFieldOwnership`: `countDupsNeeded fid owned [c, a]` -> `countDupsNeeded fid owned (c :: args)`
-- `Loop.idr`の`dupInvariantBoxed`/`existsInvariantUse`/`renameRCExp`: 同様に広げる
+- `Loop.idr`の`dupInvariantBoxed`/`usesInvariant`/`renameRCExp`: 同様に広げる
 - `Sink.idr`の`genuinelyUsedR`、`LateInline.idr`の`hasNonNativeUse`、`RCExp.idr`の`freeLocalsR`/`countUsesR`/`foldRCNamesL`: 同様に広げる
 
 どれも新しい*ロジック*は不要で、オペランドのリストのリテラルを広げるだけである。これは本書を書く前に、すべての呼び出し箇所を読んで確認した(正確な位置は後述の「ファイル」を参照)。

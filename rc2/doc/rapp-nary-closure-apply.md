@@ -281,7 +281,7 @@ each already implements (just the arity of the list it operates over):
 
 - `RC.idr`'s Phase 2 `annotate`: `splitBorrows natives owned [c, a]` -> `splitBorrows natives owned (c :: args)`.
 - `ConAltNative.idr`'s `reannotateFieldOwnership`: `countDupsNeeded fid owned [c, a]` -> `countDupsNeeded fid owned (c :: args)`.
-- `Loop.idr`'s `dupInvariantBoxed`/`existsInvariantUse`/`renameRCExp`: same widening.
+- `Loop.idr`'s `dupInvariantBoxed`/`usesInvariant`/`renameRCExp`: same widening.
 - `Sink.idr`'s `genuinelyUsedR`, `LateInline.idr`'s `hasNonNativeUse`, `RCExp.idr`'s `freeLocalsR`/`countUsesR`/`foldRCNamesL`: same.
 
 None of these need new *logic*, only the operand-list literal widened
