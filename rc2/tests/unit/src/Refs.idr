@@ -1,9 +1,11 @@
-||| The walks `nodeRefs` replaced, kept as they were (`directReads`, `mentionedLocals`), and the shapes they are
-||| compared on: one node of every kind of `RCExp`, each naming locals that no other names, plus the nodes
-||| nested in each other. A kind of node added to `RCExp` has to be added to `corpus` too (the count is checked).
+||| The walks that `nodeRefs` and `mapPostDrops` replaced, kept as they were (`directReads`, `mentionedLocals`,
+||| `freeLocalsR`, `mentionsLocal`, `countUsesR`, `stripOwnership`, `dropOwnership`, `usesInvariant`), and the shapes
+||| they are compared on: one node of every kind of `RCExp`, each naming locals that no other names, plus the nodes
+||| nested in each other. A kind of node added to `RCExp` has to be added to `corpus` too.
 module Refs
 
 import Compiler.RC2.RCExp
+import Compiler.RC2.Rewrite
 import Compiler.RC2.Util
 
 import Core.CompileExpr
@@ -216,6 +218,139 @@ oldCount l (RDelay _ _ _ caps) = length (filter (== l) caps)
 oldCount l (RForce _ _ v _) = if v == l then 1 else 0
 oldCount l _ = 0
 
+
+------------------------------------------------------------------------
+-- stripOwnership, dropOwnership and usesInvariant as they were
+
+oldKeep : SortedSet LocalId -> LocalId -> Bool
+oldKeep ids i = not (contains i ids)
+
+oldStrip : SortedSet LocalId -> RCExp -> RCExp
+oldStrip ids (RDup fc v extra body) =
+    let body' = oldStrip ids body
+    in if oldKeep ids v then RDup fc v extra body' else body'
+oldStrip ids (RDrop fc vs body) =
+    let vs' = filter (oldKeep ids) vs
+        body' = oldStrip ids body
+    in if null vs' then body' else RDrop fc vs' body'
+oldStrip ids (RFree fc v body) =
+    let body' = oldStrip ids body
+    in if oldKeep ids v then RFree fc v body' else body'
+oldStrip ids (RLet fc var rep value body) =
+    RLet fc var rep (oldStrip ids value) (oldStrip ids body)
+oldStrip ids (ROp fc lazy op args postDrop) =
+    ROp fc lazy op args (filter (oldKeep ids) postDrop)
+oldStrip ids (RCmpCase fc op args postDrop t f) =
+    RCmpCase fc op args (filter (oldKeep ids) postDrop)
+      (oldStrip ids t) (oldStrip ids f)
+oldStrip ids (RConCase {ne} fc sc alts mDef) =
+    RConCase {ne = nonEmptyMap ne} fc sc (map (\(MkRConAlt n ci tag as body) => MkRConAlt n ci tag as (oldStrip ids body)) alts)
+      (map (oldStrip ids) mDef)
+oldStrip ids (RConstCase {ne} fc sc alts mDef) =
+    RConstCase {ne = nonEmptyMap ne} fc sc (map (\(MkRConstAlt c body) => MkRConstAlt c (oldStrip ids body)) alts)
+      (map (oldStrip ids) mDef)
+oldStrip ids (RReleaseReuse fc v body) = RReleaseReuse fc v (oldStrip ids body)
+oldStrip ids (RReuseOffer fc sc dupOnShared dropOnUnique body) = RReuseOffer fc sc dupOnShared dropOnUnique (oldStrip ids body)
+oldStrip ids (RLoopContinue fc args postDrop) =
+    RLoopContinue fc args (filter (oldKeep ids) postDrop)
+-- Unlike every other case in this module, `RLoop` genuinely does show up
+-- here: `Compiler.RC2.DualABI`'s own `synthesizeWorker` calls this
+-- function over a whole worker body that may already be `RLoop`-wrapped
+-- (by this same module's own `applyLoop`, having already run earlier in
+-- the pipeline). `loopParams`/`initial` need no filtering of their own
+-- (a promoted top-level param's shadow id was already minted fresh by
+-- `applyLoop` and never re-promoted itself), but `prologueDrop` must be
+-- filtered exactly like an ordinary `RDrop`'s var list above, or a
+-- worker whose own signature now renders one of these ids natively
+-- would still emit a drop for a value that was never boxed in that
+-- worker's own rendering at all.
+oldStrip ids (RLoop {sameLen} fc loopParams initial prologueDrop body) =
+    RLoop fc loopParams initial
+      (filter (oldKeep ids) prologueDrop)
+      (oldStrip ids body)
+oldStrip ids (RStructGet fc structVar sf postDrop) =
+    RStructGet fc structVar sf (filter (oldKeep ids) postDrop)
+oldStrip ids (RForce fc lr v postDrop) =
+    RForce fc lr v (filter (oldKeep ids) postDrop)
+oldStrip ids (RStructSet fc structVar sf value postDrop) =
+    RStructSet fc structVar sf value (filter (oldKeep ids) postDrop)
+oldStrip ids (RFill fc cell k value postDrop) =
+    RFill fc cell k value (filter (oldKeep ids) postDrop)
+-- A worker call made before the promotion (struct return, doc/struct-return.md)
+-- already lists its Boxed arguments in `postDrop`.
+oldStrip ids (RAppNameRep {sameLen} fc n argReps retRep postDrop args) =
+    RAppNameRep fc n argReps retRep (filter (oldKeep ids) postDrop) args
+oldStrip ids (RExtPrim fc lazy p args postDrop) =
+    RExtPrim fc lazy p args (filter (oldKeep ids) postDrop)
+oldStrip ids (RJoin fc label params scope body) =
+    RJoin fc label params (oldStrip ids scope) (oldStrip ids body)
+-- RV, RAppName, RUnderApp, RApp, RCon, RPrimVal, RErased, RCrash, RJump: no
+-- ownership-tracking positions of their own.
+oldStrip _ e = e
+
+oldDrop : LocalId -> RCExp -> RCExp
+oldDrop f (RDup fc x n k) = if x == f then oldDrop f k else RDup fc x n (oldDrop f k)
+oldDrop f (RDrop fc vs k) =
+    let vs' = filter (/= f) vs
+    in (if null vs' then id else RDrop fc vs') (oldDrop f k)
+oldDrop f (RFree fc x k) = if x == f then oldDrop f k else RFree fc x (oldDrop f k)
+oldDrop f (ROp fc lazy op args pd) = ROp fc lazy op args (filter (/= f) pd)
+oldDrop f (RExtPrim fc lazy p args pd) = RExtPrim fc lazy p args (filter (/= f) pd)
+oldDrop f (RAppNameRep {sameLen} fc n argReps retRep pd args) = RAppNameRep fc n argReps retRep (filter (/= f) pd) args
+oldDrop f (RAppFFIInline fc ccs fargs ret pd args) = RAppFFIInline fc ccs fargs ret (filter (/= f) pd) args
+oldDrop f (RStructGet fc sv sf pd) = RStructGet fc sv sf (filter (/= f) pd)
+oldDrop f (RForce fc lr v pd) = RForce fc lr v (filter (/= f) pd)
+oldDrop f (RStructSet fc sv sf val pd) = RStructSet fc sv sf val (filter (/= f) pd)
+oldDrop f (RFill fc cell k val pd) = RFill fc cell k val (filter (/= f) pd)
+oldDrop f (RCmpCase fc op args pd t e) =
+    RCmpCase fc op args (filter (/= f) pd) (oldDrop f t) (oldDrop f e)
+oldDrop f (RLoopContinue fc args pd) = RLoopContinue fc args (filter (/= f) pd)
+oldDrop f (RLoop {sameLen} fc ps initial pd k) = RLoop fc ps initial (filter (/= f) pd) (oldDrop f k)
+oldDrop f (RReuseOffer fc sc ds us k) =
+    RReuseOffer fc sc (filter (/= f) ds) (filter (/= f) us) (oldDrop f k)
+oldDrop f e = mapChildren (oldDrop f) e
+
+oldUses : LocalId -> RCExp -> Bool
+oldUses p e = existsInvariantUse e
+  where
+    existsInvariantUse : RCExp -> Bool
+    existsInvariantUse (RV _ v) = v == RCLoc p
+    existsInvariantUse (RAppName _ _ _ args) = any (== RCLoc p) args
+    existsInvariantUse (RUnderApp _ _ _ args) = any (== RCLoc p) args
+    existsInvariantUse (RDelay _ _ _ caps) = any (== RCLoc p) caps
+    existsInvariantUse (RApp _ _ c args) = c == RCLoc p || any (== RCLoc p) args
+    existsInvariantUse (RLet _ _ _ value body) =
+        existsInvariantUse value || existsInvariantUse body
+    existsInvariantUse (RCon _ _ _ _ args _) = any (== RCLoc p) args
+    existsInvariantUse (ROp _ _ _ args _) = any (== RCLoc p) (toList args)
+    existsInvariantUse (RExtPrim _ _ _ args _) = any (== RCLoc p) args
+    existsInvariantUse (RStructGet _ structVar _ _) = structVar == RCLoc p
+    existsInvariantUse (RForce _ _ v _) = v == RCLoc p
+    existsInvariantUse (RStructSet _ structVar _ value _) =
+        structVar == RCLoc p || value == RCLoc p
+    existsInvariantUse (RFill _ cell field value _) = cell == RCLoc p || field == RCLoc p || value == RCLoc p
+    existsInvariantUse (RCmpCase _ _ args _ t f) =
+        any (== RCLoc p) (toList args) || existsInvariantUse t || existsInvariantUse f
+    existsInvariantUse (RConCase _ sc alts mDef) =
+        sc == RCLoc p || any (\(MkRConAlt _ _ _ _ body) => existsInvariantUse body) alts || maybe False existsInvariantUse mDef
+    existsInvariantUse (RConstCase _ sc alts mDef) =
+        sc == RCLoc p || any (\(MkRConstAlt _ body) => existsInvariantUse body) alts || maybe False existsInvariantUse mDef
+    existsInvariantUse (RDup _ v _ body) =
+        v == p || existsInvariantUse body
+    existsInvariantUse (RDrop _ vars body) =
+        any (== p) vars || existsInvariantUse body
+    existsInvariantUse (RFree _ v body) =
+        v == p || existsInvariantUse body
+    existsInvariantUse (RReleaseReuse _ v body) =
+        v == p || existsInvariantUse body
+    existsInvariantUse (RReuseOffer _ sc dupOnShared dropOnUnique body) =
+        sc == p || any (== p) dupOnShared || any (== p) dropOnUnique || existsInvariantUse body
+    existsInvariantUse (RLoop _ _ initial prologueDrop body) =
+        any (== RCLoc p) initial || any (== p) prologueDrop || existsInvariantUse body
+    existsInvariantUse (RLoopContinue _ args postDrop) =
+        any (== RCLoc p) args || any (== p) postDrop
+    existsInvariantUse _ = False
+
 ----------------------------------------------------------------------
 -- The shapes: one node of each kind of `RCExp`, and a few nested
 
@@ -288,6 +423,7 @@ corpus =
   , ("a case in the value of a let, a use after it", RLet EmptyFC (i 10) RBoxed (RConstCase EmptyFC (l 11) [MkRConstAlt (I 0) (RV EmptyFC (l 12))] Nothing) (RAppName EmptyFC Nothing f [l 10, l 12, l 13]))
   , ("dup, drop and offer around a read", RDup EmptyFC (i 10) 2 (RDrop EmptyFC [i 11] (RReuseOffer EmptyFC (i 12) [i 13] [i 14] (RAppName EmptyFC Nothing f [l 10, l 10]))))
   , ("a chain of lets", chain 60)
+  , ("RMemoize around a drop", RMemoize EmptyFC f RBoxed (RDrop EmptyFC [i 10] (RV EmptyFC (l 11))))
   , ("a node with an RCNull, an RCErased and an RCWorld operand", RAppName EmptyFC Nothing f [RCNull, RCErased, RCWorld, l 10])
   ]
 
@@ -302,6 +438,44 @@ agrees e = oldDirectReads e == directReads e
            && Data.SortedSet.toList (oldFree e) == Data.SortedSet.toList (freeLocalsR e)
            && all (\n => oldMentions (l n) e == mentionsLocal (l n) e && oldCount (l n) e == countUsesR (l n) e) ([0 .. 20] ++ [1000, 2000])
 
+kindNo : RefKind -> Nat
+kindNo Operand = 0
+kindNo PostDrop = 1
+kindNo DupOf = 2
+kindNo DropOf = 3
+kindNo FreeOf = 4
+kindNo ReleaseOf = 5
+kindNo OfferScrutinee = 6
+kindNo OfferDup = 7
+kindNo OfferDrop = 8
+kindNo ReuseFrom = 9
+
+||| Every reference of every node, in order: two expressions with the same fingerprint have the same locals read,
+||| dropped, dup'd and released in the same places (`RExpr` has no `Eq`).
+fingerprint : RCExp -> List (Nat, RCLocal)
+fingerprint e = map (\(k, x) => (kindNo k, x)) (nodeRefs e) ++ concatMap fingerprint (children e)
+
+||| The word for how a new walk compares with the old one on a shape: for a yes/no walk the new one may only say
+||| more ("more": it was `False` and is `True`), never less.
+verdict : Bool -> Bool -> String
+verdict old new = if old == new then "same" else if new then "more" else "LESS"
+
+ids : List Int
+ids = [10, 11, 12, 13, 14]
+
+-- Whether the node's own `postDrop` lists, taken away, are exactly the `PostDrop` entries `nodeRefs` lists.
+postDropsMatch : RCExp -> Bool
+postDropsMatch e =
+    map snd (filter (\(k, _) => not (isPostDrop k)) (nodeRefs e)) == map snd (nodeRefs (mapPostDrops (const []) e))
+    && all (\(k, _) => not (isPostDrop k)) (nodeRefs (mapPostDrops (const []) e))
+    && (not (any (\(k, _) => isPostDrop k) (nodeRefs e)) || mapPostDropsChanges e)
+  where
+    isPostDrop : RefKind -> Bool
+    isPostDrop PostDrop = True
+    isPostDrop _ = False
+    mapPostDropsChanges : RCExp -> Bool
+    mapPostDropsChanges x = length (nodeRefs (mapPostDrops (const []) x)) < length (nodeRefs x)
+
 export
 checkRefs : IO ()
 checkRefs = do
@@ -309,3 +483,15 @@ checkRefs = do
   traverse_ (\(n, e) => putStrLn (n ++ ": " ++ (if agrees e then "same"
                                                   else if any (\p => isPrefixOf p n) laterNodes then "differs (a later node, expected)"
                                                   else "DIFFERENT"))) corpus
+  putStrLn "-- mapPostDrops names exactly the PostDrop entries of nodeRefs"
+  putStrLn (if all (postDropsMatch . snd) corpus then "agree on every shape" else "DIFFERENT on: " ++ joinBy ", " (map fst (filter (not . postDropsMatch . snd) corpus)))
+  putStrLn "-- namedAnywhere is contains l (mentionedLocals e)"
+  putStrLn (if all (\(_, e) => all (\n => namedAnywhere (l n) e == contains (l n) (mentionedLocals e)) ([0 .. 20] ++ [1000, 2000])) corpus then "agree on every shape" else "DIFFERENT")
+  putStrLn "-- stripOwnership (ids 10..14 one at a time), dropOwnership, usesInvariant: old against new"
+  traverse_ (\(n, e) =>
+      let strip = all (\i => fingerprint (oldStrip (fromList [MkLocalId i]) e) == fingerprint (stripOwnership (fromList [MkLocalId i]) e)) ids
+          dropO = all (\i => fingerprint (oldDrop (MkLocalId i) e) == fingerprint (stripOwnershipWith True (fromList [MkLocalId i]) e)) ids
+          uses = foldl (\w, i => let o = oldUses (MkLocalId i) e
+                                     nw = namedAnywhere (l i) e
+                                 in if o && not nw then "LESS" else if w == "LESS" then w else if o /= nw then "more" else w) "same" ids
+      in putStrLn (n ++ ": strip " ++ (if strip then "same" else "differs") ++ ", drop " ++ (if dropO then "same" else "DIFFERENT") ++ ", uses " ++ uses)) corpus

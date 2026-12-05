@@ -308,66 +308,14 @@ markInvariantNative p sid (RConstCase {ne} fc sc alts mDef) =
                       (map (markInvariantNative p sid) mDef)
 markInvariantNative _ _ e = e
 
-||| Whether `p` is referenced anywhere in `e` -- `RCExp.idr`'s own
-||| `countUsesR`, specialised to a yes/no question, but with `RLoop`/
-||| `RLoopContinue` cases added. `countUsesR` itself was designed for
-||| Phase 2 (`RC.idr`'s own `annotate`), which never sees an `RLoop` at
-||| all (`Compiler.RC2.Loop` produces its first one strictly after
-||| Phase 2 runs) -- its own catch-all `_ = 0` silently undercounts a
-||| tree that already contains one, exactly the shape
-||| `applyLoop`'s own `wrapInvariantShadows` hands it below (`acc`
-||| there is, almost always, the `RLoop` itself, or an `RLet` wrapping
-||| one). See rc2/doc/loop-conversion.md's "Loop-invariant parameter
-||| elision" section for the crash a local copy of `countUsesR` without
-||| these two cases caused (Test110Loop/LoopInvariantParam.idr).
-|||
-||| A yes/no question needs only the *first* occurrence, not an exact
-||| tally -- `existsInvariantUse` short-circuits on it (each `if`
-||| below never evaluates its own `else` once `then` already fired,
-||| and `any`'s own short-circuiting search covers the list-argument
-||| cases the same way), unlike summing a `Nat` count via `+`/`sum`
-||| (always strict in both operands) then comparing `> 0` at the very
-||| end.
+||| Whether `p` is named anywhere in `e`, in any kind of position (`namedAnywhere`): a read, a `dup`/`drop`,
+||| a `postDrop` or a `prologueDrop`. `e` is what `applyLoop`'s `wrapInvariantShadows` hands it, almost always the
+||| `RLoop` itself or an `RLet` wrapping one, so it has to see inside a loop and its `continue`s (a walk
+||| written for the nodes before Loop runs, `countUsesR` as it once was, undercounts such a tree: the crash in
+||| rc2/doc/loop-conversion.md's "Loop-invariant parameter elision", Test110Loop/LoopInvariantParam.idr). A yes/no
+||| question, so it stops at the first occurrence.
 usesInvariant : LocalId -> RCExp -> Bool
-usesInvariant p e = existsInvariantUse e
-  where
-    existsInvariantUse : RCExp -> Bool
-    existsInvariantUse (RV _ v) = v == RCLoc p
-    existsInvariantUse (RAppName _ _ _ args) = any (== RCLoc p) args
-    existsInvariantUse (RUnderApp _ _ _ args) = any (== RCLoc p) args
-    existsInvariantUse (RDelay _ _ _ caps) = any (== RCLoc p) caps
-    existsInvariantUse (RApp _ _ c args) = c == RCLoc p || any (== RCLoc p) args
-    existsInvariantUse (RLet _ _ _ value body) =
-        existsInvariantUse value || existsInvariantUse body
-    existsInvariantUse (RCon _ _ _ _ args _) = any (== RCLoc p) args
-    existsInvariantUse (ROp _ _ _ args _) = any (== RCLoc p) (toList args)
-    existsInvariantUse (RExtPrim _ _ _ args _) = any (== RCLoc p) args
-    existsInvariantUse (RStructGet _ structVar _ _) = structVar == RCLoc p
-    existsInvariantUse (RForce _ _ v _) = v == RCLoc p
-    existsInvariantUse (RStructSet _ structVar _ value _) =
-        structVar == RCLoc p || value == RCLoc p
-    existsInvariantUse (RFill _ cell field value _) = cell == RCLoc p || field == RCLoc p || value == RCLoc p
-    existsInvariantUse (RCmpCase _ _ args _ t f) =
-        any (== RCLoc p) (toList args) || existsInvariantUse t || existsInvariantUse f
-    existsInvariantUse (RConCase _ sc alts mDef) =
-        sc == RCLoc p || any (\(MkRConAlt _ _ _ _ body) => existsInvariantUse body) alts || maybe False existsInvariantUse mDef
-    existsInvariantUse (RConstCase _ sc alts mDef) =
-        sc == RCLoc p || any (\(MkRConstAlt _ body) => existsInvariantUse body) alts || maybe False existsInvariantUse mDef
-    existsInvariantUse (RDup _ v _ body) =
-        v == p || existsInvariantUse body
-    existsInvariantUse (RDrop _ vars body) =
-        any (== p) vars || existsInvariantUse body
-    existsInvariantUse (RFree _ v body) =
-        v == p || existsInvariantUse body
-    existsInvariantUse (RReleaseReuse _ v body) =
-        v == p || existsInvariantUse body
-    existsInvariantUse (RReuseOffer _ sc dupOnShared dropOnUnique body) =
-        sc == p || any (== p) dupOnShared || any (== p) dropOnUnique || existsInvariantUse body
-    existsInvariantUse (RLoop _ _ initial prologueDrop body) =
-        any (== RCLoc p) initial || any (== p) prologueDrop || existsInvariantUse body
-    existsInvariantUse (RLoopContinue _ args postDrop) =
-        any (== RCLoc p) args || any (== p) postDrop
-    existsInvariantUse _ = False
+usesInvariant p = namedAnywhere (RCLoc p)
 
 ||| How many `RDup`s an operand list needs for `p`'s own occurrences in
 ||| it -- unlike `RC.idr`'s own `splitBorrows`, never consults an

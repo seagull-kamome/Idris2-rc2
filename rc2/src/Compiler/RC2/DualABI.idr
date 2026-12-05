@@ -1417,26 +1417,7 @@ retargetCall _ _ _ = Nothing
 ||| carries natively has no reference count. A Boxed use of it is boxed
 ||| afresh at that point by Emit, which is what the removed `dup` paid for.
 dropOwnership : LocalId -> RCExp -> RCExp
-dropOwnership f (RDup fc x n k) = if x == f then dropOwnership f k else RDup fc x n (dropOwnership f k)
-dropOwnership f (RDrop fc vs k) =
-    let vs' = filter (/= f) vs
-    in (if null vs' then id else RDrop fc vs') (dropOwnership f k)
-dropOwnership f (RFree fc x k) = if x == f then dropOwnership f k else RFree fc x (dropOwnership f k)
-dropOwnership f (ROp fc lazy op args pd) = ROp fc lazy op args (filter (/= f) pd)
-dropOwnership f (RExtPrim fc lazy p args pd) = RExtPrim fc lazy p args (filter (/= f) pd)
-dropOwnership f (RAppNameRep {sameLen} fc n argReps retRep pd args) = RAppNameRep fc n argReps retRep (filter (/= f) pd) args
-dropOwnership f (RAppFFIInline fc ccs fargs ret pd args) = RAppFFIInline fc ccs fargs ret (filter (/= f) pd) args
-dropOwnership f (RStructGet fc sv sf pd) = RStructGet fc sv sf (filter (/= f) pd)
-dropOwnership f (RForce fc lr v pd) = RForce fc lr v (filter (/= f) pd)
-dropOwnership f (RStructSet fc sv sf val pd) = RStructSet fc sv sf val (filter (/= f) pd)
-dropOwnership f (RFill fc cell k val pd) = RFill fc cell k val (filter (/= f) pd)
-dropOwnership f (RCmpCase fc op args pd t e) =
-    RCmpCase fc op args (filter (/= f) pd) (dropOwnership f t) (dropOwnership f e)
-dropOwnership f (RLoopContinue fc args pd) = RLoopContinue fc args (filter (/= f) pd)
-dropOwnership f (RLoop {sameLen} fc ps initial pd k) = RLoop fc ps initial (filter (/= f) pd) (dropOwnership f k)
-dropOwnership f (RReuseOffer fc sc ds us k) =
-    RReuseOffer fc sc (filter (/= f) ds) (filter (/= f) us) (dropOwnership f k)
-dropOwnership f e = mapChildren (dropOwnership f) e
+dropOwnership f = stripOwnershipWith True (SortedSet.singleton f)
 
 ||| One alt, rewritten for a struct scrutinee: a known tag and at most
 ||| `maxRetFields` fields, as every constructor a struct worker returns

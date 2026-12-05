@@ -1,4 +1,4 @@
--- nodeRefs: the walks as they were, on 43 shapes
+-- nodeRefs: the walks as they were, on 44 shapes
 RV: same
 RAppName: same
 RAppNameRep: differs (a later node, expected)
@@ -41,7 +41,57 @@ an alt hides only its own fields: same
 a case in the value of a let, a use after it: same
 dup, drop and offer around a read: same
 a chain of lets: same
+RMemoize around a drop: same
 a node with an RCNull, an RCErased and an RCWorld operand: same
+-- mapPostDrops names exactly the PostDrop entries of nodeRefs
+agree on every shape
+-- namedAnywhere is contains l (mentionedLocals e)
+agree on every shape
+-- stripOwnership (ids 10..14 one at a time), dropOwnership, usesInvariant: old against new
+RV: strip same, drop same, uses same
+RAppName: strip same, drop same, uses same
+RAppNameRep: strip same, drop same, uses more
+RAppFFIInline: strip differs, drop same, uses more
+RUnderApp: strip same, drop same, uses same
+RApp: strip same, drop same, uses same
+RLet: strip same, drop same, uses same
+RCon: strip same, drop same, uses more
+RCon, no reuse: strip same, drop same, uses same
+RRetPack: strip same, drop same, uses more
+RStackCon: strip same, drop same, uses more
+ROp: strip same, drop same, uses more
+RExtPrim: strip same, drop same, uses more
+RStructGet: strip same, drop same, uses more
+RStructSet: strip same, drop same, uses more
+RFill: strip same, drop same, uses more
+RFill, constant index: strip same, drop same, uses more
+RCmpCase: strip same, drop same, uses more
+RConCase: strip same, drop same, uses same
+RConstCase: strip same, drop same, uses same
+RPrimVal: strip same, drop same, uses same
+RErased: strip same, drop same, uses same
+RCrash: strip same, drop same, uses same
+RDup: strip same, drop same, uses same
+RDrop: strip same, drop same, uses same
+RFree: strip same, drop same, uses same
+RReleaseReuse: strip same, drop same, uses same
+RLoop: strip same, drop same, uses same
+RLoopContinue: strip same, drop same, uses same
+RReuseOffer: strip same, drop same, uses same
+RMemoize: strip same, drop same, uses more
+RDelay: strip same, drop same, uses same
+RForce: strip same, drop same, uses more
+RJoin: strip same, drop same, uses more
+RJump: strip same, drop same, uses more
+a let hides its variable from its body: strip same, drop same, uses same
+a let does not hide its variable from its value: strip same, drop same, uses same
+an alt hides its fields from itself, not from the default: strip same, drop same, uses same
+an alt hides only its own fields: strip same, drop same, uses same
+a case in the value of a let, a use after it: strip same, drop same, uses same
+dup, drop and offer around a read: strip same, drop same, uses same
+a chain of lets: strip same, drop same, uses same
+RMemoize around a drop: strip differs, drop same, uses more
+a node with an RCNull, an RCErased and an RCWorld operand: strip same, drop same, uses same
 -- mkConCase
 two alts and a default: case [A,B] default=yes
 an alt, no default: case [A] default=no

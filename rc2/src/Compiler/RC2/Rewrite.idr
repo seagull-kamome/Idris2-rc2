@@ -177,71 +177,30 @@ renameRCExp ren = mapLocalsRCExp (renameLocal ren) (renameId ren)
 keepUnlessOwned : SortedSet LocalId -> LocalId -> Bool
 keepUnlessOwned ids i = not (contains i ids)
 
-||| Remove every `RDup`/`RDrop`/`RFree` target, and every `ROp`/`RCmpCase`
-||| `postDrop` entry, naming one of `ids`. Precondition: every value-reading
-||| occurrence of each id is already native. `RCon` fields, case scrutinees and
-||| `RReuseOffer` operands are deliberately left alone.
+||| Remove every `RDup`/`RDrop`/`RFree` target, and every `postDrop`/`prologueDrop` entry (`mapPostDrops`),
+||| naming one of `ids`. Precondition: every value-reading occurrence of each id is already native. `RCon`
+||| fields and case scrutinees are deliberately left alone, and so are `RReuseOffer`'s operands unless
+||| `touchOffers`: a pass that makes a field native (`DualABI`'s struct case) has no `dupOnShared` or
+||| `dropOnUnique` entry to keep for it, one that promotes a parameter or a loop slot (`stripOwnership`) keeps
+||| the offer as the `Reuse` pass decided it. Every node is walked, the join points and `RMemoize` included.
 ||| See `rc2/doc/loop-conversion.md`'s "`stripOwnership`".
 export
+stripOwnershipWith : (touchOffers : Bool) -> SortedSet LocalId -> RCExp -> RCExp
+stripOwnershipWith touchOffers ids = go
+  where
+    go : RCExp -> RCExp
+    go (RDup fc v extra body) = if keepUnlessOwned ids v then RDup fc v extra (go body) else go body
+    go (RDrop fc vs body) =
+        let vs' = filter (keepUnlessOwned ids) vs
+        in (if null vs' then id else RDrop fc vs') (go body)
+    go (RFree fc v body) = if keepUnlessOwned ids v then RFree fc v (go body) else go body
+    go (RReuseOffer fc sc dupOnShared dropOnUnique body) =
+        if touchOffers
+           then RReuseOffer fc sc (filter (keepUnlessOwned ids) dupOnShared) (filter (keepUnlessOwned ids) dropOnUnique) (go body)
+           else RReuseOffer fc sc dupOnShared dropOnUnique (go body)
+    go e = mapChildren go (mapPostDrops (filter (keepUnlessOwned ids)) e)
+
+||| `stripOwnershipWith False`: for a parameter or a loop slot that has become native.
+export
 stripOwnership : SortedSet LocalId -> RCExp -> RCExp
-stripOwnership ids (RDup fc v extra body) =
-    let body' = stripOwnership ids body
-    in if keepUnlessOwned ids v then RDup fc v extra body' else body'
-stripOwnership ids (RDrop fc vs body) =
-    let vs' = filter (keepUnlessOwned ids) vs
-        body' = stripOwnership ids body
-    in if null vs' then body' else RDrop fc vs' body'
-stripOwnership ids (RFree fc v body) =
-    let body' = stripOwnership ids body
-    in if keepUnlessOwned ids v then RFree fc v body' else body'
-stripOwnership ids (RLet fc var rep value body) =
-    RLet fc var rep (stripOwnership ids value) (stripOwnership ids body)
-stripOwnership ids (ROp fc lazy op args postDrop) =
-    ROp fc lazy op args (filter (keepUnlessOwned ids) postDrop)
-stripOwnership ids (RCmpCase fc op args postDrop t f) =
-    RCmpCase fc op args (filter (keepUnlessOwned ids) postDrop)
-      (stripOwnership ids t) (stripOwnership ids f)
-stripOwnership ids (RConCase {ne} fc sc alts mDef) =
-    RConCase {ne = nonEmptyMap ne} fc sc (map (\(MkRConAlt n ci tag as body) => MkRConAlt n ci tag as (stripOwnership ids body)) alts)
-      (map (stripOwnership ids) mDef)
-stripOwnership ids (RConstCase {ne} fc sc alts mDef) =
-    RConstCase {ne = nonEmptyMap ne} fc sc (map (\(MkRConstAlt c body) => MkRConstAlt c (stripOwnership ids body)) alts)
-      (map (stripOwnership ids) mDef)
-stripOwnership ids (RReleaseReuse fc v body) = RReleaseReuse fc v (stripOwnership ids body)
-stripOwnership ids (RReuseOffer fc sc dupOnShared dropOnUnique body) = RReuseOffer fc sc dupOnShared dropOnUnique (stripOwnership ids body)
-stripOwnership ids (RLoopContinue fc args postDrop) =
-    RLoopContinue fc args (filter (keepUnlessOwned ids) postDrop)
--- Unlike every other case in this module, `RLoop` genuinely does show up
--- here: `Compiler.RC2.DualABI`'s own `synthesizeWorker` calls this
--- function over a whole worker body that may already be `RLoop`-wrapped
--- (by this same module's own `applyLoop`, having already run earlier in
--- the pipeline). `loopParams`/`initial` need no filtering of their own
--- (a promoted top-level param's shadow id was already minted fresh by
--- `applyLoop` and never re-promoted itself), but `prologueDrop` must be
--- filtered exactly like an ordinary `RDrop`'s var list above, or a
--- worker whose own signature now renders one of these ids natively
--- would still emit a drop for a value that was never boxed in that
--- worker's own rendering at all.
-stripOwnership ids (RLoop {sameLen} fc loopParams initial prologueDrop body) =
-    RLoop fc loopParams initial
-      (filter (keepUnlessOwned ids) prologueDrop)
-      (stripOwnership ids body)
-stripOwnership ids (RStructGet fc structVar sf postDrop) =
-    RStructGet fc structVar sf (filter (keepUnlessOwned ids) postDrop)
-stripOwnership ids (RForce fc lr v postDrop) =
-    RForce fc lr v (filter (keepUnlessOwned ids) postDrop)
-stripOwnership ids (RStructSet fc structVar sf value postDrop) =
-    RStructSet fc structVar sf value (filter (keepUnlessOwned ids) postDrop)
-stripOwnership ids (RFill fc cell k value postDrop) =
-    RFill fc cell k value (filter (keepUnlessOwned ids) postDrop)
--- A worker call made before the promotion (struct return, doc/struct-return.md)
--- already lists its Boxed arguments in `postDrop`.
-stripOwnership ids (RAppNameRep {sameLen} fc n argReps retRep postDrop args) =
-    RAppNameRep fc n argReps retRep (filter (keepUnlessOwned ids) postDrop) args
-stripOwnership ids (RExtPrim fc lazy p args postDrop) =
-    RExtPrim fc lazy p args (filter (keepUnlessOwned ids) postDrop)
-stripOwnership ids (RJoin fc label params scope body) =
-    RJoin fc label params (stripOwnership ids scope) (stripOwnership ids body)
--- RV, RAppName, RUnderApp, RApp, RCon, RPrimVal, RErased, RCrash, RJump: no
--- ownership-tracking positions of their own.
-stripOwnership _ e = e
+stripOwnership = stripOwnershipWith False

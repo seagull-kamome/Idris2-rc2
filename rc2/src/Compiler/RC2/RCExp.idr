@@ -761,6 +761,45 @@ nodeRefs (RForce _ _ v pd) = (Operand, v) :: map ((PostDrop,) . RCLoc) pd
 nodeRefs (RJoin {}) = []
 nodeRefs (RJump _ _ args) = map (Operand,) args
 
+||| `e` with `f` applied to the `postDrop` (or `prologueDrop`) list of the node itself, not of its children: the
+||| twin of `nodeRefs`' `PostDrop` entries (the unit test checks that the two agree, node by node). A node
+||| without such a list is returned as it is, each kind named so that a new one has to say which it is.
+export
+mapPostDrops : (List LocalId -> List LocalId) -> RCExp -> RCExp
+mapPostDrops f (RAppNameRep {sameLen} fc n argReps retRep pd args) = RAppNameRep fc n argReps retRep (f pd) args
+mapPostDrops f (RAppFFIInline fc ccs fargs ret pd args) = RAppFFIInline fc ccs fargs ret (f pd) args
+mapPostDrops f (ROp fc lazy op args pd) = ROp fc lazy op args (f pd)
+mapPostDrops f (RExtPrim fc lazy p args pd) = RExtPrim fc lazy p args (f pd)
+mapPostDrops f (RStructGet fc sv sf pd) = RStructGet fc sv sf (f pd)
+mapPostDrops f (RStructSet fc sv sf val pd) = RStructSet fc sv sf val (f pd)
+mapPostDrops f (RFill fc cell k val pd) = RFill fc cell k val (f pd)
+mapPostDrops f (RCmpCase fc op args pd t e) = RCmpCase fc op args (f pd) t e
+mapPostDrops f (RForce fc lr v pd) = RForce fc lr v (f pd)
+mapPostDrops f (RLoopContinue fc args pd) = RLoopContinue fc args (f pd)
+mapPostDrops f (RLoop {sameLen} fc ps initial pd k) = RLoop fc ps initial (f pd) k
+mapPostDrops _ e@(RV {}) = e
+mapPostDrops _ e@(RAppName {}) = e
+mapPostDrops _ e@(RUnderApp {}) = e
+mapPostDrops _ e@(RApp {}) = e
+mapPostDrops _ e@(RLet {}) = e
+mapPostDrops _ e@(RCon {}) = e
+mapPostDrops _ e@(RRetPack {}) = e
+mapPostDrops _ e@(RStackCon {}) = e
+mapPostDrops _ e@(RConCase {}) = e
+mapPostDrops _ e@(RConstCase {}) = e
+mapPostDrops _ e@(RPrimVal {}) = e
+mapPostDrops _ e@(RErased {}) = e
+mapPostDrops _ e@(RCrash {}) = e
+mapPostDrops _ e@(RDup {}) = e
+mapPostDrops _ e@(RDrop {}) = e
+mapPostDrops _ e@(RFree {}) = e
+mapPostDrops _ e@(RReleaseReuse {}) = e
+mapPostDrops _ e@(RReuseOffer {}) = e
+mapPostDrops _ e@(RMemoize {}) = e
+mapPostDrops _ e@(RDelay {}) = e
+mapPostDrops _ e@(RJoin {}) = e
+mapPostDrops _ e@(RJump {}) = e
+
 ||| The children of `e`, each with the locals it binds for that child alone: a `let`'s variable for its body, an
 ||| alternative's fields for that alternative, a loop's parameters for its body, a join point's parameters for its
 ||| body. (No `RConCase` default, `RLet` value or `RJoin` scope binds anything.) The order is `children`'s.
@@ -937,6 +976,12 @@ mentionsLocal : RCLocal -> RCExp -> Bool
 mentionsLocal l e =
     any (\(k, x) => isUse k && x == l) (nodeRefs e)
     || any (\(bs, c) => not (elem l (map RCLoc bs)) && mentionsLocal l c) (childScopes e)
+
+||| `contains l (mentionedLocals e)` without building the set: `l` named in any kind of position anywhere in
+||| `e`, binders ignored; it stops at the first hit.
+export
+namedAnywhere : RCLocal -> RCExp -> Bool
+namedAnywhere l e = any ((== l) . snd) (nodeRefs e) || any (namedAnywhere l) (children e)
 
 ||| How many times `l` is referenced anywhere in `e` -- unlike
 ||| `freeLocalsR`'s set (which collapses repeats), RC.idr's
