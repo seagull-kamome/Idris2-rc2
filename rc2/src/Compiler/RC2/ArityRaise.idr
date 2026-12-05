@@ -163,7 +163,7 @@ rewriteSites ts e = here (mapChildren (rewriteSites ts) e)
              Nothing => case body of
                  RLet fc' x rep v2 rest =>
                      case raisedCall c value v2 of
-                          Just call => if countUsesR (RCLoc c) rest == 0 then RLet fc' x rep call rest else e
+                          Just call => if not (mentionsLocal (RCLoc c) rest) then RLet fc' x rep call rest else e
                           Nothing => e
                  _ => e
     here e = e

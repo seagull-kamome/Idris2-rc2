@@ -276,7 +276,7 @@ buildClone callee argPos paramVar targetName missing capturedCount args retRep b
     fwdVar <- freshVarId
     let known = if capturedCount == 0 then RCConstPartial targetName missing [] {capsConst=[]} else RCLoc fwdVar
         body'' = rewriteForward known body'
-        body''' = if countUsesR (RCLoc fwdVar) body'' > 0
+        body''' = if mentionsLocal (RCLoc fwdVar) body''
                      then RLet EmptyFC fwdVar RBoxed (RUnderApp EmptyFC targetName missing (map RCLoc capturedParams)) body''
                      else body''
     pure (cloneName, MkRCFun args' retRep False body''')
@@ -297,13 +297,13 @@ buildClone callee argPos paramVar targetName missing capturedCount args retRep b
 ||| `True` iff `e` still references `paramVar` -- see the doc's "The
 ||| proposed rc2-native design" -> "3. Profitability check" section.
 stillAppliesParam : LocalId -> RCExp -> Bool
-stillAppliesParam paramVar e = countUsesR (RCLoc paramVar) e > 0
+stillAppliesParam paramVar e = mentionsLocal (RCLoc paramVar) e
 
 ||| Drops the closure `buildClone` binds at a clone's entry for its
 ||| forwarding sites, once the redirect has sent all of them to clones.
 dropDeadEntryClosure : RCDef -> RCDef
 dropDeadEntryClosure d@(MkRCFun as r w (RLet _ v _ (RUnderApp _ _ _ _) body)) =
-    if countUsesR (RCLoc v) body == 0 then MkRCFun as r w body else d
+    if not (mentionsLocal (RCLoc v) body) then MkRCFun as r w body else d
 dropDeadEntryClosure d = d
 
 ||| One accepted clone: redirect a call to `callee` at `argPos` to
