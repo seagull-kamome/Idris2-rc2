@@ -1,0 +1,30 @@
+def {idris2rc2_worker_Wide:1}  (fun args= ["v1:Boxed"] ret= Ret2 worker=True)
+  retpack _builtin.CONS tag= 1 [v1, v1]
+
+def TooWide  (fun args= ["v1:Boxed"] ret= Boxed)
+  let v2 : Ret2 =
+    callRep {idris2rc2_worker_Wide:1} ["Boxed"] -> Ret2 postDrop= [] [v1]
+  case v2 of
+    Main.Triple [datacon] tag= Just 0 args= [v3, v4, v5] ->
+      drop [v4, v5]
+      v3
+    _builtin.CONS [cons] tag= Just 1 args= [v6, v7] ->
+      drop [v6]
+      v7
+
+def Fits  (fun args= ["v1:Boxed"] ret= Boxed)
+  let v2 : Ret2:1=Int,Boxed =
+    callRep {idris2rc2_worker_Wide:1} ["Boxed"] -> Ret2:1=Int,Boxed postDrop= [] [v1]
+  case v2 of
+    _builtin.CONS [cons] tag= Just 1 args= [v6, v7] ->
+      drop [v6]
+      v7
+    _builtin.NIL [nil] tag= Just 0 args= [] ->
+      [__]
+
+def BoxedCaseIsNotChecked  (fun args= ["v1:Boxed"] ret= Boxed)
+  case v1 of
+    Main.Triple [datacon] tag= Just 0 args= [v3, v4, v5] ->
+      dup v3
+      drop [v1]
+      v3

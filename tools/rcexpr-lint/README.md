@@ -144,6 +144,7 @@ owned reference is **consumed exactly once** before the path ends.
 | `reuse-token-leak` | a `reuseOffer` reservation that no `con ... reuse=` or `releaseReuse` consumed on some path |
 | `branch-imbalance` | the arms of a `case`/`cmp` in value position (the value of a `let`) leave a local owning different numbers of references |
 | `empty-case` | a `case` with no alternative: no default either (a crash), or only a default (the default itself). `RConCase`/`RConstCase` carry a proof that it has an alternative, and `RC.normalize` and `ConstFold` make the other shapes a crash or the default, so a dump that holds one means a pass left it, or an older rc2 wrote it |
+| `ret-width` | a `case` on a struct a worker returns (`Ret<N>`, `Ret<N>:layout`) has an alt with more than `N` fields. The struct has no room for them, so the C would name a member that does not exist; `DualABI.structSites` leaves such an alt out (`fitsStruct`) |
 | `loop-imbalance` | a `continue` hands back a different number of references than the loop had at its top (a local from outside the loop consumed, or leaked, per iteration) |
 | `over-consume` | a `case` field that owns nothing (borrowed from its scrutinee) is passed on or dropped without a `dup` |
 

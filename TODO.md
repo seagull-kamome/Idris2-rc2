@@ -936,13 +936,15 @@ bump a = modifyIORef r (+ cast a)     -- 拒否される
 
 ## 構造体ワーカーの結果への case: 残り (2026-12-05)
 
-`DualABI.structSites`が、構造体の幅を超える腕を落とすようになった(#417。それまでは Emit が落としていた)。残り:
+`DualABI.structSites`は、構造体の幅を超える腕を落とす(#417)。`rcexpr-lint`の`ret-width`が、
+「`RetN`の被検査値のcaseはNフィールドまでの腕だけを持つ」を検査する。残り:
 
-- 幅の判定(`fitsStruct`)は、`structAlt`が全部の腕を書き換えた**後**に掛かる。9フィールド以上の腕や、`structRC`が
-  失敗する腕が、到達しない(幅を超える)腕の中にあると、サイト全体が書き換わらずセルのまま残る。先に絞れば、
-  書き換えられるサイトが増える。ただし、どの関数のワーカーが構造体を保つかを決める`casedCallees`も、同じ順序に
-  揃える必要がある。測っていない。
-- 「`RRet n`の被検査値の case は、n フィールドまでの腕だけを持つ」という不変条件は、`rcexpr-lint`で検査していない
-  (`AGENT.md`の方針)。`.rcexpr`の parser が`RRet`をまだ読めない(`rc2/doc/struct-return.md`の「Pipeline placement」の
-  前の節)ので、まず parser に`RRet`のトークンを足す(`libs/rc2base/src/Language/RCExpr/Parser.idr`)。違反すると
-  C のコンパイルエラーになり、沈黙はしない。
+- **`default`の腕が被検査値を読むcase**: `structSites`は、`default`の腕が被検査値を読む(`_ -> drop [..., v]`など)と
+  書き換えない(`mentionedLocals mDef`の`guard`)。rc2-norepl の最終IR(2026-12-05)で、構造体ワーカーを持つ関数の
+  呼び出し442か所のうち、結果をすぐに`case`するのは53か所、うち35か所がこれで止まる(`TTImp.TTImp.getFnArgs`、
+  `Core.TT.Term.shrinkTerm`など。`Maybe`/`List`の「それ以外」の腕が、被検査値をdropする形)。
+  `default`が受ける残りのコンストラクタを腕に展開するか、構造体のdropをIRで表す必要がある。測っていない。
+  残りの18か所は、同じ値を複数回`case`するなどで、構造体のままでは扱えない。
+- 幅の判定(`fitsStruct`)を`structAlt`の前に掛ける案は、やらない。幅を超える腕や`structRC`が失敗する腕のせいで
+  書き換わらないサイトは、同じダンプで0件だった。やるなら`casedCallees`(`prunePlan`)も同じ順序に揃える必要があるが、
+  そこでは幅が決まっていない(`retLayouts`は`prunePlan`の後)。

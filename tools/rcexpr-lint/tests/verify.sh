@@ -37,6 +37,7 @@
 # `emptycase.rcexpr`: a case with no alternative (no default, or only a default: rc2 builds neither,
 # `RConCase`/`RConstCase` carry a proof of an alternative; a dump holding one means a pass left it or
 # the dump is an older rc2's) is reported, a case with an alt and a crash in its place are not.
+# `retwidth.rcexpr`: a case on a `RetN` struct has no alt with more than N fields (a struct worker's case is cut down to the struct's width, `DualABI.fitsStruct`); `Ret2:1=Int,Boxed` is read as width 2.
 # `fieldborrow.rcexpr` covers a case-alt field borrowing its
 # scrutinee's reference, including the exact shape of a real
 # use-after-free (a field read after its scrutinee was dropped).
@@ -97,6 +98,7 @@ check "stackcon.rcexpr (a constructor in the frame: fields borrowed, the alt of 
 check "typedcase.rcexpr (typed-constant case scrutinees are refcount-free)" "$TESTS_DIR/typedcase.rcexpr" 0
 check "immcast.rcexpr (a Boxed local bound to a cast to a small type is an immediate: its drops and its unconsumed end are no finding)" "$TESTS_DIR/immcast.rcexpr" 0
 check "emptycase.rcexpr (a case with no alternative, with or without a default, is an anomaly; the other shapes are not)" "$TESTS_DIR/emptycase.rcexpr" 1
+check "retwidth.rcexpr (a case on a RetN struct with an alt of more than N fields is an anomaly; a fitting one, a layout-suffixed Rep and a Boxed case are not)" "$TESTS_DIR/retwidth.rcexpr" 1
 check "leak.rcexpr (every leak-check finding fires)" "$TESTS_DIR/leak.rcexpr" 1
 check "borrow.rcexpr (borrow statistics, hand-counted)" "$TESTS_DIR/borrow.rcexpr" 0 --borrow-stats
 check "borrowtail.rcexpr (tail-blocked parameters, hand-counted)" "$TESTS_DIR/borrowtail.rcexpr" 0 --borrow-tail-stats

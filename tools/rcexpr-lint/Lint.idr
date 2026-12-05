@@ -67,7 +67,7 @@ data Consumer
 public export
 data AnomalyKind = UseAfterFree | DoubleDrop
                  | Leak | TokenLeak | OverConsume | LoopImbalance | BranchImbalance
-                 | EmptyCase
+                 | EmptyCase | RetWidth
                  | Unknown String
                  -- `Leak`'s walk reports what it saw as well as what it found, for
                  -- `Borrow`: a reference spent (and how many the local still owns
@@ -86,6 +86,7 @@ Show AnomalyKind where
   show LoopImbalance = "loop-imbalance"
   show BranchImbalance = "branch-imbalance"
   show EmptyCase = "empty-case"
+  show RetWidth = "ret-width"
   show (Unknown what) = "unknown " ++ what
   show (Spent _ _ _ _) = "spent"
   show (Duped _ _) = "duped"
@@ -146,6 +147,45 @@ emptyCase : String -> RCLocal -> List a -> Maybe b -> List Anomaly
 emptyCase dn sc [] Nothing = [MkAnomaly dn EmptyCase (case sc of RVar i => i; _ => 0) "case with no alternatives"]
 emptyCase dn sc [] (Just _) = [MkAnomaly dn EmptyCase (case sc of RVar i => i; _ => 0) "case with a default and no alternative"]
 emptyCase _ _ (_ :: _) _ = []
+
+||| The width `N` of a by-value struct Rep, spelled `RetN` or `RetN:layout` (`Compiler.RC2.Pretty`).
+retWidth : RRep -> Maybe Nat
+retWidth (NativeRep s) = case unpack s of
+    'R' :: 'e' :: 't' :: rest =>
+        let (ds, after) = span isDigit rest
+        in if null ds || not (null after || take 1 after == [':']) then Nothing
+           else Just (cast (the Integer (cast (pack ds))))
+    _ => Nothing
+retWidth Boxed = Nothing
+
+||| A `case` on a struct a worker returns (`Ret<N>`) has no alternative with more than `N` fields: the
+||| struct has no room for them, so the C would name a member that does not exist (`DualABI.structSites`
+||| leaves such an alt out, `fitsStruct`). `widths` is the struct locals in scope and their width.
+retWidthWalk : String -> SortedMap Int Nat -> RCExp -> List Anomaly
+retWidthWalk dn ws (RLetIn v rep value body) =
+    retWidthWalk dn ws value
+    ++ retWidthWalk dn (maybe ws (\n => insert v n ws) (retWidth rep)) body
+retWidthWalk dn ws (RCmp _ _ _ t f) = retWidthWalk dn ws t ++ retWidthWalk dn ws f
+retWidthWalk dn ws (RConCaseNode sc alts mDef) =
+    let tooWide = case sc of
+            RVar s => case lookup s ws of
+                Just n => [MkAnomaly dn RetWidth s ("alt " ++ a.conName ++ " has " ++ show (length a.args)
+                                                    ++ " fields, the struct is " ++ show n ++ " wide")
+                          | a <- alts, length a.args > n]
+                Nothing => []
+            _ => []
+    in tooWide ++ concatMap (\a => retWidthWalk dn ws a.altBody) alts ++ maybe [] (retWidthWalk dn ws) mDef
+retWidthWalk dn ws (RConstCaseNode _ alts mDef) =
+    concatMap (\a => retWidthWalk dn ws a.altBody) alts ++ maybe [] (retWidthWalk dn ws) mDef
+retWidthWalk dn ws (RDupNode _ _ b) = retWidthWalk dn ws b
+retWidthWalk dn ws (RDropNode _ b) = retWidthWalk dn ws b
+retWidthWalk dn ws (RFreeNode _ b) = retWidthWalk dn ws b
+retWidthWalk dn ws (RReleaseReuseNode _ b) = retWidthWalk dn ws b
+retWidthWalk dn ws (RReuseOfferNode _ _ _ b) = retWidthWalk dn ws b
+retWidthWalk dn ws (RLoopNode _ _ _ b) = retWidthWalk dn ws b
+retWidthWalk dn ws (RJoinNode _ _ s b) = retWidthWalk dn ws s ++ retWidthWalk dn ws b
+retWidthWalk dn ws (RMemoizeNode _ _ b) = retWidthWalk dn ws b
+retWidthWalk _ _ _ = []
 
 checkReads : String -> String -> OwnState -> List RCLocal -> List Anomaly
 checkReads defName ctx st = concatMap (checkRead defName ctx st)
@@ -416,8 +456,9 @@ export
 lintDef : String -> RCDef -> List Anomaly
 lintDef name (RCFun args _ _ body) =
     let initial = foldl (\s, (i, r) => if isBoxedRep r then insert i (owning 1) s else s) (the OwnState empty) args
-    in snd (walk name (seedImmediates body initial) body)
-lintDef name (RCErrorDef body) = snd (walk name (seedImmediates body (the OwnState empty)) body)
+        widths : SortedMap Int Nat := fromList (mapMaybe (\(i, r) => map (\n => (i, n)) (retWidth r)) args)
+    in snd (walk name (seedImmediates body initial) body) ++ retWidthWalk name widths body
+lintDef name (RCErrorDef body) = snd (walk name (seedImmediates body (the OwnState empty)) body) ++ retWidthWalk name empty body
 lintDef _ (RCCon _ _ _) = []
 lintDef _ (RCForeign _) = []
 
