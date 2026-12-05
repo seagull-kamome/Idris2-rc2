@@ -939,12 +939,26 @@ bump a = modifyIORef r (+ cast a)     -- 拒否される
 `DualABI.structSites`は、構造体の幅を超える腕を落とす(#417)。`rcexpr-lint`の`ret-width`が、
 「`RetN`の被検査値のcaseはNフィールドまでの腕だけを持つ」を検査する。残り:
 
-- **`default`の腕が被検査値を読むcase**: `structSites`は、`default`の腕が被検査値を読む(`_ -> drop [..., v]`など)と
-  書き換えない(`mentionedLocals mDef`の`guard`)。rc2-norepl の最終IR(2026-12-05)で、構造体ワーカーを持つ関数の
-  呼び出し442か所のうち、結果をすぐに`case`するのは53か所、うち35か所がこれで止まる(`TTImp.TTImp.getFnArgs`、
-  `Core.TT.Term.shrinkTerm`など。`Maybe`/`List`の「それ以外」の腕が、被検査値をdropする形)。
-  `default`が受ける残りのコンストラクタを腕に展開するか、構造体のdropをIRで表す必要がある。測っていない。
-  残りの18か所は、同じ値を複数回`case`するなどで、構造体のままでは扱えない。
-- 幅の判定(`fitsStruct`)を`structAlt`の前に掛ける案は、やらない。幅を超える腕や`structRC`が失敗する腕のせいで
+- **`default`の腕が被検査値を読むcase: 測ったので、やらない(2026-12-05)**: `structSites`は、`default`の腕が被検査値を
+  読む(`_ -> drop [..., v]`)と書き換えない(`mentionedLocals mDef`の`guard`)。rc2-norepl の最終IRで、構造体ワーカーを
+  持つ関数の呼び出し442か所のうち、結果をすぐに`case`するのは53か所、うち36か所がこれで止まる。どれも結果は
+  `Maybe`/`List`/`Either`で、腕は中身を持つコンストラクタ1つ、`default`は被検査値をdropするだけ(35か所は
+  `Nothing`/`Nil`を受ける。1か所は`Either`の`Left`で、フィールドのdropが要る)。
+  - 直すなら、`retLayouts`が持つ関数ごとの全タグのフィールド数を`structSites`へ渡し、`default`が受けるタグが
+    すべてフィールド0ならそのdropを消す(フィールドがあるタグは明示した腕に展開してdropする)。
+  - 効果は小さい。`rcexpr-lint`のビルド(型検査とbackend、`callgrind`で134.8G命令)で、36か所を含む関数の呼び出しは
+    合わせて約143万回(135万回は`Lexer.Tokenizer`の`getNext`から`scan`を呼ぶ1か所、`SortedMap.lookup`の9か所は
+    約2.8万回)。1回あたり60〜100命令(見積もり)として、全体の0.1%以下。構造体のまま`case`している7,845か所に
+    対して36か所(0.5%)。
+  - 残りの17か所は、同じ値を複数回`case`するなどで、構造体のままでは扱えない。
+- **`NULL`と判っている`drop`を消す案も、やらない(2026-12-05)**: 上と同じビルドで、生成Cの`drop`は16.9億回、
+  うち`NULL`が1.20億回(7.1%)、即値が3.0億回(17.9%)。`NULL`への`drop`を1回2〜3命令とすると、全部を
+  コンパイル時に消せても0.3G(0.2〜0.3%)が上限。しかも多くはコンパイル時に判らない: 上位50行が`NULL`の
+  `drop`の67%で、見た上位10行の対象は、呼び出し元しだいで`NULL`になる引数、コンストラクタのフィールドの
+  読み出し、分岐の片方だけで`NULL`になる局所だった。最終IRで静的に判る形(消去される腕での自分の被検査値の`drop`、
+  `[__]`/`[erased]`/`[world]`を束縛した局所の`drop`)は0件で、rc2はすでに落としている。残るのは、
+  `NULL`を返すIOプリミティブの結果(`writeIORef`など)だが、IRに戻り値の型が無いので判らない。
+  計測は、`drop`のヘッダを差し替えた計測版のC(`__LINE__`で行ごとに数える)と`callgrind`。
+- 幅の判定(`fitsStruct`)を`structAlt`の前に掛ける案も、やらない。幅を超える腕や`structRC`が失敗する腕のせいで
   書き換わらないサイトは、同じダンプで0件だった。やるなら`casedCallees`(`prunePlan`)も同じ順序に揃える必要があるが、
   そこでは幅が決まっていない(`retLayouts`は`prunePlan`の後)。
