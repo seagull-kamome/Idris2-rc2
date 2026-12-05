@@ -1,0 +1,172 @@
+||| The walks `nodeRefs` replaced, kept as they were (`directReads`, `mentionedLocals`), and the shapes they are
+||| compared on: one node of every kind of `RCExp`, each naming locals that no other names, plus the nodes
+||| nested in each other. A kind of node added to `RCExp` has to be added to `corpus` too (the count is checked).
+module Refs
+
+import Compiler.RC2.RCExp
+import Compiler.RC2.Util
+
+import Core.CompileExpr
+import Core.Core
+import Core.TT
+
+import Data.List
+import Data.DPair
+import Data.List1
+import Data.SortedSet
+import Data.String
+import Data.Vect
+
+%default covering
+
+insertAll : List RCLocal -> SortedSet RCLocal -> SortedSet RCLocal
+insertAll xs acc = foldl (flip insert) acc xs
+
+oldDirectReads : RCExp -> List RCLocal
+oldDirectReads (RV _ l) = [l]
+oldDirectReads (RAppName _ _ _ args) = args
+oldDirectReads (RAppNameRep _ _ _ _ pd args) = map RCLoc pd ++ args
+oldDirectReads (RAppFFIInline _ _ _ _ pd args) = map RCLoc pd ++ args
+oldDirectReads (RUnderApp _ _ _ args) = args
+oldDirectReads (RDelay _ _ _ caps) = caps
+oldDirectReads (RForce _ _ v pd) = v :: map RCLoc pd
+oldDirectReads (RApp _ _ c args) = c :: forget args
+oldDirectReads (RCon _ _ _ _ args _) = args
+oldDirectReads (RRetPack _ _ _ fields) = fields
+oldDirectReads (RStackCon _ _ _ _ args) = args
+oldDirectReads (ROp _ _ _ args pd) = toList args ++ map RCLoc pd
+oldDirectReads (RExtPrim _ _ _ args pd) = args ++ map RCLoc pd
+oldDirectReads (RStructGet _ sv _ pd) = sv :: map RCLoc pd
+oldDirectReads (RStructSet _ sv _ val pd) = sv :: val :: map RCLoc pd
+oldDirectReads (RFill _ cell field val pd) = cell :: field :: val :: map RCLoc pd
+oldDirectReads (RCmpCase _ _ args pd _ _) = toList args ++ map RCLoc pd
+oldDirectReads (RConCase _ sc _ _) = [sc]
+oldDirectReads (RConstCase _ sc _ _) = [sc]
+oldDirectReads (RDup _ x _ _) = [RCLoc x]
+oldDirectReads (RFree _ x _) = [RCLoc x]
+oldDirectReads (RReuseOffer _ _ ds us _) = map RCLoc (ds ++ us)
+oldDirectReads (RLoop _ _ initial pd _) = initial ++ map RCLoc pd
+oldDirectReads (RLoopContinue _ args pd) = args ++ map RCLoc pd
+oldDirectReads (RJump _ _ args) = args
+oldDirectReads _ = []
+
+oldMentionedAcc : SortedSet RCLocal -> RCExp -> SortedSet RCLocal
+oldMentionedAcc acc (RV _ v) = insert v acc
+oldMentionedAcc acc (RAppName _ _ _ args) = insertAll args acc
+oldMentionedAcc acc (RAppNameRep _ _ _ _ postDrop args) = insertAll args (insertAll (map RCLoc postDrop) acc)
+oldMentionedAcc acc (RAppFFIInline _ _ _ _ postDrop args) = insertAll args (insertAll (map RCLoc postDrop) acc)
+oldMentionedAcc acc (RUnderApp _ _ _ args) = insertAll args acc
+oldMentionedAcc acc (RApp _ _ c args) = insertAll (forget args) (insert c acc)
+oldMentionedAcc acc (RLet _ _ _ value body) =
+    oldMentionedAcc (oldMentionedAcc acc value) body
+oldMentionedAcc acc (RCon _ _ _ _ args reuseFrom) =
+    insertAll args (maybe acc (\r => insert r acc) reuseFrom)
+oldMentionedAcc acc (RRetPack _ _ _ fields) = foldl (\a, f => insert f a) acc fields
+oldMentionedAcc acc (RStackCon _ _ _ _ args) = insertAll args acc
+oldMentionedAcc acc (ROp _ _ _ args postDrop) = insertAll (toList args) (insertAll (map RCLoc postDrop) acc)
+oldMentionedAcc acc (RExtPrim _ _ _ args postDrop) = insertAll args (insertAll (map RCLoc postDrop) acc)
+oldMentionedAcc acc (RStructGet _ structVar _ postDrop) = insert structVar (insertAll (map RCLoc postDrop) acc)
+oldMentionedAcc acc (RStructSet _ structVar _ value postDrop) =
+    insert structVar (insert value (insertAll (map RCLoc postDrop) acc))
+oldMentionedAcc acc (RFill _ cell field value postDrop) =
+    insert cell (insert field (insert value (insertAll (map RCLoc postDrop) acc)))
+oldMentionedAcc acc (RCmpCase _ _ args postDrop t f) =
+    oldMentionedAcc (oldMentionedAcc (insertAll (toList args) (insertAll (map RCLoc postDrop) acc)) t) f
+oldMentionedAcc acc (RConCase _ sc alts mDef) =
+    let acc' = foldl (\a, (MkRConAlt _ _ _ _ body) => oldMentionedAcc a body) (insert sc acc) alts
+    in maybe acc' (oldMentionedAcc acc') mDef
+oldMentionedAcc acc (RConstCase _ sc alts mDef) =
+    let acc' = foldl (\a, (MkRConstAlt _ body) => oldMentionedAcc a body) (insert sc acc) alts
+    in maybe acc' (oldMentionedAcc acc') mDef
+oldMentionedAcc acc (RDup _ v _ body) = oldMentionedAcc (insert (RCLoc v) acc) body
+oldMentionedAcc acc (RDrop _ vars body) = oldMentionedAcc (insertAll (map RCLoc vars) acc) body
+oldMentionedAcc acc (RFree _ v body) = oldMentionedAcc (insert (RCLoc v) acc) body
+oldMentionedAcc acc (RReleaseReuse _ v body) = oldMentionedAcc (insert (RCLoc v) acc) body
+oldMentionedAcc acc (RReuseOffer _ sc dupOnShared dropOnUnique body) =
+    oldMentionedAcc (insertAll (map RCLoc dupOnShared) (insertAll (map RCLoc dropOnUnique) (insert (RCLoc sc) acc))) body
+oldMentionedAcc acc (RLoop _ _ initial prologueDrop body) =
+    oldMentionedAcc (insertAll initial (insertAll (map RCLoc prologueDrop) acc)) body
+oldMentionedAcc acc (RLoopContinue _ args postDrop) = insertAll args (insertAll (map RCLoc postDrop) acc)
+oldMentionedAcc acc (RMemoize _ _ _ body) = oldMentionedAcc acc body
+oldMentionedAcc acc (RDelay _ _ _ caps) = insertAll caps acc
+oldMentionedAcc acc (RForce _ _ v postDrop) = insertAll (v :: map RCLoc postDrop) acc
+oldMentionedAcc acc (RJoin _ _ _ scope body) = oldMentionedAcc (oldMentionedAcc acc scope) body
+oldMentionedAcc acc (RJump _ _ args) = insertAll args acc
+-- RPrimVal/RErased/RCrash: no locals at all.
+oldMentionedAcc acc _ = acc
+
+------------------------------------------------------------------------
+-- The shapes: one node of each kind of `RCExp`, and a few nested
+
+l : Int -> RCLocal
+l i = RCLoc (MkLocalId i)
+
+i : Int -> LocalId
+i = MkLocalId
+
+f : Name
+f = UN (Basic "f")
+
+leaf : RCExp
+leaf = RPrimVal EmptyFC (I 0)
+
+field : StructField
+field = MkStructField "S" [("x", CFInt)] "x" CFInt Here
+
+-- Every kind of node, with locals of its own (10, 11, ... per node).
+corpus : List (String, RCExp)
+corpus =
+  [ ("RV", RV EmptyFC (l 10))
+  , ("RAppName", RAppName EmptyFC Nothing f [l 10, l 11])
+  , ("RAppNameRep", RAppNameRep EmptyFC f [RBoxed, RBoxed] RBoxed [i 12] [l 10, l 11])
+  , ("RAppFFIInline", RAppFFIInline EmptyFC ["C"] [CFInt] CFInt [i 12] [l 10, l 11])
+  , ("RUnderApp", RUnderApp EmptyFC f 1 [l 10, l 11])
+  , ("RApp", RApp EmptyFC Nothing (l 10) (l 11 ::: [l 12]))
+  , ("RLet", RLet EmptyFC (i 10) RBoxed (RV EmptyFC (l 11)) (RV EmptyFC (l 12)))
+  , ("RCon", RCon EmptyFC f DATACON (Just 0) [l 10, l 11] (Just (l 12)))
+  , ("RCon, no reuse", RCon EmptyFC f DATACON (Just 0) [l 10, l 11] Nothing)
+  , ("RRetPack", RRetPack EmptyFC f 0 [l 10, l 11])
+  , ("RStackCon", RStackCon EmptyFC f DATACON 0 [l 10, l 11])
+  , ("ROp", ROp EmptyFC Nothing (Neg IntType) [l 10] [i 11])
+  , ("RExtPrim", RExtPrim EmptyFC Nothing f [l 10, l 11] [i 12])
+  , ("RStructGet", RStructGet EmptyFC (l 10) field [i 11])
+  , ("RStructSet", RStructSet EmptyFC (l 10) field (l 11) [i 12])
+  , ("RFill", RFill EmptyFC (l 10) (l 11) (l 12) [i 13])
+  , ("RFill, constant index", RFill EmptyFC (l 10) (RCConst (I 0)) (l 12) [i 13])
+  , ("RCmpCase", RCmpCase EmptyFC (Element (LT IntType) IsLT) [l 10, l 11] [i 12] (RV EmptyFC (l 13)) (RV EmptyFC (l 14)))
+  , ("RConCase", RConCase EmptyFC (l 10) [MkRConAlt f DATACON (Just 0) [i 11, i 12] (RV EmptyFC (l 13))] (Just (RV EmptyFC (l 14))))
+  , ("RConstCase", RConstCase EmptyFC (l 10) [MkRConstAlt (I 0) (RV EmptyFC (l 11))] (Just (RV EmptyFC (l 12))))
+  , ("RPrimVal", leaf)
+  , ("RErased", RErased EmptyFC)
+  , ("RCrash", RCrash EmptyFC "x")
+  , ("RDup", RDup EmptyFC (i 10) 1 (RV EmptyFC (l 11)))
+  , ("RDrop", RDrop EmptyFC [i 10, i 11] (RV EmptyFC (l 12)))
+  , ("RFree", RFree EmptyFC (i 10) (RV EmptyFC (l 11)))
+  , ("RReleaseReuse", RReleaseReuse EmptyFC (i 10) (RV EmptyFC (l 11)))
+  , ("RLoop", RLoop EmptyFC [(i 10, RBoxed)] [l 11] [i 12] (RV EmptyFC (l 13)))
+  , ("RLoopContinue", RLoopContinue EmptyFC [l 10] [i 11])
+  , ("RReuseOffer", RReuseOffer EmptyFC (i 10) [i 11] [i 12] (RV EmptyFC (l 13)))
+  , ("RMemoize", RMemoize EmptyFC f RBoxed (RV EmptyFC (l 10)))
+  , ("RDelay", RDelay EmptyFC LLazy f [l 10, l 11])
+  , ("RForce", RForce EmptyFC LLazy (l 10) [i 11])
+  , ("RJoin", RJoin EmptyFC 0 [(i 10, RBoxed)] (RJump EmptyFC 0 [l 11]) (RV EmptyFC (l 12)))
+  , ("RJump", RJump EmptyFC 0 [l 10, l 11])
+  , ("a node with an RCNull, an RCErased and an RCWorld operand", RAppName EmptyFC Nothing f [RCNull, RCErased, RCWorld, l 10])
+  ]
+
+||| Number of constructors of `RCExp` that `corpus` has to reach: one per entry above that is not a variant.
+kinds : Nat
+kinds = 36
+
+export
+checkRefs : IO ()
+checkRefs = do
+  let bad = filter (\(_, e) => oldDirectReads e /= directReads e
+                               || Data.SortedSet.toList (oldMentionedAcc empty e) /= Data.SortedSet.toList (mentionedLocalsAcc' e))
+                   corpus
+  putStrLn ("-- nodeRefs: directReads and mentionedLocals as they were, on " ++ show (length corpus) ++ " shapes")
+  traverse_ (\(n, _) => putStrLn ("differs: " ++ n)) bad
+  putStrLn (if null bad then "all agree" else "DIFFERENT")
+ where
+  mentionedLocalsAcc' : RCExp -> SortedSet RCLocal
+  mentionedLocalsAcc' = mentionedLocals

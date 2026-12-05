@@ -1,3 +1,5 @@
+-- nodeRefs: directReads and mentionedLocals as they were, on 36 shapes
+all agree
 -- mkConCase
 two alts and a default: case [A,B] default=yes
 an alt, no default: case [A] default=no

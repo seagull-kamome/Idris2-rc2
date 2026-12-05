@@ -9,6 +9,7 @@ module Main
 -- `structSites` (`DualABI`, the pass that rewrites such a `case`) builds its case with it. Run by `run.sh`; the
 -- output is compared with `unit.expected`.
 
+import Refs
 import Compiler.RC2.DualABI
 import Compiler.RC2.RCExp
 import Compiler.RC2.Util
@@ -82,6 +83,7 @@ site name rep body =
 
 main : IO ()
 main = do
+  checkRefs
   putStrLn "-- mkConCase"
   check "two alts and a default" (mkConCase EmptyFC sc [alt "A" 0 1, alt "B" 1 2] (Just (value 7)))
   check "an alt, no default" (mkConCase EmptyFC sc [alt "A" 0 1] Nothing)

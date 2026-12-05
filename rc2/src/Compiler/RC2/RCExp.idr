@@ -723,6 +723,93 @@ freeLocalsR (RJoin _ _ params scope body) =
 freeLocalsR (RJump _ _ args) = fromList args
 freeLocalsR _ = empty
 
+export
+children : RCExp -> List RCExp
+children (RLet _ _ _ value body) = [value, body]
+children (RCmpCase _ _ _ _ t f) = [t, f]
+children (RConCase _ _ alts mDef) = map (\(MkRConAlt _ _ _ _ b) => b) alts ++ maybe [] pure mDef
+children (RConstCase _ _ alts mDef) = map (\(MkRConstAlt _ b) => b) alts ++ maybe [] pure mDef
+children (RDup _ _ _ k) = [k]
+children (RDrop _ _ k) = [k]
+children (RFree _ _ k) = [k]
+children (RReleaseReuse _ _ k) = [k]
+children (RReuseOffer _ _ _ _ k) = [k]
+children (RLoop _ _ _ _ k) = [k]
+children (RMemoize _ _ _ k) = [k]
+children (RJoin _ _ _ scope body) = [scope, body]
+children _ = []
+
+
+||| Why a node names a local. The walks that ask "is this local mentioned?" differ in which of these they
+||| count, and the difference is mostly the phase they run in: before RC annotation (`ConstFold`,
+||| `SpecClosure`, `LazyFold`, ...) a node has only `Operand`s, while after it the ownership kinds exist
+||| too. Saying which kinds a walk counts, in one place (`nodeRefs`), keeps a new node kind from being missed
+||| by some of them, and a walk that counts the wrong kinds for its phase from being written by accident.
+public export
+data RefKind
+  = ||| a value the node reads: an argument, a field, a scrutinee, the callee of an `apply`, a capture, a
+    ||| loop or jump argument
+    Operand
+  | ||| an entry of a `postDrop` or `prologueDrop`: read, then released by the node itself
+    PostDrop
+  | ||| the local of an `RDup`
+    DupOf
+  | ||| the locals of an `RDrop`
+    DropOf
+  | ||| the local of an `RFree`
+    FreeOf
+  | ||| the local of an `RReleaseReuse`
+    ReleaseOf
+  | ||| the scrutinee of an `RReuseOffer`
+    OfferScrutinee
+  | ||| an `RReuseOffer`'s `dupOnShared`
+    OfferDup
+  | ||| an `RReuseOffer`'s `dropOnUnique`
+    OfferDrop
+  | ||| the cell an `RCon` reuses (`reuse=`)
+    ReuseFrom
+
+||| The locals `e` itself names (not its children's), each with why. The one place that lists, node by
+||| node, where locals sit: no clause is a catch-all, so a node kind added to `RCExp` is a compile error here
+||| until it says where its locals are. The order within a node is the order `directReads` has always
+||| returned them in.
+export
+nodeRefs : RCExp -> List (RefKind, RCLocal)
+nodeRefs (RV _ l) = [(Operand, l)]
+nodeRefs (RAppName _ _ _ args) = map (Operand,) args
+nodeRefs (RAppNameRep _ _ _ _ pd args) = map ((PostDrop,) . RCLoc) pd ++ map (Operand,) args
+nodeRefs (RAppFFIInline _ _ _ _ pd args) = map ((PostDrop,) . RCLoc) pd ++ map (Operand,) args
+nodeRefs (RUnderApp _ _ _ args) = map (Operand,) args
+nodeRefs (RApp _ _ c args) = (Operand, c) :: map (Operand,) (forget args)
+nodeRefs (RLet {}) = []
+nodeRefs (RCon _ _ _ _ args reuseFrom) = map (Operand,) args ++ maybe [] (\r => [(ReuseFrom, r)]) reuseFrom
+nodeRefs (RRetPack _ _ _ fields) = map (Operand,) fields
+nodeRefs (RStackCon _ _ _ _ args) = map (Operand,) args
+nodeRefs (ROp _ _ _ args pd) = map (Operand,) (toList args) ++ map ((PostDrop,) . RCLoc) pd
+nodeRefs (RExtPrim _ _ _ args pd) = map (Operand,) args ++ map ((PostDrop,) . RCLoc) pd
+nodeRefs (RStructGet _ sv _ pd) = (Operand, sv) :: map ((PostDrop,) . RCLoc) pd
+nodeRefs (RStructSet _ sv _ val pd) = (Operand, sv) :: (Operand, val) :: map ((PostDrop,) . RCLoc) pd
+nodeRefs (RFill _ cell field val pd) = (Operand, cell) :: (Operand, field) :: (Operand, val) :: map ((PostDrop,) . RCLoc) pd
+nodeRefs (RCmpCase _ _ args pd _ _) = map (Operand,) (toList args) ++ map ((PostDrop,) . RCLoc) pd
+nodeRefs (RConCase _ sc _ _) = [(Operand, sc)]
+nodeRefs (RConstCase _ sc _ _) = [(Operand, sc)]
+nodeRefs (RPrimVal {}) = []
+nodeRefs (RErased _) = []
+nodeRefs (RCrash {}) = []
+nodeRefs (RDup _ x _ _) = [(DupOf, RCLoc x)]
+nodeRefs (RDrop _ vs _) = map ((DropOf,) . RCLoc) vs
+nodeRefs (RFree _ x _) = [(FreeOf, RCLoc x)]
+nodeRefs (RReleaseReuse _ x _) = [(ReleaseOf, RCLoc x)]
+nodeRefs (RLoop _ _ initial pd _) = map (Operand,) initial ++ map ((PostDrop,) . RCLoc) pd
+nodeRefs (RLoopContinue _ args pd) = map (Operand,) args ++ map ((PostDrop,) . RCLoc) pd
+nodeRefs (RReuseOffer _ sc ds us _) =
+    (OfferScrutinee, RCLoc sc) :: map ((OfferDup,) . RCLoc) ds ++ map ((OfferDrop,) . RCLoc) us
+nodeRefs (RMemoize {}) = []
+nodeRefs (RDelay _ _ _ caps) = map (Operand,) caps
+nodeRefs (RForce _ _ v pd) = (Operand, v) :: map ((PostDrop,) . RCLoc) pd
+nodeRefs (RJoin {}) = []
+nodeRefs (RJump _ _ args) = map (Operand,) args
+
 ||| `insert` every element of `xs`, one at a time, into `acc` -- never
 ||| `union (fromList xs) acc`, see `mentionedLocalsAcc`'s own note on
 ||| which way round `Data.SortedSet.union` actually copies.
@@ -738,49 +825,8 @@ insertAll xs acc = foldl (flip insert) acc xs
 ||| at every level, which over a long ANF `RLet` chain is quadratic.
 ||| Inserting into a single accumulator has no merge step at all.
 mentionedLocalsAcc : SortedSet RCLocal -> RCExp -> SortedSet RCLocal
-mentionedLocalsAcc acc (RV _ v) = insert v acc
-mentionedLocalsAcc acc (RAppName _ _ _ args) = insertAll args acc
-mentionedLocalsAcc acc (RAppNameRep _ _ _ _ postDrop args) = insertAll args (insertAll (map RCLoc postDrop) acc)
-mentionedLocalsAcc acc (RAppFFIInline _ _ _ _ postDrop args) = insertAll args (insertAll (map RCLoc postDrop) acc)
-mentionedLocalsAcc acc (RUnderApp _ _ _ args) = insertAll args acc
-mentionedLocalsAcc acc (RApp _ _ c args) = insertAll (forget args) (insert c acc)
-mentionedLocalsAcc acc (RLet _ _ _ value body) =
-    mentionedLocalsAcc (mentionedLocalsAcc acc value) body
-mentionedLocalsAcc acc (RCon _ _ _ _ args reuseFrom) =
-    insertAll args (maybe acc (\r => insert r acc) reuseFrom)
-mentionedLocalsAcc acc (RRetPack _ _ _ fields) = foldl (\a, f => insert f a) acc fields
-mentionedLocalsAcc acc (RStackCon _ _ _ _ args) = insertAll args acc
-mentionedLocalsAcc acc (ROp _ _ _ args postDrop) = insertAll (toList args) (insertAll (map RCLoc postDrop) acc)
-mentionedLocalsAcc acc (RExtPrim _ _ _ args postDrop) = insertAll args (insertAll (map RCLoc postDrop) acc)
-mentionedLocalsAcc acc (RStructGet _ structVar _ postDrop) = insert structVar (insertAll (map RCLoc postDrop) acc)
-mentionedLocalsAcc acc (RStructSet _ structVar _ value postDrop) =
-    insert structVar (insert value (insertAll (map RCLoc postDrop) acc))
-mentionedLocalsAcc acc (RFill _ cell field value postDrop) =
-    insert cell (insert field (insert value (insertAll (map RCLoc postDrop) acc)))
-mentionedLocalsAcc acc (RCmpCase _ _ args postDrop t f) =
-    mentionedLocalsAcc (mentionedLocalsAcc (insertAll (toList args) (insertAll (map RCLoc postDrop) acc)) t) f
-mentionedLocalsAcc acc (RConCase _ sc alts mDef) =
-    let acc' = foldl (\a, (MkRConAlt _ _ _ _ body) => mentionedLocalsAcc a body) (insert sc acc) alts
-    in maybe acc' (mentionedLocalsAcc acc') mDef
-mentionedLocalsAcc acc (RConstCase _ sc alts mDef) =
-    let acc' = foldl (\a, (MkRConstAlt _ body) => mentionedLocalsAcc a body) (insert sc acc) alts
-    in maybe acc' (mentionedLocalsAcc acc') mDef
-mentionedLocalsAcc acc (RDup _ v _ body) = mentionedLocalsAcc (insert (RCLoc v) acc) body
-mentionedLocalsAcc acc (RDrop _ vars body) = mentionedLocalsAcc (insertAll (map RCLoc vars) acc) body
-mentionedLocalsAcc acc (RFree _ v body) = mentionedLocalsAcc (insert (RCLoc v) acc) body
-mentionedLocalsAcc acc (RReleaseReuse _ v body) = mentionedLocalsAcc (insert (RCLoc v) acc) body
-mentionedLocalsAcc acc (RReuseOffer _ sc dupOnShared dropOnUnique body) =
-    mentionedLocalsAcc (insertAll (map RCLoc dupOnShared) (insertAll (map RCLoc dropOnUnique) (insert (RCLoc sc) acc))) body
-mentionedLocalsAcc acc (RLoop _ _ initial prologueDrop body) =
-    mentionedLocalsAcc (insertAll initial (insertAll (map RCLoc prologueDrop) acc)) body
-mentionedLocalsAcc acc (RLoopContinue _ args postDrop) = insertAll args (insertAll (map RCLoc postDrop) acc)
-mentionedLocalsAcc acc (RMemoize _ _ _ body) = mentionedLocalsAcc acc body
-mentionedLocalsAcc acc (RDelay _ _ _ caps) = insertAll caps acc
-mentionedLocalsAcc acc (RForce _ _ v postDrop) = insertAll (v :: map RCLoc postDrop) acc
-mentionedLocalsAcc acc (RJoin _ _ _ scope body) = mentionedLocalsAcc (mentionedLocalsAcc acc scope) body
-mentionedLocalsAcc acc (RJump _ _ args) = insertAll args acc
--- RPrimVal/RErased/RCrash: no locals at all.
-mentionedLocalsAcc acc _ = acc
+mentionedLocalsAcc acc e =
+    foldl mentionedLocalsAcc (insertAll (map snd (nodeRefs e)) acc) (children e)
 
 ||| Every `RCLocal` named in a *use* position anywhere in `e` --
 ||| `freeLocalsR` without the binder subtraction, and without its
@@ -1124,48 +1170,14 @@ foldRCNamesD _  (MkRCForeign _ _ _)  = neutral
 ||| `releaseReuse`, a constructor's `reuse=`).
 export
 directReads : RCExp -> List RCLocal
-directReads (RV _ l) = [l]
-directReads (RAppName _ _ _ args) = args
-directReads (RAppNameRep _ _ _ _ pd args) = map RCLoc pd ++ args
-directReads (RAppFFIInline _ _ _ _ pd args) = map RCLoc pd ++ args
-directReads (RUnderApp _ _ _ args) = args
-directReads (RDelay _ _ _ caps) = caps
-directReads (RForce _ _ v pd) = v :: map RCLoc pd
-directReads (RApp _ _ c args) = c :: forget args
-directReads (RCon _ _ _ _ args _) = args
-directReads (RRetPack _ _ _ fields) = fields
-directReads (RStackCon _ _ _ _ args) = args
-directReads (ROp _ _ _ args pd) = toList args ++ map RCLoc pd
-directReads (RExtPrim _ _ _ args pd) = args ++ map RCLoc pd
-directReads (RStructGet _ sv _ pd) = sv :: map RCLoc pd
-directReads (RStructSet _ sv _ val pd) = sv :: val :: map RCLoc pd
-directReads (RFill _ cell field val pd) = cell :: field :: val :: map RCLoc pd
-directReads (RCmpCase _ _ args pd _ _) = toList args ++ map RCLoc pd
-directReads (RConCase _ sc _ _) = [sc]
-directReads (RConstCase _ sc _ _) = [sc]
-directReads (RDup _ x _ _) = [RCLoc x]
-directReads (RFree _ x _) = [RCLoc x]
-directReads (RReuseOffer _ _ ds us _) = map RCLoc (ds ++ us)
-directReads (RLoop _ _ initial pd _) = initial ++ map RCLoc pd
-directReads (RLoopContinue _ args pd) = args ++ map RCLoc pd
-directReads (RJump _ _ args) = args
-directReads _ = []
-
-export
-children : RCExp -> List RCExp
-children (RLet _ _ _ value body) = [value, body]
-children (RCmpCase _ _ _ _ t f) = [t, f]
-children (RConCase _ _ alts mDef) = map (\(MkRConAlt _ _ _ _ b) => b) alts ++ maybe [] pure mDef
-children (RConstCase _ _ alts mDef) = map (\(MkRConstAlt _ b) => b) alts ++ maybe [] pure mDef
-children (RDup _ _ _ k) = [k]
-children (RDrop _ _ k) = [k]
-children (RFree _ _ k) = [k]
-children (RReleaseReuse _ _ k) = [k]
-children (RReuseOffer _ _ _ _ k) = [k]
-children (RLoop _ _ _ _ k) = [k]
-children (RMemoize _ _ _ k) = [k]
-children (RJoin _ _ _ scope body) = [scope, body]
-children _ = []
+directReads e = mapMaybe (\(k, l) => if isRead k then Just l else Nothing) (nodeRefs e)
+  where
+    isRead : RefKind -> Bool
+    isRead DropOf = False
+    isRead ReleaseOf = False
+    isRead OfferScrutinee = False
+    isRead ReuseFrom = False
+    isRead _ = True
 
 conAltBody : RConAlt -> RCExp
 conAltBody (MkRConAlt _ _ _ _ b) = b
