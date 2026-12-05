@@ -256,8 +256,9 @@ inlineNamed disabled keep main defs =
 
 ||| The "Early inline" stage of `toRCDefs`: `LateInline`'s single-caller
 ||| splicing, run before RC annotation, with the folds it makes possible.
-||| `--directive notinyinline` sets the tiny-callee size to 0; `strict` and
-||| `roots` are `toRCDefs`'s own.
+||| `--directive notinyinline` sets the tiny-callee size to 0; `strict`,
+||| `directives` and `roots` are `toRCDefs`'s own, `defs0` the definitions
+||| `SpecClosure`/`SpecConstCon` left.
 |||
 ||| One splice, then what it exposes: partials the bind left applied, the
 ||| refold, the push into tails. The first round always runs to the end;
@@ -358,11 +359,12 @@ toRCDefs strict directives incremental roots thunks preFolded0 = do
                           else logTime 2 "rc2: Speculative specialization (closure + constant-constructor rounds)" $
                                  applySpecRounds (not (stageOff NoSpecClosure directives)) (not (stageOff NoSpecConstCon directives)) pushed
     -- doc/constructor-escape-analysis.md's "The shapes `LateInline`
-    -- creates": LateInline's single-caller splicing, run once already
-    -- here, before RC annotation, so ConstFold's folds and PushCon see
-    -- what it exposes. No callee in a call cycle (it may still need Loop
-    -- conversion) and no CAF (not memoized yet) qualifies this early. The splices are refolded and re-pushed here;
-    -- the later LateInline stage handles whatever is left.
+    -- creates": LateInline's single-caller splicing, run early here (rounds
+    -- in `earlyInlineRounds`), before RC annotation, so ConstFold's folds
+    -- and PushCon see what it exposes. No callee in a call cycle (it may
+    -- still need Loop conversion) and no CAF (not memoized yet) qualifies
+    -- this early. The splices are refolded and re-pushed here; the later
+    -- LateInline stage handles whatever is left.
     earlyInlined <- unlessOff [NoEarlyInline, NoLateInline, NoConstFold] directives dictSpecialized $
         logTime 2 "rc2: Early inline" $ earlyInlineRounds strict directives roots dictSpecialized
     -- doc/caf-memoization.md: right after ConstFold (and the
