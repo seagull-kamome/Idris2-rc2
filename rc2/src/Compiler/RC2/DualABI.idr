@@ -98,6 +98,12 @@ paramEligibility strict argIds body =
                     in map (\p => (p, lookup p found)) argIds
 
 
+||| The native type a `Rep` carries, if it is native.
+nativeRepTy : Rep -> Maybe NativeTy
+nativeRepTy (RNative ty) = Just ty
+nativeRepTy (RInlineNative ty) = Just ty
+nativeRepTy _ = Nothing
+
 ||| Every genuine (non-`RLoopContinue`) tail-position leaf of `e`, mapped
 ||| by `leaf` (given `reps`, the natives known so far: threaded through
 ||| `RLet`/`RLoop` bindings). The walk `tailValueReps` and
@@ -135,22 +141,14 @@ tailValueRepsWith : SortedMap Name (NativeTy, Nat) -> SortedMap LocalId Rep -> R
 tailValueRepsWith ffiRets = tailLeaves leafRep
   where
     leafRep : SortedMap LocalId Rep -> RCExp -> Maybe NativeTy
-    leafRep reps (RV _ (RCLoc i)) =
-        case lookup i reps of
-             Just (RNative ty) => Just ty
-             Just (RInlineNative ty) => Just ty
-             _ => Nothing
+    leafRep reps (RV _ (RCLoc i)) = lookup i reps >>= nativeRepTy
     leafRep _ (RV _ (RCConst c)) = TPrim <$> litRep c
     leafRep _ (ROp _ _ op _ _) = TPrim <$> opResultRep op
     leafRep _ (RPrimVal _ c) = TPrim <$> litRep c
     -- Reachable after Stage 4's call-site rewrite has minted one:
     -- `branchValueNativeType` asks this question post-rewrite, about a branch
     -- arm ending in a worker call whose own result is already native.
-    leafRep _ (RAppNameRep _ _ _ retRep _ _) =
-        case retRep of
-             RNative ty => Just ty
-             RInlineNative ty => Just ty
-             _ => Nothing
+    leafRep _ (RAppNameRep _ _ _ retRep _ _) = nativeRepTy retRep
     leafRep _ (RAppName _ _ n args) =
         case lookup n ffiRets of
              Just (ty, k) => if length args == k then Just ty else Nothing
@@ -509,19 +507,7 @@ retCarries ty = case ty of
 ||| field arrives: the native type of a native local or literal, or
 ||| `Nothing` for a Boxed value.
 tailFields : SortedMap LocalId Rep -> RCExp -> List (Int, List (Maybe PrimType))
-tailFields reps (RLet _ x rep _ body) = tailFields (insert x rep reps) body
-tailFields reps (RDup _ _ _ k) = tailFields reps k
-tailFields reps (RDrop _ _ k) = tailFields reps k
-tailFields reps (RFree _ _ k) = tailFields reps k
-tailFields reps (RReleaseReuse _ _ k) = tailFields reps k
-tailFields reps (RReuseOffer _ _ _ _ k) = tailFields reps k
-tailFields reps (RCmpCase _ _ _ _ t f) = tailFields reps t ++ tailFields reps f
-tailFields reps (RConCase _ _ alts mDef) =
-    foldr (\(MkRConAlt _ _ _ _ b), acc => tailFields reps b ++ acc) (maybe [] (tailFields reps) mDef) alts
-tailFields reps (RConstCase _ _ alts mDef) =
-    foldr (\(MkRConstAlt _ b), acc => tailFields reps b ++ acc) (maybe [] (tailFields reps) mDef) alts
-tailFields reps (RLoop _ ps _ _ body) = tailFields (foldl (\m, (i, r) => insert i r m) reps ps) body
-tailFields reps (RCon _ _ _ (Just t) args@(_ :: _) _) = [(t, map (fieldKind reps) args)]
+tailFields reps body = foldr (++) [] (tailLeaves fieldsOf reps body)
   where
     fieldKind : SortedMap LocalId Rep -> RCLocal -> Maybe PrimType
     fieldKind reps (RCLoc i) = case lookup i reps of
@@ -530,12 +516,15 @@ tailFields reps (RCon _ _ _ (Just t) args@(_ :: _) _) = [(t, map (fieldKind reps
         _ => Nothing
     fieldKind _ (RCConst c) = litRep c >>= \ty => if retCarries ty then Just ty else Nothing
     fieldKind _ _ = Nothing
-tailFields reps (RV _ (RCConstCon _ _ (Just t) args@(_ :: _))) = [(t, map constKind args)]
-  where
+
     constKind : RCLocal -> Maybe PrimType
     constKind (RCConst c) = litRep c >>= \ty => if retCarries ty then Just ty else Nothing
     constKind _ = Nothing
-tailFields _ _ = []
+
+    fieldsOf : SortedMap LocalId Rep -> RCExp -> List (Int, List (Maybe PrimType))
+    fieldsOf reps (RCon _ _ _ (Just t) args@(_ :: _) _) = [(t, map (fieldKind reps) args)]
+    fieldsOf _ (RV _ (RCConstCon _ _ (Just t) args@(_ :: _))) = [(t, map constKind args)]
+    fieldsOf _ _ = []
 
 ||| `fs` as exactly `n` entries, `Nothing` past its own end.
 padFields : (n : Nat) -> List (Maybe PrimType) -> Vect n (Maybe PrimType)
@@ -1032,35 +1021,18 @@ bareTailNativeReads var e =
 ||| case: a nested `RLoop`'s continues belong to that inner loop, not to the
 ||| one `loopParams` describes, so it contributes nothing.
 loopContinueNativeReads : List (LocalId, Rep) -> LocalId -> RCExp -> SortedSet NativeTy
-loopContinueNativeReads loopParams var (RLet _ _ _ _ body) = loopContinueNativeReads loopParams var body
-loopContinueNativeReads loopParams var (RCmpCase _ _ _ _ t f) =
-    loopContinueNativeReads loopParams var t `union` loopContinueNativeReads loopParams var f
-loopContinueNativeReads loopParams var (RConCase _ _ alts mDef) =
-    concat (map (\(MkRConAlt _ _ _ _ body) => loopContinueNativeReads loopParams var body) alts)
-      `union` maybe empty (loopContinueNativeReads loopParams var) mDef
-loopContinueNativeReads loopParams var (RConstCase _ _ alts mDef) =
-    concat (map (\(MkRConstAlt _ body) => loopContinueNativeReads loopParams var body) alts)
-      `union` maybe empty (loopContinueNativeReads loopParams var) mDef
-loopContinueNativeReads loopParams var (RDup _ _ _ cont) = loopContinueNativeReads loopParams var cont
-loopContinueNativeReads loopParams var (RDrop _ _ cont) = loopContinueNativeReads loopParams var cont
-loopContinueNativeReads loopParams var (RFree _ _ cont) = loopContinueNativeReads loopParams var cont
-loopContinueNativeReads loopParams var (RReleaseReuse _ _ cont) = loopContinueNativeReads loopParams var cont
-loopContinueNativeReads loopParams var (RReuseOffer _ _ _ _ cont) = loopContinueNativeReads loopParams var cont
 loopContinueNativeReads loopParams var (RLoopContinue _ args _) =
     fromList $ mapMaybe (\((_, paramRep), arg) =>
-                              if arg == RCLoc var
-                                 then case paramRep of
-                                           RNative ty => Just ty
-                                           RInlineNative ty => Just ty
-                                           _ => Nothing
-                                 else Nothing)
+                              if arg == RCLoc var then nativeRepTy paramRep else Nothing)
                          (zip loopParams args)
--- Every other shape (RV, RAppName, RAppNameRep, RUnderApp, RApp, RCon,
--- a bare ROp/RExtPrim, RPrimVal, RErased, RCrash, RStructGet,
--- RStructSet -- and RLoop, whose continues are its own, see this
--- function's own doc comment): no RLoopContinue reachable through any
--- of these beyond what the cases above already cover.
-loopContinueNativeReads _ _ _ = empty
+-- Every other node: the union over the tails `tailChildren` goes through,
+-- or nothing (RV, RAppName, RAppNameRep, RUnderApp, RApp, RCon, a bare
+-- ROp/RExtPrim, RPrimVal, RErased, RCrash, RStructGet, RStructSet -- and
+-- RLoop, whose continues are its own, see this function's own doc
+-- comment).
+loopContinueNativeReads loopParams var e = case tailChildren e of
+    Just cs => foldl (\acc, c => union acc (loopContinueNativeReads loopParams var c)) empty cs
+    Nothing => empty
 
 ||| The single native `PrimType` a *branching* `RLet` value produces,
 ||| or `Nothing` when any arm's own tail can't be native or they
@@ -1149,8 +1121,6 @@ applyCallSiteRewriteBody workers reps mLoopParams inTail (RLet fc var rep value 
                 in RLet fc var (RNative ty) value1 (applyCallSiteRewriteBody workers (insert var (RNative ty) reps) mLoopParams inTail body')
             Nothing =>
                 RLet fc var rep value1 (applyCallSiteRewriteBody workers (insert var rep reps) mLoopParams inTail body)
-applyCallSiteRewriteBody workers reps mLoopParams inTail (RCmpCase fc op args postDrop t f) =
-    RCmpCase fc op args postDrop (applyCallSiteRewriteBody workers reps mLoopParams inTail t) (applyCallSiteRewriteBody workers reps mLoopParams inTail f)
 applyCallSiteRewriteBody workers reps mLoopParams inTail (RConCase {ne} fc sc alts mDef) =
     RConCase {ne = nonEmptyMap ne} fc sc (map rewriteConAlt alts) (map (applyCallSiteRewriteBody workers reps mLoopParams inTail) mDef)
   where
@@ -1162,24 +1132,14 @@ applyCallSiteRewriteBody workers reps mLoopParams inTail (RConCase {ne} fc sc al
     fieldReps tag args = case (localRepIn reps sc, tag) of
         (RRet _ l, Just t) =>
             foldl (\m, (k, a) => maybe m (\ty => insert a (RNative (TPrim ty)) m) (retFieldType l t k))
-                  reps (zip [0 .. length args] args)
+                  reps (withIndex args)
         _ => reps
 
     rewriteConAlt : RConAlt -> RConAlt
     rewriteConAlt (MkRConAlt name ci tag args body) =
         MkRConAlt name ci tag args (applyCallSiteRewriteBody workers (fieldReps tag args) mLoopParams inTail body)
-applyCallSiteRewriteBody workers reps mLoopParams inTail (RConstCase {ne} fc sc alts mDef) =
-    RConstCase {ne = nonEmptyMap ne} fc sc (map rewriteConstAlt alts) (map (applyCallSiteRewriteBody workers reps mLoopParams inTail) mDef)
-  where
-    rewriteConstAlt : RConstAlt -> RConstAlt
-    rewriteConstAlt (MkRConstAlt c body) = MkRConstAlt c (applyCallSiteRewriteBody workers reps mLoopParams inTail body)
 applyCallSiteRewriteBody workers reps mLoopParams inTail (RLoop {sameLen} fc loopParams initial prologueDrop body) =
     RLoop fc loopParams initial prologueDrop (applyCallSiteRewriteBody workers (foldl (\m, (i, r) => insert i r m) reps loopParams) (Just loopParams) inTail body)
-applyCallSiteRewriteBody workers reps mLoopParams inTail (RDup fc v extra cont) = RDup fc v extra (applyCallSiteRewriteBody workers reps mLoopParams inTail cont)
-applyCallSiteRewriteBody workers reps mLoopParams inTail (RDrop fc vs cont) = RDrop fc vs (applyCallSiteRewriteBody workers reps mLoopParams inTail cont)
-applyCallSiteRewriteBody workers reps mLoopParams inTail (RFree fc v cont) = RFree fc v (applyCallSiteRewriteBody workers reps mLoopParams inTail cont)
-applyCallSiteRewriteBody workers reps mLoopParams inTail (RReleaseReuse fc v cont) = RReleaseReuse fc v (applyCallSiteRewriteBody workers reps mLoopParams inTail cont)
-applyCallSiteRewriteBody workers reps mLoopParams inTail (RReuseOffer fc sc dupOnShared dropOnUnique cont) = RReuseOffer fc sc dupOnShared dropOnUnique (applyCallSiteRewriteBody workers reps mLoopParams inTail cont)
 -- A memoized CAF body's own tail is not the function's: its value is
 -- stored before it is returned, so no call there may be deferred
 -- (doc/caf-memoization.md, "Limitations").
@@ -1207,11 +1167,13 @@ applyCallSiteRewriteBody workers reps _ True value@(RAppName fc _ n args) =
          Just (MkWorkerInfo workerName argReps workerRetRep FfiWorker) =>
              fromMaybe value (repCall fc workerName argReps workerRetRep (postDropFor reps argReps args) args)
          _ => value
--- Every other shape: RV, RAppNameRep, RUnderApp, RApp, RCon, RExtPrim,
--- RPrimVal, RErased, RCrash, RLoopContinue, RStructGet, RStructSet --
--- none hold a further RLet-bound-value position of their own for this
--- pass to inspect.
-applyCallSiteRewriteBody _ _ _ _ e = e
+-- Every other node: a case, an ownership wrapper (the `reps` and the
+-- tail flag carry on unchanged), or a leaf (RV, RAppNameRep, RUnderApp,
+-- RApp, RCon, RExtPrim, RPrimVal, RErased, RCrash, RLoopContinue,
+-- RStructGet, RStructSet: no further RLet-bound-value position of its
+-- own for this pass to inspect).
+applyCallSiteRewriteBody workers reps mLoopParams inTail e =
+    mapChildren (applyCallSiteRewriteBody workers reps mLoopParams inTail) e
 
 export
 applyCallSiteRewrite : (typedCase : Bool) -> WorkerTable -> List (Name, RCDef) -> List (Name, RCDef)
@@ -1247,30 +1209,7 @@ inlineFFIWorkersExp ffiInline (RAppNameRep {sameLen} fc workerName argReps retRe
     case lookup workerName ffiInline of
          Just (ccs, fargs, ret) => RAppFFIInline fc ccs fargs ret postDrop args
          Nothing => RAppNameRep fc workerName argReps retRep postDrop args
-inlineFFIWorkersExp ffiInline (RLet fc var rep value body) =
-    RLet fc var rep (inlineFFIWorkersExp ffiInline value) (inlineFFIWorkersExp ffiInline body)
-inlineFFIWorkersExp ffiInline (RCmpCase fc op args postDrop t f) =
-    RCmpCase fc op args postDrop (inlineFFIWorkersExp ffiInline t) (inlineFFIWorkersExp ffiInline f)
-inlineFFIWorkersExp ffiInline (RConCase {ne} fc sc alts mDef) =
-    RConCase {ne = nonEmptyMap ne} fc sc (map rewriteAlt alts) (map (inlineFFIWorkersExp ffiInline) mDef)
-  where
-    rewriteAlt : RConAlt -> RConAlt
-    rewriteAlt (MkRConAlt name ci tag args body) = MkRConAlt name ci tag args (inlineFFIWorkersExp ffiInline body)
-inlineFFIWorkersExp ffiInline (RConstCase {ne} fc sc alts mDef) =
-    RConstCase {ne = nonEmptyMap ne} fc sc (map rewriteAlt alts) (map (inlineFFIWorkersExp ffiInline) mDef)
-  where
-    rewriteAlt : RConstAlt -> RConstAlt
-    rewriteAlt (MkRConstAlt c body) = MkRConstAlt c (inlineFFIWorkersExp ffiInline body)
-inlineFFIWorkersExp ffiInline (RLoop {sameLen} fc loopParams initial prologueDrop body) =
-    RLoop fc loopParams initial prologueDrop (inlineFFIWorkersExp ffiInline body)
-inlineFFIWorkersExp ffiInline (RDup fc v extra cont) = RDup fc v extra (inlineFFIWorkersExp ffiInline cont)
-inlineFFIWorkersExp ffiInline (RDrop fc vs cont) = RDrop fc vs (inlineFFIWorkersExp ffiInline cont)
-inlineFFIWorkersExp ffiInline (RFree fc v cont) = RFree fc v (inlineFFIWorkersExp ffiInline cont)
-inlineFFIWorkersExp ffiInline (RReleaseReuse fc v cont) = RReleaseReuse fc v (inlineFFIWorkersExp ffiInline cont)
-inlineFFIWorkersExp ffiInline (RReuseOffer fc sc dupOnShared dropOnUnique cont) =
-    RReuseOffer fc sc dupOnShared dropOnUnique (inlineFFIWorkersExp ffiInline cont)
-inlineFFIWorkersExp ffiInline (RMemoize fc n rep body) = RMemoize fc n rep (inlineFFIWorkersExp ffiInline body)
-inlineFFIWorkersExp _ e = e
+inlineFFIWorkersExp ffiInline e = mapChildren (inlineFFIWorkersExp ffiInline) e
 
 ||| Whole-program pass: Stage 5 itself. See `inlineFFIWorkersExp`'s own
 ||| doc comment -- every definition (wrapper, ordinary worker, FFI
@@ -1300,41 +1239,30 @@ StructWorker = (Name, List Rep, Rep)
 ||| struct worker. `reps` holds each local's Rep so a native argument
 ||| read from a Boxed local gets its `postDrop`, as in
 ||| `applyCallSiteRewriteBody`.
-packTails : SortedMap Name StructWorker -> SortedSet Name -> SortedMap LocalId Rep -> RCExp -> RCExp
-packTails ws wNames reps (RLet fc v rep value body) = RLet fc v rep value (packTails ws wNames (insert v rep reps) body)
-packTails ws wNames reps (RDup fc v extra cont) = RDup fc v extra (packTails ws wNames reps cont)
-packTails ws wNames reps (RDrop fc vs cont) = RDrop fc vs (packTails ws wNames reps cont)
-packTails ws wNames reps (RFree fc v cont) = RFree fc v (packTails ws wNames reps cont)
-packTails ws wNames reps (RReleaseReuse fc v cont) = RReleaseReuse fc v (packTails ws wNames reps cont)
-packTails ws wNames reps (RReuseOffer fc sc dupOnShared dropOnUnique cont) =
-    RReuseOffer fc sc dupOnShared dropOnUnique (packTails ws wNames reps cont)
-packTails ws wNames reps (RCmpCase fc op args postDrop t f) =
-    RCmpCase fc op args postDrop (packTails ws wNames reps t) (packTails ws wNames reps f)
-packTails ws wNames reps (RConCase {ne} fc sc alts mDef) =
-    RConCase {ne = nonEmptyMap ne} fc sc (map (\(MkRConAlt n ci tag as body) => MkRConAlt n ci tag as (packTails ws wNames reps body)) alts)
-      (map (packTails ws wNames reps) mDef)
-packTails ws wNames reps (RConstCase {ne} fc sc alts mDef) =
-    RConstCase {ne = nonEmptyMap ne} fc sc (map (\(MkRConstAlt c body) => MkRConstAlt c (packTails ws wNames reps body)) alts)
-      (map (packTails ws wNames reps) mDef)
-packTails ws wNames reps (RLoop {sameLen} fc loopParams initial prologueDrop body) =
+packTails : SortedMap Name StructWorker -> SortedMap LocalId Rep -> RCExp -> RCExp
+packTails ws reps (RLet fc v rep value body) = RLet fc v rep value (packTails ws (insert v rep reps) body)
+packTails ws reps (RLoop {sameLen} fc loopParams initial prologueDrop body) =
     RLoop fc loopParams initial prologueDrop
-      (packTails ws wNames (foldl (\m, (i, r) => insert i r m) reps loopParams) body)
-packTails _ _ _ (RCon fc n _ (Just tag) args reuseFrom) =
+      (packTails ws (foldl (\m, (i, r) => insert i r m) reps loopParams) body)
+packTails _ _ (RCon fc n _ (Just tag) args reuseFrom) =
     maybe id (RReleaseReuse fc) (reuseFrom >>= idOf) (RRetPack fc n tag args)
-packTails _ _ _ (RV fc (RCEmptyCon n _ tag)) = RRetPack fc n tag []
-packTails _ _ _ (RV fc (RCConstCon n _ (Just tag) args)) = RRetPack fc n tag args
-packTails _ _ _ (RV fc RCNull) = RRetPack fc nullConName 0 []
-packTails _ _ _ (RV fc RCErased) = RRetPack fc nullConName 0 []
-packTails _ _ _ (RV fc RCWorld) = RRetPack fc nullConName 0 []
-packTails ws _ reps e@(RAppName fc Nothing g args) = case lookup g ws of
+packTails _ _ (RV fc (RCEmptyCon n _ tag)) = RRetPack fc n tag []
+packTails _ _ (RV fc (RCConstCon n _ (Just tag) args)) = RRetPack fc n tag args
+packTails _ _ (RV fc RCNull) = RRetPack fc nullConName 0 []
+packTails _ _ (RV fc RCErased) = RRetPack fc nullConName 0 []
+packTails _ _ (RV fc RCWorld) = RRetPack fc nullConName 0 []
+packTails ws reps e@(RAppName fc Nothing g args) = case lookup g ws of
     Just (w, argReps, r) => fromMaybe (RCrash fc "[rc2] packTails: struct worker argReps do not match the call") (repCall fc w argReps r (postDropFor reps argReps args) args)
     Nothing => e
-packTails ws _ _ e@(RAppNameRep {sameLen} fc g argReps _ postDrop args) = case lookup g ws of
+packTails ws _ e@(RAppNameRep {sameLen} fc g argReps _ postDrop args) = case lookup g ws of
     Just (_, _, r) => RAppNameRep fc g argReps r postDrop args
     Nothing => e
--- RLoopContinue, RCrash; anything else never reaches a tail of a
--- function `structReturnPlan` accepted.
-packTails _ _ _ e = e
+-- A memoized body's tail is not the function's.
+packTails _ _ e@(RMemoize _ _ _ _) = e
+-- The ownership wrappers and the arms of a case pass the tail on; the
+-- rest (RLoopContinue, RCrash; anything else never reaches a tail of a
+-- function `structReturnPlan` accepted) has no child.
+packTails ws reps e = mapChildren (packTails ws reps) e
 
 ||| The cell a struct `r` stands for: one alt per tag, each rebuilding
 ||| the constructor from the struct's fields.
@@ -1413,21 +1341,18 @@ retargetCall ws reps (RAppName fc Nothing g args) = do
     pure (g, r, call)
 retargetCall _ _ _ = Nothing
 
-||| `e` with every ownership operation on `f` gone: a field the struct
-||| carries natively has no reference count. A Boxed use of it is boxed
-||| afresh at that point by Emit, which is what the removed `dup` paid for.
 ||| One alt, rewritten for a struct scrutinee: a known tag and at most
 ||| `maxRetFields` fields, as every constructor a struct worker returns
 ||| has. The struct owns each Boxed field; one `fieldType` says it carries
-||| natively owns nothing (`stripOwnershipWith True`). A field blanked to `0` has
-||| no local left to drop, so that alt is not rewritten.
+||| natively owns nothing: every ownership operation on it is gone
+||| (`stripOwnershipWith True`), and a Boxed use of it is boxed afresh at
+||| that point by Emit, which is what the removed `dup` paid for. A field
+||| blanked to `0` has no local left to drop, so that alt is not rewritten.
 structAlt : (Int -> Nat -> Maybe PrimType) -> LocalId -> RConAlt -> Maybe RConAlt
 structAlt fieldType v (MkRConAlt n ci (Just tag) as b) =
     if length as > maxRetFields || elem deadId as then Nothing
-    else let indexed : List (Nat, LocalId) := zip [0 .. length as] as
-             natives : List LocalId := map snd (filter (\kf => isJust (fieldType tag (fst kf))) indexed)
-             boxed : List LocalId := map snd (filter (\kf => isNothing (fieldType tag (fst kf))) indexed)
-         in MkRConAlt n ci (Just tag) as . (\b' => stripOwnershipWith True (SortedSet.fromList natives) b') <$> structRC v boxed b
+    else let (natives, boxed) = partition (\kf => isJust (fieldType tag (fst kf))) (withIndex as)
+         in MkRConAlt n ci (Just tag) as . (\b' => stripOwnershipWith True (SortedSet.fromList (map snd natives)) b') <$> structRC v (map snd boxed) b
 structAlt _ _ _ = Nothing
 
 ||| Whether the struct `rep` is wide enough for an alt's fields. A worker is as wide as the widest constructor
@@ -1459,15 +1384,24 @@ finalCallee (RDrop _ _ k) = finalCallee k
 finalCallee (RAppName _ Nothing g _) = Just g
 finalCallee _ = Nothing
 
+||| The `case` on `x` that `body` starts with, as `structSites` rewrites it
+||| for a struct bound to `x`: its default arm does not read `x`, and every
+||| alt can be rewritten (`structAlt`). The wrappers in front of it, the
+||| case's `FC`, the rewritten alts and the default.
+structCaseSite : (Int -> Nat -> Maybe PrimType) -> LocalId -> RCExp -> Maybe (RCExp -> RCExp, FC, List RConAlt, Maybe RCExp)
+structCaseSite fieldType x body = do
+    (wrap, cfc, alts, mDef) <- caseOn x body
+    guard (not (maybe False (\d => contains (RCLoc x) (mentionedLocals d)) mDef))
+    alts' <- traverse (structAlt fieldType x) alts
+    pure (wrap, cfc, alts', mDef)
+
 ||| Every function called at a site `structSites` would rewrite: the
 ||| result switched on at once, and used no other way.
 casedCallees : List Name -> RCExp -> List Name
 casedCallees acc e@(RLet _ x RBoxed value body) =
     let here = do
           g <- finalCallee value
-          (_, _, alts, mDef) <- caseOn x body
-          guard (not (maybe False (\d => contains (RCLoc x) (mentionedLocals d)) mDef))
-          _ <- traverse (structAlt (\_, _ => Nothing) x) alts
+          _ <- structCaseSite (\_, _ => Nothing) x body
           pure g
     in foldl casedCallees (maybe acc (:: acc) here) (children e)
 casedCallees acc e = foldl casedCallees acc (children e)
@@ -1526,9 +1460,7 @@ structSites ws plan reps (RLet fc x RBoxed value body) = do
          Nothing => pure (RLet fc x RBoxed value' body')
          Just (g, rep, call) =>
              let cased = do
-                   (wrap, cfc, alts, mDef) <- caseOn x body'
-                   guard (not (maybe False (\d => contains (RCLoc x) (mentionedLocals d)) mDef))
-                   alts' <- traverse (structAlt (retFieldOf rep) x) alts
+                   (wrap, cfc, alts', mDef) <- structCaseSite (retFieldOf rep) x body'
                    pure (wrap (structCase rep cfc (RCLoc x) alts' mDef))
              in case cased of
                      Just body'' => pure (RLet fc x rep call body'')
@@ -1550,21 +1482,7 @@ structSites ws plan reps (RLet fc x rep value body) =
     RLet fc x rep <$> structSites ws plan reps value <*> structSites ws plan (insert x rep reps) body
 structSites ws plan reps (RLoop {sameLen} fc ps initial pd body) =
     RLoop fc ps initial pd <$> structSites ws plan (foldl (\m, (i, r) => insert i r m) reps ps) body
-structSites ws plan reps (RCmpCase fc op args pd t f) =
-    RCmpCase fc op args pd <$> structSites ws plan reps t <*> structSites ws plan reps f
-structSites ws plan reps (RConCase {ne} fc sc alts mDef) = do
-    (alts' ** mDef' ** ne') <- traverseCase @{Applicative.CORE} (\(MkRConAlt n ci tag as b) => MkRConAlt n ci tag as <$> structSites ws plan reps b) (structSites ws plan reps) alts mDef ne
-    pure (RConCase {ne = ne'} fc sc alts' mDef')
-structSites ws plan reps (RConstCase {ne} fc sc alts mDef) = do
-    (alts' ** mDef' ** ne') <- traverseCase @{Applicative.CORE} (\(MkRConstAlt c b) => MkRConstAlt c <$> structSites ws plan reps b) (structSites ws plan reps) alts mDef ne
-    pure (RConstCase {ne = ne'} fc sc alts' mDef')
-structSites ws plan reps (RDup fc x n k) = RDup fc x n <$> structSites ws plan reps k
-structSites ws plan reps (RDrop fc vs k) = RDrop fc vs <$> structSites ws plan reps k
-structSites ws plan reps (RFree fc x k) = RFree fc x <$> structSites ws plan reps k
-structSites ws plan reps (RReleaseReuse fc x k) = RReleaseReuse fc x <$> structSites ws plan reps k
-structSites ws plan reps (RReuseOffer fc sc ds us k) = RReuseOffer fc sc ds us <$> structSites ws plan reps k
-structSites ws plan reps (RMemoize fc n r k) = RMemoize fc n r <$> structSites ws plan reps k
-structSites _ _ _ e = pure e
+structSites ws plan reps e = traverseChildren @{Applicative.CORE} (structSites ws plan reps) e
 
 ||| Every function `structReturnPlan` accepts returns its constructor
 ||| through a worker with `retRep = RRet`, and keeps its own name and
@@ -1589,8 +1507,7 @@ applyStructReturn mergedToo defs = do
     ws <- the (Core (SortedMap Name StructWorker)) $ fromList <$>
             traverse (\(n, w, reps) => (\rep => (n, (w, reps, rep))) <$> structRepOf n)
                      (mapMaybe (\((n, _), p) => map (\(w, reps, _) => (n, w, reps)) p) planned)
-    let wNames : SortedSet Name := fromList (map (fst . snd) (SortedMap.toList ws))
-    logTime 3 "rc2: struct return (rewrite)" $ foldr (++) [] <$> traverse (rewrite' ws wNames plan) planned
+    logTime 3 "rc2: struct return (rewrite)" $ foldr (++) [] <$> traverse (rewrite' ws plan) planned
   where
     ||| `Just (worker, argReps, isNew)` for a planned function.
     workerFor : {auto r : Ref FreshId Int} -> SortedSet Name -> SortedMap Name (SortedMap Int ConShape) -> (Name, RCDef)
@@ -1610,22 +1527,22 @@ applyStructReturn mergedToo defs = do
     seed : List (LocalId, Rep) -> SortedMap LocalId Rep
     seed = fromList
 
-    rewrite' : SortedMap Name StructWorker -> SortedSet Name -> SortedMap Name (SortedMap Int ConShape)
+    rewrite' : SortedMap Name StructWorker -> SortedMap Name (SortedMap Int ConShape)
              -> ((Name, RCDef), Maybe (Name, List Rep, Bool)) -> Core (List (Name, RCDef))
-    rewrite' ws _ plan ((n, MkRCFun args retRep isWorker body), Nothing) = do
+    rewrite' ws plan ((n, MkRCFun args retRep isWorker body), Nothing) = do
         body' <- structSites ws plan (seed args) body
         pure [(n, MkRCFun args retRep isWorker body')]
-    rewrite' ws _ plan ((n, MkRCError body), Nothing) = do
+    rewrite' ws plan ((n, MkRCError body), Nothing) = do
         body' <- structSites ws plan empty body
         pure [(n, MkRCError body')]
-    rewrite' _ _ _ (nd, Nothing) = pure [nd]
-    rewrite' ws wNames plan ((n, MkRCFun args retRep isWorker body), Just (w, _, isNew)) = do
+    rewrite' _ _ (nd, Nothing) = pure [nd]
+    rewrite' ws plan ((n, MkRCFun args retRep isWorker body), Just (w, _, isNew)) = do
         let shapes = fromMaybe empty (lookup n plan)
             rep : Rep
             rep = case lookup n ws of { Just (_, _, r) => r; Nothing => RRet 1 [] }
         -- Call sites first: `packTails` would otherwise turn a `reuse=`
         -- of a struct into a `releaseReuse` of it.
-        struct <- packTails ws wNames (seed args) <$> structSites ws plan (seed args) body
+        struct <- packTails ws (seed args) <$> structSites ws plan (seed args) body
         case (isWorker, isNew, body) of
              (True, _, _) =>
                  pure [(n, MkRCFun args rep True struct)]
@@ -1637,7 +1554,7 @@ applyStructReturn mergedToo defs = do
                               {sameLen = trans (lengthMap args) (sym (lengthMap args))} shapes
                  pure [ (n, MkRCFun args retRep False wrapper)
                       , (w, MkRCFun args rep True struct) ]
-    rewrite' _ _ _ (nd, _) = pure [nd]
+    rewrite' _ _ (nd, _) = pure [nd]
 
 ------------------------------------------------------------------------
 -- Bool return: tail calls (doc/dual-abi.md, "Bool return").
@@ -1660,11 +1577,11 @@ applyBoolReturnTails defs =
                                                               RNative (TPrim Bits8Type) => Just (n, (w, argReps, r))
                                                               _ => Nothing)
                                (SortedMap.toList (workerTable defs)))
-    in if null (SortedMap.toList ws) then defs else map (retarget ws) defs
+    in if null ws then defs else map (retarget ws) defs
   where
     retarget : SortedMap Name StructWorker -> (Name, RCDef) -> (Name, RCDef)
     retarget ws (n, MkRCFun args (RNative (TPrim Bits8Type)) True body) =
-        (n, MkRCFun args (RNative (TPrim Bits8Type)) True (packTails ws empty (fromList args) body))
+        (n, MkRCFun args (RNative (TPrim Bits8Type)) True (packTails ws (fromList args) body))
     retarget _ nd = nd
 
 ------------------------------------------------------------------------
@@ -1672,22 +1589,14 @@ applyBoolReturnTails defs =
 -- value) go from its signature and from every call to it
 -- (`rc2/doc/null-params.md`, "Out of the worker's signature").
 
-||| A `Rep` that is always C `NULL`: the world or an erased value.
-nullRep : Rep -> Bool
-nullRep (RNative ty) = nullTy ty
-nullRep (RInlineNative ty) = nullTy ty
-nullRep _ = False
-
-||| A worker `synthesizeWorker` or `applyStructReturn` made (not a `%foreign`
-||| one: `ffiWorkerPrefix`, whose C function takes the world for real).
-isWorkerName : Name -> Bool
-isWorkerName (MN s _) = Data.String.isPrefixOf workerPrefix s
-isWorkerName _ = False
-
+||| The type of a `Rep` that is always C `NULL`: the world or an erased value.
 nullTyOf : Rep -> Maybe NativeTy
 nullTyOf (RNative ty) = toMaybe (nullTy ty) ty
 nullTyOf (RInlineNative ty) = toMaybe (nullTy ty) ty
 nullTyOf _ = Nothing
+
+nullRep : Rep -> Bool
+nullRep = isJust . nullTyOf
 
 ||| A generated wrapper forwards all its formals in order in one eager worker
 ||| call. A boxed argument at a NULL position therefore owns nothing on entry.
@@ -1696,15 +1605,11 @@ nullTyOf _ = Nothing
 total
 nullHeldParams : List (LocalId, Rep) -> RCExp -> List (LocalId, NativeTy)
 nullHeldParams formals (RAppNameRep _ n reps _ _ actuals) =
-    if isWorkerName n && traverse local actuals == Just (map fst formals)
+    if isWorkerName n && traverse idOf actuals == Just (map fst formals)
        then mapMaybe (\case
                          ((p, RBoxed), r) => map (p,) (nullTyOf r)
                          _ => Nothing) (zip formals reps)
        else []
-  where
-    local : RCLocal -> Maybe LocalId
-    local (RCLoc v) = Just v
-    local _ = Nothing
 nullHeldParams _ _ = []
 
 ||| Every call to a worker without the arguments at a `NULL`-typed position.
@@ -1754,7 +1659,7 @@ continuesKeeping keep e =
     case e of
          RLoopContinue fc args pd => RLoopContinue fc (map snd (filter fst (zip keep args))) pd
          RLoop {} => e
-         _ => withChildren e (map (continuesKeeping keep) (children e))
+         _ => mapChildren (continuesKeeping keep) e
 
 ||| Every loop without its `NULL`-typed slots. Every read of such a slot is a
 ||| constant already (`nullReads`), so it only passes `NULL` round from each
@@ -1817,15 +1722,19 @@ applyDropNullParams roots defs =
                      ps => Just (n, ps)
     heldIn _ _ = Nothing
 
+    rewriteCalls : WorkerTable -> SortedMap LocalId Rep -> RCExp -> RCExp
+    rewriteCalls table reps body = if null table then body else applyCallSiteRewriteBody table reps Nothing True body
+
+    finish : List (LocalId, Rep) -> RCExp -> RCExp
+    finish args body = dropNullSlots (dropNullArgs (nativeBoundLocals args body) body)
+
     dropIn : SortedMap Name (List (LocalId, NativeTy)) -> WorkerTable -> (Name, RCDef) -> (Name, RCDef)
     dropIn held table (n, MkRCFun args retRep isWorker body) =
         let ps = fromMaybe [] (lookup n held)
             args1 = retype ps args
             body1 = if null ps then body else stripOwnership (fromList (map fst ps)) body
-            body2 = if null table then body1 else applyCallSiteRewriteBody table (fromList args1) Nothing True body1
+            body2 = rewriteCalls table (fromList args1) body1
             args2 = if isWorker && isWorkerName n then filter (not . nullRep . snd) args1 else args1
-        in (n, MkRCFun args2 retRep isWorker (dropNullSlots (dropNullArgs (nativeBoundLocals args1 body2) body2)))
-    dropIn _ table (n, MkRCError body) =
-        let body1 = if null table then body else applyCallSiteRewriteBody table empty Nothing True body
-        in (n, MkRCError (dropNullSlots (dropNullArgs (nativeBoundLocals [] body1) body1)))
+        in (n, MkRCFun args2 retRep isWorker (finish args1 body2))
+    dropIn _ table (n, MkRCError body) = (n, MkRCError (finish [] (rewriteCalls table empty body)))
     dropIn _ _ nd = nd

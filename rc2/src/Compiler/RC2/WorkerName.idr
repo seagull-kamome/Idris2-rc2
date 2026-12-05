@@ -41,6 +41,13 @@ isMutualLoopMerged : Name -> Bool
 isMutualLoopMerged (MN s _) = s == mutualLoopTag
 isMutualLoopMerged _ = False
 
+||| A worker `DualABI` made (`synthesizeWorker`, `applyStructReturn`): not a
+||| `%foreign` one (`ffiWorkerPrefix`), whose C function takes the world for real.
+export
+isWorkerName : Name -> Bool
+isWorkerName (MN s _) = isPrefixOf workerPrefix s
+isWorkerName _ = False
+
 ||| A struct-return worker synthesised for a `MutualLoop`-merged function
 ||| (`Compiler.RC2.DualABI.applyStructReturn`, `freshName`'s
 ||| `idris2rc2_worker_` + the merged function's C name). It is as
