@@ -45,7 +45,7 @@ A/Bの回帰切り分けのための機能である。たとえば「この差�
 | `nomutualloop` | `Compiler.RC2.MutualLoop`の相互末尾再帰のマージ。 |
 | `noloop` | `Compiler.RC2.Loop`の、自己末尾呼び出しから`goto`への変換と、ネイティブシャドウ/ループ不変式の昇格(`doc/loop-conversion.md`)。 |
 | `noearlyinline` | `Compiler.RC2.LateInline`の、呼び出し元が1つだけの関数のスプライシングのうち、早期に走る実行。SpecConstConの直後、RCアノテーションの前に走り、その後、結果に対してConstFold/PushConで畳み込み直す(`doc/constructor-escape-analysis.md`の "The shapes `LateInline` creates")。CAFは決してスプライスしない。`nolateinline`と`noconstfold`が暗黙に含む。 |
-| `notinyinline` | 早期インライン化のうち、ごく小さな呼び出し先の基準だけを無効にする(`doc/inlining.md`の "Criterion C: tiny callees")。2個以下の`RCExp`ノードからなる呼び出し先も、呼び出し元が構築したクロージャを引数に取る8個以下のノードからなる呼び出し先も、すべての呼び出し箇所に展開されなくなる。早期インライン化は、従来どおり1ラウンドだけ走る。`noearlyinline`、`nolateinline`、`noconstfold`が暗黙に含む。 |
+| `notinyinline` | 早期インライン化のうち、ごく小さな呼び出し先の基準だけを無効にする(`doc/inlining.md`の "Criterion C: tiny callees")。2個以下の`RCExp`ノードからなる呼び出し先も、呼び出し元が構築したクロージャを引数に取る8個以下のノードからなる呼び出し先も、すべての呼び出し箇所に展開されなくなる。早期インライン化のラウンドは、いずれかが何かを変える限り(呼び出し箇所が1つの呼び出し先の展開、push、畳み込みは引き続き変える)、`maxEarlyInlineRounds`を上限として繰り返される。`noearlyinline`、`nolateinline`、`noconstfold`が暗黙に含む。 |
 | `nopushapply` | `Compiler.RC2.PushApply`。適用対象が分岐する値であり、その末尾のどれかがクロージャを構築するか遅延値をforceする場合に、`apply`をその各末尾へ移す。こうすると、それぞれが構築されずにその場で適用される(`doc/inlining.md`の "Pushing an apply into the tails")。早期インライン化の一部なので、`noearlyinline`、`nolateinline`、`noconstfold`が暗黙に含む。 |
 | `nolateinline` | `Compiler.RC2.LateInline`の、プログラム全体で呼び出し元が1つだけの関数のインライン化。Loop/MutualLoopの変換の後に走る(`doc/inlining.md`の "Criterion B, revisited")。 |
 | `nosink` | `Compiler.RC2.Sink`の枝ローカルなsinking(`doc/branch-sinking.md`)。 |
