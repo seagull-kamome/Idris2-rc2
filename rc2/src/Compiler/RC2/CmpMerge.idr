@@ -243,9 +243,10 @@ mergeNode e@(RConCase fc sc alts def) =
          Just (alts', def') => mkConCase fc sc alts' def'
          Nothing => e
 mergeNode e@(RConstCase fc sc alts def) =
-    let (alts1, def1) = fromMaybe (alts, def) (mergeAlts constAltBody alts def)
+    let merged = mergeAlts constAltBody alts def
+        (alts1, def1) = fromMaybe (alts, def) merged
         alts2 = orConstAlts alts1
-    in if length alts2 == length alts && isNothing (mergeAlts constAltBody alts def)
+    in if isNothing merged && length alts2 == length alts
           then e
           else mkConstCase fc sc alts2 def1
 mergeNode e = e

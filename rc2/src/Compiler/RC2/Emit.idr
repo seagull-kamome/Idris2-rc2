@@ -647,7 +647,7 @@ mutual
                 let plain = isCIdentifier extractExpr
                 let atMostOneAlt = case alts of
                                        [] => True
-                                       [_] => True
+                                       [MkRConstAlt (_ ::: []) _] => True
                                        _ => False
                 scrutinee <- if null pending && (plain || atMostOneAlt)
                                 then pure extractExpr

@@ -1695,7 +1695,7 @@ orConsts f (MkRConstAlt cs _) =
          [c] => f c
          cs' => do
              rs <- traverse f cs'
-             pure (joinBy " || " (map (\(s, _) => "(" ++ s ++ ")") rs), concatMap snd rs)
+             pure (joinBy " || " (map (\(s, _) => "(" ++ s ++ ")") rs), nub (concatMap snd rs))
 
 ||| Render a case's `if`-chain over `alts`, given a condition renderer and a
 ||| body renderer per alt, plus an optional `renderDefault`. Shared by
