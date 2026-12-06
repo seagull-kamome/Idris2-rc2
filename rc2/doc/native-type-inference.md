@@ -523,8 +523,10 @@ equality (`eqExp`). Inlining and the merges above leave such cases (`0 -> 10; 1 
   may go, and a `case` left with no alternative is its default (`mkConCase`).
 - **No default.** The body that the most movable alternatives have, if two or more do, becomes the
   default and those alternatives go (the first of equally common bodies). A case without a default is
-  one the frontend knows to be exhaustive (the `Unmatched` of a partial one is a `crash` default), so no
-  value reaches the new default that did not reach one of the alternatives it replaces.
+  one the frontend knows to be exhaustive (the `Unmatched` of a partial one is a `crash` default). `Emit`
+  leaves out the test of the last alternative of such a case and takes it as the `else`, so a value
+  outside the alternatives would reach that one; there is no such value, and what the default takes is
+  what the removed alternatives took.
 - **Not done.** Bodies that differ only in what `eqExp` does not handle compare unequal (it costs a
   fold, nothing else). Alternatives that read their fields are left alone, as is a group of equal
   bodies when the default is another body: those would need a shared block, which `JoinPoints`

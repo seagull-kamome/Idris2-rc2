@@ -13,7 +13,7 @@
 ||| `cmp >= then B else A` for a Double NaN. See rc2/doc/native-type-inference.md,
 ||| "Merging nested comparisons". Disable with `--directive nocmpmerge`.
 |||
-||| It also folds the alternatives of a `case` that do the same, which an inlined or merged body leaves
+||| `nocmpmerge` turns this off too. It also folds the alternatives of a `case` that do the same, which an inlined or merged body leaves
 ||| behind: an alternative that reads none of its fields and has the default's body is dropped, and with no
 ||| default the most common such body (two alternatives or more) becomes the default
 ||| (`doc/native-type-inference.md`, "Merging the alternatives of a case").
