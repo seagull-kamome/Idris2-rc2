@@ -595,6 +595,12 @@ public export
 data RConstAlt : Type where
      ||| The constants the alternative is for, at least one: `1 | 2 -> body` is made by `Compiler.RC2.CmpMerge` from alternatives
      ||| with equal bodies (`doc/native-type-inference.md`, "Merging the alternatives of a case").
+     |||
+     ||| The constants of all the alternatives of one case are pairwise different (by `==`, so a `Double` `0.0` and `-0.0` are one):
+     ||| the order of the alternatives then means nothing, and `CmpMerge` may bring the constants of two alternatives together. Idris
+     ||| makes no case with a constant twice; `RC.normalize`, where a case enters the IR, checks it (`duplicateConst`) and no pass adds a
+     ||| constant. It is not a proof in the type: `Constant` has no decidable equality (a `Double` is compared as in C), so every
+     ||| rebuild of the alternatives would have to be given one.
      MkRConstAlt : (consts : List1 Constant) -> RCExp -> RConstAlt
 
 ||| What a case with no alternative and no default is: it has no value to give.
@@ -1335,3 +1341,10 @@ traverseChildren f (RLoop {sameLen} fc ps initial pd k) = RLoop fc ps initial pd
 traverseChildren f (RMemoize fc n r k) = RMemoize fc n r <$> f k
 traverseChildren f (RJoin fc label params scope body) = RJoin fc label params <$> f scope <*> f body
 traverseChildren _ e = pure e
+
+||| A constant that two of `cs` are, by `==` (as in C for a `Double`: `0.0` and `-0.0` are one). The alternatives of a
+||| case must have none (`MkRConstAlt`).
+export
+duplicateConst : List Constant -> Maybe Constant
+duplicateConst [] = Nothing
+duplicateConst (c :: cs) = if elem c cs then Just c else duplicateConst cs

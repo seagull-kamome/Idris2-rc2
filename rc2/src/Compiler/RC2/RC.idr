@@ -306,6 +306,9 @@ mutual
             mDef' <- traverseOpt (normalize fr) mDef
             pure $ mkConCase fc scl alts' mDef')
     normalize fr (NmConstCase fc sc alts mDef) = do
+        -- `MkRConstAlt`: the constants of a case are pairwise different, which later passes rely on
+        whenJust (duplicateConst (map (\(MkNConstAlt c _) => c) alts)) $ \c =>
+            throw $ InternalError "[rc2] normalize: a constant case with the constant \{show c} twice, at \{show fc}"
         fused <- tryFuseCompare fr sc alts mDef
         case fused of
              Just e => pure e

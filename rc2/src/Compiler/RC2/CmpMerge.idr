@@ -185,6 +185,8 @@ constAltBody (MkRConstAlt _ body) = Just body
 
 ||| The constant alternatives with equal bodies made one (`1 | 2 -> body`), at the place of the first of them.
 ||| Constant alternatives bind nothing, so any two of them can share a body.
+||| The constants of one case are pairwise different (`MkRConstAlt`), so bringing the constants of a later alternative to the place
+||| of the first changes no match: no value is in two alternatives.
 orConstAlts : List RConstAlt -> List RConstAlt
 orConstAlts [] = []
 orConstAlts (MkRConstAlt (c ::: cs) b :: rest) =

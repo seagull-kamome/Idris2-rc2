@@ -91,6 +91,9 @@ site name rep body =
                (\_ => putStrLn (name ++ ": error"))
                (\r => check name r)
 
+dupConst : String -> List Constant -> IO ()
+dupConst name cs = putStrLn (name ++ ": " ++ maybe "none" show (duplicateConst cs))
+
 main : IO ()
 main = do
   checkRefs
@@ -147,3 +150,10 @@ main = do
   merge "or: two pairs, the default stays" (RConstCase EmptyFC sc [constAltWith 0 v1, constAltWith 1 v2, constAltWith 2 v1, constAltWith 3 v2] (Just v3))
   merge "or: no default, the most common body is the default, the rest are paired" (RConstCase EmptyFC sc [constAltWith 0 v1, constAltWith 1 v2, constAltWith 2 v1, constAltWith 3 v2, constAltWith 4 v1, constAltWith 5 v2, constAltWith 6 v3] Nothing)
   merge "or: a body equal to the default is dropped, the other pair is one alt" (RConstCase EmptyFC sc [constAltWith 0 v3, constAltWith 1 v1, constAltWith 2 v1] (Just v3))
+  putStrLn "-- duplicateConst (the constants of one case are pairwise different)"
+  dupConst "all different" [I 1, I 2, I 3]
+  dupConst "one twice" [I 1, I 2, I 1]
+  dupConst "a string twice" [Str "a", Str "b", Str "a"]
+  dupConst "0.0 and -0.0 are one (as in C)" [Db 0.0, Db (-0.0)]
+  dupConst "an Integer and an Int are two" [BI 1, I 1]
+  dupConst "no constant" []
