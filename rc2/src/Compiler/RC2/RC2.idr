@@ -42,6 +42,7 @@ import Compiler.RC2.ConstFields
 import Compiler.RC2.ConstFold
 import Compiler.RC2.DeadCode
 import Compiler.RC2.DualABI
+import Compiler.RC2.DropNullParams
 import Compiler.RC2.DeadVars
 import Compiler.RC2.DupMerge
 import Compiler.RC2.LeafTail

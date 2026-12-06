@@ -260,7 +260,7 @@ doc commentに書いてある。生成コード側で定義する機能は作ら
 
 ## MutualLoopの枠が運ぶWorldのdrop(2026-12-01)
 ワーカーからNULL型の引数を消すとき(`rc2/doc/null-params.md`の"Out of the worker's signature")、
-消した位置にBoxedの変数を渡していた呼び出しは、その変数をpostDropで手放す(`DualABI.dropNullArgs`)。
+消した位置にBoxedの変数を渡していた呼び出しは、その変数をpostDropで手放す(`DropNullParams.dropNullArgs`)。
 rc2-norepl(#396)ではこのdropが172個あり、どれもMutualLoopが畳んだループ(LateInlineが普通の関数に
 展開したものを含む)の枠の変数。同じ枠が状態によってWorldと別の値(`Native Bits8`の枠に渡るBoolなど)を
 運ぶので、IRではBoxedとして所有権を数える必要がある。その呼び出しの時点では値は`NULL`なので、実行時には

@@ -117,6 +117,8 @@ def <Name>  (<kind> ...)
 | `delay Lazy thunkName [v0, v1]` | `RDelay` | `thunkName`自身のクロージャを包むlazyセルを構築し、これらのキャプチャで飽和させる(キャプチャは消費される)。`Lazy`、`Inf`、`Unknown`はIdris2自身の`LazyReason`である(`show`したもので、`~`は付かない)。セルを最初に`force`したときに結果を評価して保存し、以後の`force`は保存された値をそのまま返す。`doc/lazy-memoization.md`を参照する。 |
 | `force Lazy v0 postDrop=[v1]` | `RForce` | `v0`を(借用で)読む。lazyセルなら、評価済みの場合は保存された値を返す。未評価の場合は、セル自身のthunkを実行して値をキャッシュする。セルでなければ、`v0`をそのまま返す(セルを必要としなかった`Delay`。`doc/lazy-memoization.md`の「`Delay`」を参照する)。`postDrop`は`op`と同じである。 |
 
+`case`は必ず1つ以上のaltを持つ。`RConCase`/`RConstCase`は、そのことの消去された証明(`NonEmpty`)を持つので、altのない`case`は作れない。altもデフォルトもないものは、返す値がなく`crash`になる。デフォルトだけのものは、そのデフォルトそのものである(scrutineeはローカルで、読まれるだけで消費されない)。この2つの形は`RC.normalize`と`ConstFold`が作り、`rcexpr-lint`は、そのようなものを含むダンプに`empty-case`を報告する。
+
 Altの構文は次のとおりである。`case`の中で使い、altごとに1行と、インデントされた本体が続く。
 
 | 構文 | 意味 |

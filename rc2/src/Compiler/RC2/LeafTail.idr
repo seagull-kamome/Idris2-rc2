@@ -63,7 +63,7 @@ componentOf graph =
 
 ||| The boxed entry points a direct call can name, with their parameters'
 ||| `Rep`s: `RBoxed`, but for a parameter that only ever holds `NULL`
-||| (`DualABI.applyDropNullParams`).
+||| (`DropNullParams.applyDropNullParams`).
 entryReps : List (Name, RCDef) -> SortedMap Name (List Rep)
 entryReps defs =
     SortedMap.fromList (mapMaybe (\(n, d) => case d of

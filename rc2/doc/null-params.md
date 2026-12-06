@@ -108,7 +108,7 @@ of "is the world" does not prove "is not the world" (`doc/world-erased-marks.md`
 ## Out of the worker's signature
 
 The worker drops it. As the last step of `DualABI`
-(`applyDropNullParams`), once every worker and every call to one is in
+(`DropNullParams.applyDropNullParams`, a module of its own), once every worker and every call to one is in
 place, a worker loses its `NULL`-typed parameters, and every `RAppNameRep`
 loses the arguments at a `NULL`-typed position. The positions come from the
 call's own `argReps`, which copy the worker's parameter `Rep`s, so a caller
