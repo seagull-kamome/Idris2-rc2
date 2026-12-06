@@ -6,6 +6,9 @@ import System
 -- join point. In `walk` the copies end in the recursive call, which Loop
 -- makes a `continue`, so the join point is inside the loop; `finish` has
 -- no loop. `acc` and `m` are native Ints passed as native parameters.
+-- The copies are not whole alternatives of one `case` (`CmpMerge` folds those into
+-- the default): `walk` has a different default beside them, and in `finish` one
+-- copy is the branch of a comparison inside another alternative.
 
 %noinline
 walk : Int -> Int -> Int -> Int
@@ -13,14 +16,15 @@ walk 0 _ acc = acc
 walk n m acc = case mod n 3 of
   0 => walk (n - 1) (m + 1) (acc + n * m + 3 * (m - n) + 7 * (n + m) - (acc `div` 7))
   1 => walk (n - 1) m (acc + 1)
-  _ => walk (n - 1) (m + 1) (acc + n * m + 3 * (m - n) + 7 * (n + m) - (acc `div` 7))
+  2 => walk (n - 1) (m + 1) (acc + n * m + 3 * (m - n) + 7 * (n + m) - (acc `div` 7))
+  _ => walk (n - 1) m (acc + 2)
 
 %noinline
 finish : Int -> Int -> String
 finish a b = case compare a b of
   LT => "r" ++ show (a - b)
   EQ => "e" ++ show a
-  GT => "r" ++ show (a - b)
+  GT => if a > 1000000 then "huge" else "r" ++ show (a - b)
 
 main : IO ()
 main = do
