@@ -12,7 +12,6 @@ module Compiler.RC2.DropNullParams
 import Compiler.RC2.RCExp
 import Compiler.RC2.Types
 import Compiler.RC2.Rewrite
-import Compiler.RC2.NullParams
 import Compiler.RC2.DualABI
 import Compiler.RC2.Emit.Util
 import Compiler.RC2.WorkerName
