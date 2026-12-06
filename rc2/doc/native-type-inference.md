@@ -511,6 +511,33 @@ and on Double take 9.86s instead of 10.48s (about 6%); a String insertion
 sort through `compare x y /= GT` takes 0.134s instead of 0.139s, one
 `strcmp` fewer per comparison.
 
+### Merging the alternatives of a case (`Compiler.RC2.CmpMerge`)
+
+The same pass folds the alternatives of an `RConCase`/`RConstCase` whose bodies are equal, by the same
+equality (`eqExp`). Inlining and the merges above leave such cases (`0 -> 10; 1 -> 10; _ -> 10`); a
+`case` of the case tree is exhaustive or has an explicit `crash` default, so this changes no result.
+
+- **An alternative that can move.** It reads none of the fields it binds (a constant alternative binds
+  none). Its body then means the same in the default's place.
+- **A default and an alternative with its body.** The alternative goes: the default does it. Several
+  may go, and a `case` left with no alternative is its default (`mkConCase`).
+- **No default.** The body that the most movable alternatives have, if two or more do, becomes the
+  default and those alternatives go (the first of equally common bodies). A case without a default is
+  one the frontend knows to be exhaustive (the `Unmatched` of a partial one is a `crash` default), so no
+  value reaches the new default that did not reach one of the alternatives it replaces.
+- **Not done.** Bodies that differ only in what `eqExp` does not handle compare unequal (it costs a
+  fold, nothing else). Alternatives that read their fields are left alone, as is a group of equal
+  bodies when the default is another body: those would need a shared block, which `JoinPoints`
+  (`doc/join-points.md`) makes later for the larger ones.
+
+Measured (2026-12-06, rc2-norepl, against master): the C goes from 80,233,932 to 79,985,426 bytes (-0.31%), the IR from
+577,542 to 575,094 lines (-0.42%), the `dup`/`drop` calls in the C from 152,633 to 152,033, and the `case`s from 44,661
+to 44,555. The C and IR of the 31 benchmarks are identical. The stage takes 0.21 s instead of 0.05 s. 336 constant
+alternatives and 81 constructor alternatives still share a body with another alternative while the default is a
+third one.
+
+`tests/unit` builds these cases by hand (`mergeCmp`), as no program of the suite shows every shape.
+
 ## Refreshing a rep after folding
 
 `Types.repOf` gives a `let` its rep when Phase 1 builds it, from the shape of

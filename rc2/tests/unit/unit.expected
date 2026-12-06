@@ -116,13 +116,13 @@ RJoin, local 11: as expected
 RJoin whose body reads its parameter, local 11: as expected
 RJoin whose body reads its parameter, local 10: as expected
 -- mkConCase
-two alts and a default: case [A,B] default=yes
+two alts and a default: case [A,B] default=value 7
 an alt, no default: case [A] default=no
 no alt, a default: value 7
 no alt, no default: crash: [rc2] a case with no alternatives
 -- mkConstCase
-two alts and a default: constcase 2 alts default=yes
-an alt, no default: constcase 1 alts default=no
+two alts and a default: constcase [0,1] default=value 7
+an alt, no default: constcase [0] default=no
 no alt, a default: value 7
 no alt, no default: crash: [rc2] a case with no alternatives
 -- structCase
@@ -133,7 +133,7 @@ the layouts do not matter: case [A] default=no
 nothing left, a default: the default: value 7
 nothing left, no default: a crash: crash: [rc2] a case with no alternatives
 no alt, a default: value 7
-a default stays beside the alts that fit: case [A] default=yes
+a default stays beside the alts that fit: case [A] default=value 7
 not a struct: every alt stays: case [A,B] default=no
 -- structSites (the call site)
 a 1-field worker: the 2-field alt is left out: let struct1: case [A] default=no
@@ -141,3 +141,18 @@ a 2-field worker: both stay: let struct2: case [A,B] default=no
 nothing left, a default: the default: let struct1: value 7
 nothing left, no default: a crash: let struct1: crash: [rc2] a case with no alternatives
 not a struct worker: the site is left alone: let boxed: case [A,B] default=no
+-- mergeCmp: the alternatives of a case that do the same
+default: an alt with its body goes: case [B] default=value 1
+default: every alt with its body goes: the default: value 1
+default: none with its body, nothing changes: case [A,B] default=value 3
+default: an alt that reads its field stays: case [A,B] default=local 1
+no default: two alts with a body become the default: case [B] default=value 1
+no default: all alts with a body: that body: value 1
+no default: the most common body, the first of equals: case [B,C,E] default=value 1
+no default: every body different, nothing changes: case [A,B] default=no
+no default: alts that read their field do not move: case [A,B,C] default=no
+no default: one that reads its field, two that do not: case [A] default=value 2
+const, default: an alt with its body goes: constcase [1] default=value 1
+const, no default: two alts with a body become the default: constcase [1] default=value 1
+const, no default: every body different, nothing changes: constcase [0,1] default=no
+a case inside an alt is merged first: value 1

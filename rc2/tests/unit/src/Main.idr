@@ -10,6 +10,7 @@ module Main
 -- output is compared with `unit.expected`.
 
 import Refs
+import Compiler.RC2.CmpMerge
 import Compiler.RC2.DualABI
 import Compiler.RC2.RCExp
 import Compiler.RC2.Util
@@ -35,6 +36,13 @@ local i = RCLoc (MkLocalId i)
 alt : String -> Int -> Nat -> RConAlt
 alt name tag k = MkRConAlt (UN (Basic name)) DATACON (Just tag) (Data.List.take k (map MkLocalId [1, 2, 3, 4, 5, 6, 7, 8])) (value tag)
 
+-- The same, with the body `body` (field 1 is `local 1`).
+altWith : String -> Int -> Nat -> RCExp -> RConAlt
+altWith name tag k body = MkRConAlt (UN (Basic name)) DATACON (Just tag) (Data.List.take k (map MkLocalId [1, 2, 3, 4, 5, 6, 7, 8])) body
+
+constAltWith : Int -> RCExp -> RConstAlt
+constAltWith n body = MkRConstAlt (I n) body
+
 constAlt : Int -> RConstAlt
 constAlt n = MkRConstAlt (I n) (value n)
 
@@ -53,10 +61,11 @@ repName (RRet n _) = "struct" ++ show n
 repName _ = "other"
 
 describe : RCExp -> String
-describe (RConCase _ _ alts def) = "case [" ++ names alts ++ "] default=" ++ hasDefault def
-describe (RConstCase _ _ alts def) = "constcase " ++ show (length alts) ++ " alts default=" ++ hasDefault def
+describe (RConCase _ _ alts def) = "case [" ++ names alts ++ "] default=" ++ maybe "no" describe def
+describe (RConstCase _ _ alts def) = "constcase [" ++ joinBy "," (map (\(MkRConstAlt c _) => show c) alts) ++ "] default=" ++ maybe "no" describe def
 describe (RCrash _ msg) = "crash: " ++ msg
 describe (RPrimVal _ (I n)) = "value " ++ show n
+describe (RV _ (RCLoc (MkLocalId n))) = "local " ++ show n
 describe (RLet _ _ rep _ body) = "let " ++ repName rep ++ ": " ++ describe body
 describe _ = "other"
 
@@ -113,3 +122,22 @@ main = do
   site "nothing left, a default: the default" (Just (RRet 1 [])) (RConCase EmptyFC sc [b] (Just (value 7)))
   site "nothing left, no default: a crash" (Just (RRet 1 [])) (RConCase EmptyFC sc [b] Nothing)
   site "not a struct worker: the site is left alone" Nothing (RConCase EmptyFC sc [a, b] Nothing)
+  putStrLn "-- mergeCmp: the alternatives of a case that do the same"
+  let v1 = value 1
+  let v2 = value 2
+  let reads1 = RV EmptyFC (local 1)
+  let merge = \name, e => check name (mergeCmp e)
+  merge "default: an alt with its body goes" (RConCase EmptyFC sc [altWith "A" 0 0 v1, altWith "B" 1 0 v2] (Just v1))
+  merge "default: every alt with its body goes: the default" (RConCase EmptyFC sc [altWith "A" 0 0 v1, altWith "B" 1 0 v1] (Just v1))
+  merge "default: none with its body, nothing changes" (RConCase EmptyFC sc [altWith "A" 0 0 v1, altWith "B" 1 0 v2] (Just (value 3)))
+  merge "default: an alt that reads its field stays" (RConCase EmptyFC sc [altWith "A" 0 1 reads1, altWith "B" 1 0 v2] (Just reads1))
+  merge "no default: two alts with a body become the default" (RConCase EmptyFC sc [altWith "A" 0 0 v1, altWith "B" 1 0 v2, altWith "C" 2 0 v1] Nothing)
+  merge "no default: all alts with a body: that body" (RConCase EmptyFC sc [altWith "A" 0 0 v1, altWith "B" 1 0 v1] Nothing)
+  merge "no default: the most common body, the first of equals" (RConCase EmptyFC sc [altWith "A" 0 0 v1, altWith "B" 1 0 v2, altWith "C" 2 0 v2, altWith "D" 3 0 v1, altWith "E" 4 0 (value 3)] Nothing)
+  merge "no default: every body different, nothing changes" (RConCase EmptyFC sc [altWith "A" 0 0 v1, altWith "B" 1 0 v2] Nothing)
+  merge "no default: alts that read their field do not move" (RConCase EmptyFC sc [altWith "A" 0 1 reads1, altWith "B" 1 1 reads1, altWith "C" 2 0 v2] Nothing)
+  merge "no default: one that reads its field, two that do not" (RConCase EmptyFC sc [altWith "A" 0 1 reads1, altWith "B" 1 0 v2, altWith "C" 2 0 v2] Nothing)
+  merge "const, default: an alt with its body goes" (RConstCase EmptyFC sc [constAltWith 0 v1, constAltWith 1 v2] (Just v1))
+  merge "const, no default: two alts with a body become the default" (RConstCase EmptyFC sc [constAltWith 0 v1, constAltWith 1 v2, constAltWith 2 v1] Nothing)
+  merge "const, no default: every body different, nothing changes" (RConstCase EmptyFC sc [constAltWith 0 v1, constAltWith 1 v2] Nothing)
+  merge "a case inside an alt is merged first" (RConCase EmptyFC sc [altWith "A" 0 0 (RConstCase EmptyFC sc [constAltWith 0 v1, constAltWith 1 v1] Nothing), altWith "B" 1 0 v1] Nothing)

@@ -544,8 +544,7 @@ RC annotate+Reuse+ConAltNative 3.03s、DualABI 3.02s、Inline 1.54s、ConstFold 
   `compare_Ord_*`だけを許す個別の扱いを検討する。
 - `let`+`case`の未融合は8組。`case`の対象が入れ子の`let`の末尾の比較になる形で、`PushCon`の「ブロックの末尾への`case`の押し込み」を
   比較にも広げるのが候補だが、8組では見合わない。
-- 同じ結果を返す複数の`case`の枝(`0 -> 10; 1 -> 10; _ -> 10`)を1つにまとめる処理は未実装。`ConstFold`の`case`の簡約の近くが候補。
-  否定を伴う変形(`cmp <`を`cmp >=`にして枝を入れ替える)は、DoubleのNaNで成り立たないので入れない。
+- 否定を伴う変形(`cmp <`を`cmp >=`にして枝を入れ替える)は、DoubleのNaNで成り立たないので入れない。
 
 ## 借用推論(borrow inference): 計測して保留(2026-10-07、数字は2026-10-14)
 今の形では導入しない。annotate前の推論は、借用を決める事実(`Reuse`・`MutualLoop`/`Loop`・`DualABI`・`LateInline`)が

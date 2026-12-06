@@ -13,6 +13,11 @@
 ||| `cmp >= then B else A` for a Double NaN. See rc2/doc/native-type-inference.md,
 ||| "Merging nested comparisons". Disable with `--directive nocmpmerge`.
 |||
+||| It also folds the alternatives of a `case` that do the same, which an inlined or merged body leaves
+||| behind: an alternative that reads none of its fields and has the default's body is dropped, and with no
+||| default the most common such body (two alternatives or more) becomes the default
+||| (`doc/native-type-inference.md`, "Merging the alternatives of a case").
+|||
 ||| Copyright 2026, Hattori,Hiroki. All rights reserved.
 ||| This module was licensed by BSD3. see LICENSE file for detail.
 module Compiler.RC2.CmpMerge
@@ -161,6 +166,45 @@ isPair op1 as1 op2 as2 =
     pairedShapes (Just (Same, x1, y1)) (Just (Less, x2, y2)) = sameOperands x1 y1 x2 y2
     pairedShapes _ _ = False
 
+------------------------------------------------------------------------
+-- Alternatives of a case that do the same
+
+||| The body of an alternative that reads none of the fields it binds: it can stand in the default's place.
+conAltBody : RConAlt -> Maybe RCExp
+conAltBody (MkRConAlt _ _ _ args body) =
+    if any (\a => mentionsLocal (RCLoc a) body) args then Nothing else Just body
+
+||| The body of a constant alternative (it binds nothing).
+constAltBody : RConstAlt -> Maybe RCExp
+constAltBody (MkRConstAlt _ body) = Just body
+
+||| The alternatives that stay and the default a case then has, or `Nothing` when nothing changes.
+||| `movable` is the body an alternative could give up (see `conAltBody`).
+||| - With a default, an alternative whose body is the default's goes: the default does it.
+||| - With none, the most common body among the alternatives, if at least two have it, becomes the
+|||   default and those go (a case without a default is one the frontend made exhaustive; the
+|||   `Unmatched` of a partial one is a `crash` default already).
+mergeAlts : (movable : a -> Maybe RCExp) -> List a -> Maybe RCExp -> Maybe (List a, Maybe RCExp)
+mergeAlts movable alts (Just d) =
+    let kept = filter (\x => maybe True (\b => not (eqExp [] b d)) (movable x)) alts
+    in if length kept == length alts then Nothing else Just (kept, Just d)
+mergeAlts movable alts Nothing =
+    case foldl best Nothing (foldl tally [] (mapMaybe movable alts)) of
+         Just (r, n) => if n >= 2
+                           then Just (filter (\x => maybe True (not . eqExp [] r) (movable x)) alts, Just r)
+                           else Nothing
+         Nothing => Nothing
+  where
+    -- each distinct body once, with the number of alternatives that have it
+    tally : List (RCExp, Nat) -> RCExp -> List (RCExp, Nat)
+    tally [] b = [(b, 1)]
+    tally ((r, n) :: rest) b = if eqExp [] r b then (r, S n) :: rest else (r, n) :: tally rest b
+
+    -- the first of the most common
+    best : Maybe (RCExp, Nat) -> (RCExp, Nat) -> Maybe (RCExp, Nat)
+    best Nothing g = Just g
+    best (Just (r, n)) (r', n') = if n' > n then Just (r', n') else Just (r, n)
+
 ||| One node, its children already rewritten.
 mergeNode : RCExp -> RCExp
 mergeNode e@(RCmpCase fc op args [] t f) =
@@ -179,6 +223,14 @@ mergeNode e@(RCmpCase fc op args [] t f) =
              (Just m, _) => mergeNode (RCmpCase fc m as1 [] keep rest)
              (_, Just m) => mergeNode (RCmpCase fc m as2 [] keep rest)
              _ => RCmpCase fc op1 as1 [] keep (RCmpCase fc op2 as2 [] keep rest)
+mergeNode e@(RConCase fc sc alts def) =
+    case mergeAlts conAltBody alts def of
+         Just (alts', def') => mkConCase fc sc alts' def'
+         Nothing => e
+mergeNode e@(RConstCase fc sc alts def) =
+    case mergeAlts constAltBody alts def of
+         Just (alts', def') => mkConstCase fc sc alts' def'
+         Nothing => e
 mergeNode e = e
 
 ||| `mergeNode` on every node of `e`, children first.
