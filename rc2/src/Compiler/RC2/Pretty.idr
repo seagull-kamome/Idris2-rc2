@@ -153,8 +153,8 @@ mutual
   immediateMark c = if maybe False alwaysUnboxed (litRep c) then "u: " else ""
 
   prettyConstAlt : Nat -> RConstAlt -> String
-  prettyConstAlt d (MkRConstAlt c body) =
-      indent d ++ immediateMark c ++ show c ++ " ->\n" ++ prettyExp (d + 1) body
+  prettyConstAlt d (MkRConstAlt cs body) =
+      indent d ++ joinBy " | " (map (\c => immediateMark c ++ show c) (forget cs)) ++ " ->\n" ++ prettyExp (d + 1) body
 
 ||| `lazyCAFs`: names of top-level definitions whose *upstream* CExp
 ||| body was exactly `Delay e` (`Compiler.RC2.RC2.compileExpr`'s own

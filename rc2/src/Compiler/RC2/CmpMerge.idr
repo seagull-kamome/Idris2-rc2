@@ -16,7 +16,8 @@
 ||| `nocmpmerge` turns this off too. It also folds the alternatives of a `case` that do the same, which an inlined or merged body leaves
 ||| behind: an alternative that reads none of its fields and has the default's body is dropped, and with no
 ||| default the most common such body (two alternatives or more) becomes the default
-||| (`doc/native-type-inference.md`, "Merging the alternatives of a case").
+||| (`doc/native-type-inference.md`, "Merging the alternatives of a case"). Constant alternatives
+||| with the same body become one (`1 | 2 -> body`).
 |||
 ||| Copyright 2026, Hattori,Hiroki. All rights reserved.
 ||| This module was licensed by BSD3. see LICENSE file for detail.
@@ -47,6 +48,10 @@ Env = List (LocalId, LocalId)
 eqConst : Constant -> Constant -> Bool
 eqConst (Db a) (Db b) = show a == show b
 eqConst a b = a == b
+
+||| The constants of two alternatives, in order.
+eqConsts : List1 Constant -> List1 Constant -> Bool
+eqConsts a b = length (forget a) == length (forget b) && all (\(x, y) => eqConst x y) (zip (forget a) (forget b))
 
 eqRep : Rep -> Rep -> Bool
 eqRep RBoxed RBoxed = True
@@ -120,7 +125,7 @@ eqAlts _ _ _ = False
 
 eqConstAlts _ [] [] = True
 eqConstAlts env (MkRConstAlt c1 b1 :: r1) (MkRConstAlt c2 b2 :: r2) =
-    eqConst c1 c2 && eqExp env b1 b2 && eqConstAlts env r1 r2
+    eqConsts c1 c2 && eqExp env b1 b2 && eqConstAlts env r1 r2
 eqConstAlts _ _ _ = False
 
 eqDefault _ Nothing Nothing = True
@@ -178,6 +183,16 @@ conAltBody (MkRConAlt _ _ _ args body) =
 constAltBody : RConstAlt -> Maybe RCExp
 constAltBody (MkRConstAlt _ body) = Just body
 
+||| The constant alternatives with equal bodies made one (`1 | 2 -> body`), at the place of the first of them.
+||| Constant alternatives bind nothing, so any two of them can share a body.
+orConstAlts : List RConstAlt -> List RConstAlt
+orConstAlts [] = []
+orConstAlts (MkRConstAlt (c ::: cs) b :: rest) =
+    let (same, other) = partition (\(MkRConstAlt _ b') => eqExp [] b b') rest
+        more : List Constant
+        more = foldr (\alt, acc => (case alt of MkRConstAlt cs' _ => forget cs') ++ acc) [] same
+    in MkRConstAlt (c ::: (cs ++ more)) b :: orConstAlts other
+
 ||| The alternatives that stay and the default a case then has, or `Nothing` when nothing changes.
 ||| `movable` is the body an alternative could give up (see `conAltBody`).
 ||| - With a default, an alternative whose body is the default's goes: the default does it.
@@ -228,9 +243,11 @@ mergeNode e@(RConCase fc sc alts def) =
          Just (alts', def') => mkConCase fc sc alts' def'
          Nothing => e
 mergeNode e@(RConstCase fc sc alts def) =
-    case mergeAlts constAltBody alts def of
-         Just (alts', def') => mkConstCase fc sc alts' def'
-         Nothing => e
+    let (alts1, def1) = fromMaybe (alts, def) (mergeAlts constAltBody alts def)
+        alts2 = orConstAlts alts1
+    in if length alts2 == length alts && isNothing (mergeAlts constAltBody alts def)
+          then e
+          else mkConstCase fc sc alts2 def1
 mergeNode e = e
 
 ||| `mergeNode` on every node of `e`, children first.

@@ -642,7 +642,7 @@ mutual
                      RInlineNative ty => rcVarToNativeC ty sc
                      RRet _ _ => retUnsupported "RConstCase"
                      RBoxed => pure (case alts of
-                                           (MkRConstAlt c0 _ :: _) => extractIntExpr c0 sc'
+                                           (MkRConstAlt (c0 ::: _) _ :: _) => extractIntExpr c0 sc'
                                            [] => "idris2rc2_extractInt(\{sc'})", [])
                 let plain = isCIdentifier extractExpr
                 let atMostOneAlt = case alts of
@@ -657,14 +657,14 @@ mutual
                                     removeVars pending
                                     pure tmpint
                 emitAltChain resolvedSink
-                    (\(MkRConstAlt c _) => pure ("\{scrutinee} == \{const2Integer c 0}", []))
+                    (orConsts (\c => pure ("\{scrutinee} == \{const2Integer c 0}", [])))
                     (\(MkRConstAlt _ body) => branchBody resolvedSink body tailPosition)
                     defaultAction
                     alts
 
             False =>
                 emitAltChain resolvedSink
-                    (\(MkRConstAlt c _) => case c of
+                    (orConsts $ \c => case c of
                         -- Length-then-memcmp, not strcmp: `sc'` may carry
                         -- an embedded NUL (datatypes.h), which strcmp
                         -- would treat as an early terminator. `sizeof(lit)

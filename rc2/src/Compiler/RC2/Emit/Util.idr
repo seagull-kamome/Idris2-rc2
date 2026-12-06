@@ -26,6 +26,7 @@ import Compiler.CompileExpr
 import Idris.Syntax
 
 import Libraries.Data.DList
+import Data.List1
 import Data.SortedMap
 import Data.String
 import Data.Vect
@@ -1414,7 +1415,7 @@ chainsWithElse (SinkVar _ _ _) = True
 export
 integerSwitch : List RConstAlt -> Bool
 integerSwitch [] = True
-integerSwitch (MkRConstAlt c _  :: _) =
+integerSwitch (MkRConstAlt (c ::: _) _ :: _) =
     case c of
         (I x) => True
         (I8 x) => True
@@ -1685,6 +1686,16 @@ conAltCondExpr sc' (MkRConAlt name coninfo tag args body) = do
                 -- IDRIS2RC2_Constructor* -- idris2rc2_conTag
                 -- (support/rc2/idris2rc2_datatypes.h) checks which.
                 Just tag' => "idris2rc2_conTag(\{sc'}) == \{show tag'} /* \{show name} */"
+
+||| The condition of a constant alternative: any of its constants (`1 | 2 -> ..`), the pending drops of all.
+export
+orConsts : (Constant -> Core (String, List String)) -> RConstAlt -> Core (String, List String)
+orConsts f (MkRConstAlt cs _) =
+    case forget cs of
+         [c] => f c
+         cs' => do
+             rs <- traverse f cs'
+             pure (joinBy " || " (map (\(s, _) => "(" ++ s ++ ")") rs), concatMap snd rs)
 
 ||| Render a case's `if`-chain over `alts`, given a condition renderer and a
 ||| body renderer per alt, plus an optional `renderDefault`. Shared by

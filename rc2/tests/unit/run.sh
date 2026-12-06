@@ -2,7 +2,7 @@
 # Tests of the compiler package itself (src/Main.idr), built with the self-built `idris2` against the
 # installed `rc2` package and run; the output is compared with unit.expected. Prints PASS/FAIL lines,
 # like pool/run.sh and library/run.sh. It tests `RCExp` built by hand: shapes of a `case` that no program
-# of the suite produces (`mkConCase`/`mkConstCase`, `DualABI.structCase`, `structSites`, `CmpMerge.mergeCmp` on a case).
+# of the suite produces (`mkConCase`/`mkConstCase`, `DualABI.structCase`, `structSites`, `CmpMerge.mergeCmp` on a case, constant alternatives made one).
 # It builds against the INSTALLED rc2 (`idris2 --install rc2.ipkg` in rc2/; verify.sh does it in its Build
 # step, but not with --skip-build): after a change to the compiler, install first, or this tests the old one.
 set -u

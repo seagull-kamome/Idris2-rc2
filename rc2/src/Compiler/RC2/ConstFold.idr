@@ -398,8 +398,8 @@ resolveConsts env = traverse (resolveConst env)
 
 findConstAlt : Constant -> List RConstAlt -> Maybe RCExp -> Maybe RCExp
 findConstAlt c [] def = def
-findConstAlt c (MkRConstAlt c' body :: rest) def =
-    if c == c' then Just body else findConstAlt c rest def
+findConstAlt c (MkRConstAlt cs body :: rest) def =
+    if elem c (forget cs) then Just body else findConstAlt c rest def
 
 ||| 0-arg CAFs already known to fold to a single constant, keyed by
 ||| `Name` -- a whole-program-scoped companion to `Env` above (which
@@ -839,11 +839,12 @@ foldConst caf env (RConstCase fc sc alts mDef) =
                                              Just (NotConsts cs) => cs
                                              _ => []
                              _ => []
+                 -- an alt keeps the constants that are not past; one with none left is dropped
                  live : List RConstAlt
-                 live = filter (\(MkRConstAlt c _) => not (elem c past)) alts
+                 live = mapMaybe (\(MkRConstAlt cs b) => map (\cs' => MkRConstAlt cs b) (fromList (filter (\c => not (elem c past)) (forget cs)))) alts
                  envDef : Env
                  envDef = case sc' of
-                               RCLoc i => { matched $= insert i (NotConsts (past ++ map (\(MkRConstAlt c _) => c) live)) } env
+                               RCLoc i => { matched $= insert i (NotConsts (past ++ concatMap (\(MkRConstAlt cs _) => forget cs) live)) } env
                                _ => env
              in case (live, mDef) of
                      ([], Just d) => foldConst caf envDef d
@@ -867,11 +868,14 @@ foldConst caf env (RConstCase fc sc alts mDef) =
     -- In an alt, the scrutinee is its constant (rc2/doc/const-caf-fold.md,
     -- "Constant-case alts").
     foldConstConstAlt : CafTable -> Env -> RConstAlt -> RConstAlt
-    foldConstConstAlt caf env (MkRConstAlt c body) =
-        let env' = case (aliasOf sc, isConstLocalProof (RCConst c)) of
-                        (RCLoc i, Just prf) => if pins c then insertConst i (Element (RCConst c) prf) env else env
+    foldConstConstAlt caf env (MkRConstAlt cs body) =
+        let env' = case (cs, aliasOf sc) of
+                        -- one constant: the scrutinee is that; an or-alt says only that it is one of them
+                        (c ::: [], RCLoc i) => case isConstLocalProof (RCConst c) of
+                                                    Just prf => if pins c then insertConst i (Element (RCConst c) prf) env else env
+                                                    Nothing => env
                         _ => env
-        in MkRConstAlt c (foldConst caf env' body)
+        in MkRConstAlt cs (foldConst caf env' body)
 foldConst caf env (RDup fc v extra body) = RDup fc v extra (foldConst caf env body)
 foldConst caf env (RDrop fc vars body) = RDrop fc vars (foldConst caf env body)
 foldConst caf env (RFree fc v body) = RFree fc v (foldConst caf env body)

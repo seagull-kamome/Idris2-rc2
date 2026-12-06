@@ -527,16 +527,28 @@ equality (`eqExp`). Inlining and the merges above leave such cases (`0 -> 10; 1 
   leaves out the test of the last alternative of such a case and takes it as the `else`, so a value
   outside the alternatives would reach that one; there is no such value, and what the default takes is
   what the removed alternatives took.
+- **Constant alternatives with the same body become one**, whatever the default is: `0 -> a; 1 -> b; 2 -> a; _ -> c`
+  is `0 | 2 -> a; 1 -> b; _ -> c`. The alternative holds a non-empty list of constants (`MkRConstAlt`), the dump prints
+  `0 | 2 ->` (each constant with its own `u:` mark), and `Emit` tests them with `||`. A constant alternative binds
+  nothing, so the merge is safe before the RC annotation, and every pass reads the list as it read the one
+  constant (`ConstFold` takes the alternative a known constant is in; inside an alternative of one constant it
+  still learns the scrutinee is that constant, inside an or-alternative it does not).
 - **Not done.** Bodies that differ only in what `eqExp` does not handle compare unequal (it costs a
-  fold, nothing else). Alternatives that read their fields are left alone, as is a group of equal
-  bodies when the default is another body: those would need a shared block, which `JoinPoints`
-  (`doc/join-points.md`) makes later for the larger ones.
+  fold, nothing else). Constructor alternatives that read their fields are left alone, and so is a group of
+  equal constructor bodies when the default is another body: an alternative for several constructors would
+  need the fields of each to be read from the same places (an experiment with a marker node for it,
+  after the RC annotation, saved 0.83% of the C and 0.07% of the machine code; see TODO.md).
 
 Measured (2026-12-06, rc2-norepl, against master): the C goes from 80,233,932 to 79,985,426 bytes (-0.31%), the IR from
 577,542 to 575,094 lines (-0.42%), the `dup`/`drop` calls in the C from 152,633 to 152,033, and the `case`s from 44,661
 to 44,555. The C and IR of the 31 benchmarks are identical. The stage takes 0.21 s instead of 0.05 s. 336 constant
 alternatives and 81 constructor alternatives still share a body with another alternative while the default is a
 third one.
+
+Constant alternatives with the same body made one (2026-12-06, rc2-norepl, against master with the fold above): the C goes
+from 80,041,239 to 79,947,988 bytes (-0.12%), the IR from 575,484 to 574,542 lines, the `dup`/`drop` calls in the C from
+152,162 to 152,020. 86 or-alternatives hold 366 constants (36 of two constants, 19 of seven, 5 of eleven, and so on). The 31
+benchmarks are identical; the stage takes the same time.
 
 `tests/unit` builds these cases by hand (`mergeCmp`), as no program of the suite shows every shape.
 

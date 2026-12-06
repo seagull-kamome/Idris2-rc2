@@ -31,6 +31,7 @@ import Compiler.RC2.WorkerName
 
 import Core.Context
 
+import Data.List1
 import Data.SortedMap
 import Data.SortedSet
 
@@ -192,7 +193,7 @@ buildGroup strict calleeTable existingNames memberDefs groupNames = do
     alts <- traverse (\(((name_i, (args_i, body_i)), tag_i), pos_i) => do
                 let ren : Renaming = SortedMap.fromList (zip args_i (map slotAt pos_i))
                 let renamedBody = renameRCExp ren body_i
-                pure $ MkRConstAlt (I64 (cast tag_i)) (rewriteGroupTailCalls mergedName slotCount tagOf renamedBody))
+                pure $ MkRConstAlt (I64 (cast tag_i) ::: []) (rewriteGroupTailCalls mergedName slotCount tagOf renamedBody))
               (zip membersWithTag positions)
     let mergedBody = mkConstCase EmptyFC (RCLoc tagId) alts
                         (Just (RCrash EmptyFC "[rc2] internal: MutualLoop tag dispatch fell through"))

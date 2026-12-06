@@ -593,7 +593,9 @@ data RConAlt : Type where
 
 public export
 data RConstAlt : Type where
-     MkRConstAlt : Constant -> RCExp -> RConstAlt
+     ||| The constants the alternative is for, at least one: `1 | 2 -> body` is made by `Compiler.RC2.CmpMerge` from alternatives
+     ||| with equal bodies (`doc/native-type-inference.md`, "Merging the alternatives of a case").
+     MkRConstAlt : (consts : List1 Constant) -> RCExp -> RConstAlt
 
 ||| What a case with no alternative and no default is: it has no value to give.
 export

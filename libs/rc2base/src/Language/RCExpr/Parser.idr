@@ -1143,7 +1143,9 @@ mutual
 
   parseConstAltLine : Nat -> Nat -> String -> LParser RConstAlt
   parseConstAltLine depth ln line st1 = do
-      constPart <- runG ln (constTextG <* nameEq "->") line
+      -- `1 | 2 ->`: an alternative for several constants (`Compiler.RC2.CmpMerge`), each with its own `u:` mark
+      constParts <- runG ln (sepBy1 (nameEq "|") constTextG <* nameEq "->") line
+      let constPart = joinBy " | " (forget constParts)
       (_, st2) <- advanceLine st1
       (body, st3) <- parseBlock (S (S depth)) st2
       Right (MkRConstAlt constPart body, st3)

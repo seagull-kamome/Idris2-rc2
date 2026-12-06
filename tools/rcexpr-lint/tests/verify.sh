@@ -96,6 +96,7 @@ check "foreigntypes.rcexpr (struct and function types in %foreign signatures)" "
 check "leakclean.rcexpr (balanced shapes the leak check must accept)" "$TESTS_DIR/leakclean.rcexpr" 0
 check "stackcon.rcexpr (a constructor in the frame: fields borrowed, the alt of its tag taken)" "$TESTS_DIR/stackcon.rcexpr" 0
 check "typedcase.rcexpr (typed-constant case scrutinees are refcount-free)" "$TESTS_DIR/typedcase.rcexpr" 0
+check "orconst.rcexpr (an alternative for several constants, `1 | 2 ->`, is read; typed ones keep their refcount-free scrutinee)" "$TESTS_DIR/orconst.rcexpr" 0
 check "immcast.rcexpr (a Boxed local bound to a cast to a small type is an immediate: its drops and its unconsumed end are no finding)" "$TESTS_DIR/immcast.rcexpr" 0
 check "emptycase.rcexpr (a case with no alternative, with or without a default, is an anomaly; the other shapes are not)" "$TESTS_DIR/emptycase.rcexpr" 1
 check "retwidth.rcexpr (a case on a RetN struct with an alt of more than N fields is an anomaly; a fitting one, a layout-suffixed Rep and a Boxed case are not)" "$TESTS_DIR/retwidth.rcexpr" 1

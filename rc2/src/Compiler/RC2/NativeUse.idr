@@ -10,6 +10,7 @@ import Compiler.RC2.Types
 
 import Core.TT
 
+import Data.List1
 import Data.List
 import Data.SortedMap
 import Data.SortedSet
@@ -61,17 +62,13 @@ nativeSlotTy _ = Nothing
 ||| `Rep` since this module's native-shadow promotion needed it).
 export
 constAltsNativeType : List RConstAlt -> Maybe PrimType
-constAltsNativeType [] = Nothing
-constAltsNativeType (MkRConstAlt c _ :: rest) =
-    case litRep c of
-         Nothing => Nothing
-         Just ty => if allMatch ty rest then Just ty else Nothing
-  where
-    -- `MkRConstAlt`'s own second field is an `RCExp`, deliberately
-    -- unexamined here: only the matched constant decides the type.
-    allMatch : PrimType -> List RConstAlt -> Bool
-    allMatch _ [] = True
-    allMatch ty (MkRConstAlt c' _ :: xs) = litRep c' == Just ty && allMatch ty xs
+constAltsNativeType alts =
+    -- the alternatives' bodies are deliberately unexamined: only the matched constants decide the type
+    case concatMap (\(MkRConstAlt cs _) => forget cs) alts of
+         [] => Nothing
+         (c :: rest) => case litRep c of
+                             Nothing => Nothing
+                             Just ty => if all (\c' => litRep c' == Just ty) rest then Just ty else Nothing
 
 ||| The single-type verdict `nativeArgType`/`callArgOrOpNativeTy`
 ||| themselves return: `Just ty` only if `m`'s own entry for `p` is a
@@ -315,7 +312,7 @@ opOperandTypes op args = maybe [] (\ty => map (, ty) (toList args)) (ownType op)
 typedReadsHere : RCExp -> List (RCLocal, PrimType)
 typedReadsHere (ROp _ _ op args _) = opOperandTypes op args
 typedReadsHere (RCmpCase _ op args _ _ _) = map (, cmpOpTy op) (toList args)
-typedReadsHere (RConstCase _ sc alts _) = mapMaybe (\(MkRConstAlt c _) => map (sc,) (constTy c)) alts
+typedReadsHere (RConstCase _ sc alts _) = concatMap (\(MkRConstAlt cs _) => mapMaybe (\c => map (sc,) (constTy c)) (forget cs)) alts
   where
     constTy : Constant -> Maybe PrimType
     constTy (Str _) = Just StringType

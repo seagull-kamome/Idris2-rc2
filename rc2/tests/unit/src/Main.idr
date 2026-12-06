@@ -20,6 +20,7 @@ import Core.Core
 import Core.TT
 
 import Data.List
+import Data.List1
 import Data.Maybe
 import Data.Nat
 import Data.SortedMap
@@ -41,10 +42,10 @@ altWith : String -> Int -> Nat -> RCExp -> RConAlt
 altWith name tag k body = MkRConAlt (UN (Basic name)) DATACON (Just tag) (Data.List.take k (map MkLocalId [1, 2, 3, 4, 5, 6, 7, 8])) body
 
 constAltWith : Int -> RCExp -> RConstAlt
-constAltWith n body = MkRConstAlt (I n) body
+constAltWith n body = MkRConstAlt (I n ::: []) body
 
 constAlt : Int -> RConstAlt
-constAlt n = MkRConstAlt (I n) (value n)
+constAlt n = MkRConstAlt (I n ::: []) (value n)
 
 sc : RCLocal
 sc = local 100
@@ -62,7 +63,7 @@ repName _ = "other"
 
 describe : RCExp -> String
 describe (RConCase _ _ alts def) = "case [" ++ names alts ++ "] default=" ++ maybe "no" describe def
-describe (RConstCase _ _ alts def) = "constcase [" ++ joinBy "," (map (\(MkRConstAlt c _) => show c) alts) ++ "] default=" ++ maybe "no" describe def
+describe (RConstCase _ _ alts def) = "constcase [" ++ joinBy "," (map (\(MkRConstAlt cs _) => joinBy "|" (map show (forget cs))) alts) ++ "] default=" ++ maybe "no" describe def
 describe (RCrash _ msg) = "crash: " ++ msg
 describe (RPrimVal _ (I n)) = "value " ++ show n
 describe (RV _ (RCLoc (MkLocalId n))) = "local " ++ show n
@@ -141,3 +142,8 @@ main = do
   merge "const, no default: two alts with a body become the default" (RConstCase EmptyFC sc [constAltWith 0 v1, constAltWith 1 v2, constAltWith 2 v1] Nothing)
   merge "const, no default: every body different, nothing changes" (RConstCase EmptyFC sc [constAltWith 0 v1, constAltWith 1 v2] Nothing)
   merge "a case inside an alt is merged first" (RConCase EmptyFC sc [altWith "A" 0 0 (RConstCase EmptyFC sc [constAltWith 0 v1, constAltWith 1 v1] Nothing), altWith "B" 1 0 v1] Nothing)
+  putStrLn "-- mergeCmp: constant alternatives with the same body become one"
+  let v3 = value 3
+  merge "or: two pairs, the default stays" (RConstCase EmptyFC sc [constAltWith 0 v1, constAltWith 1 v2, constAltWith 2 v1, constAltWith 3 v2] (Just v3))
+  merge "or: no default, the most common body is the default, the rest are paired" (RConstCase EmptyFC sc [constAltWith 0 v1, constAltWith 1 v2, constAltWith 2 v1, constAltWith 3 v2, constAltWith 4 v1, constAltWith 5 v2, constAltWith 6 v3] Nothing)
+  merge "or: a body equal to the default is dropped, the other pair is one alt" (RConstCase EmptyFC sc [constAltWith 0 v3, constAltWith 1 v1, constAltWith 2 v1] (Just v3))

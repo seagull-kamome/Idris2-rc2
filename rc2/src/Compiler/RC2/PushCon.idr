@@ -22,6 +22,7 @@ import Compiler.RC2.Util
 
 import Core.Context
 
+import Data.List1
 import Data.DPair
 import Data.SortedMap
 import Data.SortedSet
@@ -123,7 +124,7 @@ landingOf (ConC _ alts mDef) t =
 landingOf (ConstC _ alts mDef) t =
     Just $ case knownConst t of
                 Just c => landingAt (maybe (map (const (length alts)) mDef) Just
-                                           (finToNat <$> findIndex (\(MkRConstAlt c' _) => c == c') alts))
+                                           (finToNat <$> findIndex (\(MkRConstAlt cs _) => elem c (forget cs)) alts))
                 Nothing => Whole
   where
     knownConst : RCExp -> Maybe Constant

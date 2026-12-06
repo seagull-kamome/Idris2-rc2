@@ -311,7 +311,7 @@ mutual
              Just e => pure e
              Nothing =>
                  bindOne fr sc (\scl => do
-                     alts' <- traverse (\(MkNConstAlt c b) => MkRConstAlt c <$> normalize fr b) alts
+                     alts' <- traverse (\(MkNConstAlt c b) => MkRConstAlt (c ::: []) <$> normalize fr b) alts
                      mDef' <- traverseOpt (normalize fr) mDef
                      pure $ mkConstCase fc scl alts' mDef')
     normalize fr (NmPrimVal fc c) = pure $ RPrimVal fc c

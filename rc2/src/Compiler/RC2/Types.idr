@@ -16,6 +16,7 @@ import Compiler.RC2.RCExp
 import Core.CompileExpr
 import Core.TT
 
+import Data.List1
 import Data.List
 import Data.SortedSet
 
@@ -323,7 +324,7 @@ typedConstScrutinees = onEveryPath here
   where
     immediateAlts : List RConstAlt -> Bool
     immediateAlts [] = False
-    immediateAlts alts = all (\(MkRConstAlt c _) => maybe False alwaysUnboxed (litRep c)) alts
+    immediateAlts alts = all (\(MkRConstAlt cs _) => all (\c => maybe False alwaysUnboxed (litRep c)) cs) alts
 
     here : RCExp -> SortedSet RCLocal
     here (RConstCase _ sc@(RCLoc _) alts _) = if immediateAlts alts then singleton sc else empty

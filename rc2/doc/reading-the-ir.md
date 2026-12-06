@@ -186,6 +186,7 @@ Alt syntax (used inside `case`, one line + indented body per alt):
 |---|---|
 | `Name ConInfo tag=Just 1 args=[v1, v2] ->` | An `RConAlt` -- matches `RConCase`'s scrutinee against this constructor, binding its fields to the listed fresh ids. |
 | `<constant> ->` | An `RConstAlt` -- matches `RConstCase`'s scrutinee against this literal value. |
+| `<constant> \| <constant> ->` | An `RConstAlt` for several constants with the same body: matches any of them. |
 | `_ ->` | The optional default/fallthrough for either case kind (one extra indent level, since it's not itself an "alt"). |
 
 ## 6. Reading ownership at a glance
