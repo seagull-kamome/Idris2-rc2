@@ -7,14 +7,14 @@ import System
 -- makes a `continue`, so the join point is inside the loop; `finish` has
 -- no loop. `acc` and `m` are native Ints passed as native parameters.
 -- The copies are not whole alternatives of one `case` (`CmpMerge` folds those into
--- the default): `walk` has a different default beside them, and in `finish` one
--- copy is the branch of a comparison inside another alternative.
+-- the default, or into one `0 | 2 ->` alternative): in `walk` and `finish` one copy is
+-- the branch of a comparison inside another alternative.
 
 %noinline
 walk : Int -> Int -> Int -> Int
 walk 0 _ acc = acc
 walk n m acc = case mod n 3 of
-  0 => walk (n - 1) (m + 1) (acc + n * m + 3 * (m - n) + 7 * (n + m) - (acc `div` 7))
+  0 => if acc > 1000000000 then acc else walk (n - 1) (m + 1) (acc + n * m + 3 * (m - n) + 7 * (n + m) - (acc `div` 7))
   1 => walk (n - 1) m (acc + 1)
   2 => walk (n - 1) (m + 1) (acc + n * m + 3 * (m - n) + 7 * (n + m) - (acc `div` 7))
   _ => walk (n - 1) m (acc + 2)
