@@ -601,7 +601,7 @@ record ConstBuilt where
 ||| `argPos` (that one is this very key). Deduplicated.
 constNeeds : RCLocal -> (callee : Name) -> (argPos : Nat) -> RCExp -> List ConstKey
 constNeeds value callee argPos body =
-    SortedSet.toList (the (SortedSet ConstKey) (fromList (go body)))
+    Prelude.toList (the (SortedSet ConstKey) (fromList (go body)))
   where
     go : RCExp -> List ConstKey
     go (RAppName _ _ n args) =
