@@ -1,5 +1,4 @@
-||| Constant folding: constant `ExtPrim` calls (`prim__codegen`),
-||| arithmetic/comparisons (RPrimVal/RCmpCase), constructors/closures
+||| Constant folding: arithmetic/comparisons (RPrimVal/RCmpCase), constructors/closures
 ||| (RCConstCon/RCConstPartial), whole-program CAF-boundary crossing,
 ||| and RConCase scrutinee resolution. Runs between Compiler.RC2.Inline
 ||| and Phase 2 annotation. Four distinct designs live in one module --
@@ -423,18 +422,6 @@ insertConArgs (i :: is) (v :: vs) env =
          Nothing  => insertConArgs is vs env
 insertConArgs _ _ env = env
 
-||| `Just` the compile-time-known value for an `RExtPrim` call site
-||| guaranteed to always evaluate to it, `Nothing` otherwise -- matched
-||| by base name only (`NS _ (UN (Basic pn))`), the same shape
-||| `Compiler.RC2.Emit`'s own known-ExtPrim whitelist uses (its
-||| `emitRC (RExtPrim ...)` case), not a fully-qualified comparison.
-||| The `RPrimVal` this produces needs no ownership handling: by the
-||| time Phase 2 sees it, it is just another literal (no refcount
-||| bookkeeping), like every other constant this module folds.
-constExtPrimValue : Name -> List RCLocal -> Maybe Constant
-constExtPrimValue (NS _ (UN (Basic "prim__codegen"))) [] = Just (Str "rc2")
-constExtPrimValue _ _ = Nothing
-
 -- `foldConst` is self-recursive only (never mutually recursive with a
 -- sibling function) -- its two small per-alt helpers are each called
 -- from exactly one of its own case clauses, so they live as `where`
@@ -664,11 +651,7 @@ foldConst _ env (RApp fc lazy c args) =
                                     else RApp fc lazy c' args'
                      Nothing => RApp fc lazy c' args'
             _ => RApp fc lazy c' args'
-foldConst _ env (RExtPrim fc lazy p args postDrop) =
-    let args' = map (resolveLocal env) args
-    in case constExtPrimValue p args' of
-            Just c  => RPrimVal fc c
-            Nothing => RExtPrim fc lazy p args' postDrop
+foldConst _ env (RExtPrim fc lazy p args postDrop) = RExtPrim fc lazy p (map (resolveLocal env) args) postDrop
 foldConst _ env (RStructGet fc structVar sf postDrop) =
     RStructGet fc (resolveLocal env structVar) sf postDrop
 foldConst _ env (RDelay fc lr n caps) = RDelay fc lr n (map (resolveLocal env) caps)
@@ -896,7 +879,7 @@ foldConst _ _ e = e
 ||| `RPrimVal` body is matched only for a `Str`: a numeric one is already
 ||| spliced into every call site by `Compiler.RC2.Inline`'s own
 ||| `isCallFree`, before `ConstFold` ever runs, but a string a fold itself
-||| produced (`prim__codegen`, `target-os`) is not -- along with the
+||| produced is not -- along with the
 ||| `RCConstCon`/`RCConstPartial` shapes `Inline` can't reach. See `rc2/doc/const-caf-fold.md`'s "Design" for the
 ||| fixpoint algorithm this feeds.
 export

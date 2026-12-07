@@ -375,11 +375,13 @@ is tracked for it and `ConstFold` substitutes it like a native constant. Only
   recorded in `Env.consts`; uses are replaced and the `let` goes if nothing
   reads it. A string that is used more than once becomes one static per use.
 - A 0-argument CAF whose body is a string literal (`cafValueOf`) enters
-  `CafTable`, so a call `c` is replaced by the literal. This catches
-  `System.Info.codegen`, whose body is a string only after the fold of
-  `prim__codegen`, and the `target-os` fold of `prim__os`. `Inline` does not
-  splice these: it ran before the fold produced them. The definition stays
-  and `DeadCode` drops it when nothing calls it any more.
+  `CafTable`, so a call `c` is replaced by the literal. This catches a CAF
+  whose body is a string only after a fold here, such as `"a" ++ "b"`.
+  `Inline` does not splice these: it ran before the fold produced them. The
+  definition stays and `DeadCode` drops it when nothing calls it any more.
+  (`System.Info.codegen` and `os` no longer come this way: `prim__codegen`
+  and `prim__os` are folded on the named case trees, before the inlining,
+  directives.md section 9.)
 - Once both operands are literals, the existing `ROp`/`RCmpCase` folding
   evaluates `==String` and `++`, and `RConstCase` picks the alt for a known
   scrutinee. No new rule was needed.
@@ -401,10 +403,9 @@ traversal, so there is no finer-grained toggle), following the exact
 same `no<stagename>` pattern as `noinline`/`noconaltnative`/
 `nomutualloop`/`noloop`/`nosink`/`nodualabi`/`nodeadcode`
 (`RC2.idr:68-107`'s own module doc comment lists all of them together).
-The constant `ExtPrim` fold (`prim__codegen`, `foldConst`'s
-`constExtPrimValue` -- formerly a separate `Compiler.RC2.ConstExtPrim`
-pass in Phase 1) now lives in this same traversal, so it is
-gated by `noconstfold` too:
+The fold of `prim__codegen` and `prim__os` is not in this traversal
+(`Compiler.RC2.TargetOs.foldTargetPrims`, on the named case trees), but
+`noconstfold` turns it off as well:
 
 ```idris2
 folded <- if stageOff NoConstFold disabled

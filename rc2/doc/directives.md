@@ -55,7 +55,7 @@ fine-grained per-function/per-node control.
 | `noconstfields` | `Compiler.RC2.ConstFields`: keeps the closures in fields of constant constructors that no `case` alt binds, and the functions they name (`doc/dead-fields.md`, "Constant constructors"). |
 | `nosharesubtrees` | `Compiler.RC2.ShareSubtrees`: keeps the subtrees of a function that are equal up to the numbering of their locals where they are, instead of one new function each copy calls (`doc/shared-subtrees.md`). |
 | `nojoinpoints` | `Compiler.RC2.JoinPoints`: keeps the tail subtrees of a function that are equal up to the numbering of their locals where they are, instead of one join point each copy jumps to (`doc/join-points.md`). |
-| `noconstfold` | `Compiler.RC2.ConstFold`'s whole-program fixpoint fold -- arithmetic/comparison/constructor/closure/CAF folding *and* the constant `ExtPrim` fold (`prim__codegen`, and `prim__os` unless `target-os=dynamic`, section 9), which since the `Compiler.RC2.ConstExtPrim` pass was merged in is also gated by this directive. |
+| `noconstfold` | `Compiler.RC2.ConstFold`'s whole-program fixpoint fold -- arithmetic/comparison/constructor/closure/CAF folding *and* the fold of `prim__codegen`, and of `prim__os` unless `target-os=dynamic`, on the named case trees (section 9). |
 | `noknowncon` | Only `Compiler.RC2.ConstFold`'s known-constructor fold -- resolving a `case` on a non-escaping constructor built in the same function, which drops the construction (`doc/constructor-escape-analysis.md`, "Rewrite A") -- and its closure analogue, turning each saturating `apply` of a non-escaping partial application into a direct call. The rest of `ConstFold` still runs; implied by `noconstfold`. The refolds `Compiler.RC2.PushCon` (the definitions it changed) and `Compiler.RC2.SpecClosure` (its clones) run keep the fold: they rely on it to finish. |
 | `nopushcon` | `Compiler.RC2.PushCon`, which pushes a `case` into the tails of the value it scrutinises so each constructor-building tail meets only its own alt and is folded away (`doc/constructor-escape-analysis.md`, "Rewrite B"). Implied by `noconstfold`, since the push relies on ConstFold to finish. |
 | `nospecclosure` | `Compiler.RC2.SpecClosure`'s speculative, profitability-gated closure-argument specialization -- cloning a function per distinct closure target observed at its call sites and resolving `apply` to a direct `call` (`doc/speculative-closure-specialization.md`). |
@@ -422,6 +422,14 @@ running with the wrong name.
 | none, or `host` | The OS of the compiler. The Chez backend only says `unix` for every Unix but macOS, so rc2 asks `uname -s`. Left dynamic when that fails. |
 | `windows`, `macOS`, `Linux`, `FreeBSD`, `OpenBSD`, `NetBSD`, `Unix`, `Other` | That OS, for a cross build. Case-insensitive; `darwin`, `mingw32` and `cygwin32` are accepted too. |
 | `dynamic` | Not folded: `prim__os` reads `idris2rc2_osString`, which the C compiler decides (`support/rc2/idris2rc2_ioprims.h`). No check is emitted. |
+
+The fold replaces each read of the primitive, wherever it is declared, along
+with `prim__codegen` (always `"rc2"`). It runs on the named case trees
+(`Compiler.RC2.TargetOs.foldTargetPrims`), before `NatMagic`, `ListDivert`
+and the inlining. The bodies of `System.Info.os` and `codegen` are then
+literals, which `InlineCExp` copies into their callers, so a `case` on one
+of them is settled before lambda lifting. `noconstfold` turns the fold off;
+then no check is emitted either.
 
 The folded value is the string the runtime itself returns on that OS, so the
 two modes agree. They differ from the strings the compiler's own Chez

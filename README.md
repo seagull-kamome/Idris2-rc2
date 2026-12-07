@@ -286,18 +286,18 @@ The stages in the order `Compiler.RC2.RC2` runs them on a whole program, each li
 | # | Stage | Module | What it does | Directive |
 |---|---|---|---|---|
 | | **On the named case trees** | | | |
-| 1 | [Nat magic](rc2/doc/nat-magic.md) | `NatMagic` | `Data.Nat.isLTE` / `lte` in constant time | `nonatmagic` |
-| 2 | [Delay CAFs](rc2/doc/lazy-memoization.md) | `LazyCaf` | A top-level `Delay` becomes a memoized CAF | |
-| 3 | [List divert](rc2/doc/list-divert.md) | `ListDivert` | Upstream's two-pass tail-recursive list functions become naive ones TRMC makes one loop | opt-in `listdivert` / `listfuse` |
-| 4 | [Inline](rc2/doc/inlining.md) | `InlineCExp` | Whole-program inlining before lambda lifting | `noinline` |
-| 5 | [Dead fields](rc2/doc/dead-fields.md) | `DeadFields` | A copy of a function that does not build the result fields its caller does not read | opt-in `deadfields` |
-| 6 | [Dead arguments](rc2/doc/dead-args.md) | `DeadArgs` | Unused arguments of `where` functions go | `nodeadargs` |
-| 7 | [Arity raise](rc2/doc/world-arity-raising.md) | `ArityRaiseCExp` | A function returning a closure waiting for the world takes the world itself | `noarityraise` |
-| 8 | [Declared types](rc2/doc/native-type-inference.md) | `StrictNative` | The native types each function's arguments and result may be held as | `loosenative`; opt-in `strictnative` |
+| 1 | Target | `TargetOs` | `prim__codegen` and `prim__os` (unless `target-os=dynamic`) fold to constants ([directives](rc2/doc/directives.md), section 9) | `target-os=<name>`, `noconstfold` |
+| 2 | [Nat magic](rc2/doc/nat-magic.md) | `NatMagic` | `Data.Nat.isLTE` / `lte` in constant time | `nonatmagic` |
+| 3 | [Delay CAFs](rc2/doc/lazy-memoization.md) | `LazyCaf` | A top-level `Delay` becomes a memoized CAF | |
+| 4 | [List divert](rc2/doc/list-divert.md) | `ListDivert` | Upstream's two-pass tail-recursive list functions become naive ones TRMC makes one loop | opt-in `listdivert` / `listfuse` |
+| 5 | [Inline](rc2/doc/inlining.md) | `InlineCExp` | Whole-program inlining before lambda lifting | `noinline` |
+| 6 | [Dead fields](rc2/doc/dead-fields.md) | `DeadFields` | A copy of a function that does not build the result fields its caller does not read | opt-in `deadfields` |
+| 7 | [Dead arguments](rc2/doc/dead-args.md) | `DeadArgs` | Unused arguments of `where` functions go | `nodeadargs` |
+| 8 | [Arity raise](rc2/doc/world-arity-raising.md) | `ArityRaiseCExp` | A function returning a closure waiting for the world takes the world itself | `noarityraise` |
+| 9 | [Declared types](rc2/doc/native-type-inference.md) | `StrictNative` | The native types each function's arguments and result may be held as | `loosenative`; opt-in `strictnative` |
 | | **Into `RCExp`** | | | |
-| 9 | [Lambda lift + normalize](rc2/doc/lambda-lifting.md) | `RC` (Phase 1), [`ForeignDivert`](rc2/doc/fastpack-fix.md) | Lambda lifting and ANF; a few `%foreign` declarations go to rc2's own | |
+| 10 | [Lambda lift + normalize](rc2/doc/lambda-lifting.md) | `RC` (Phase 1), [`ForeignDivert`](rc2/doc/fastpack-fix.md) | Lambda lifting and ANF; a few `%foreign` declarations go to rc2's own | |
 | | **Before RC annotation** (`toRCDefs`) | | | |
-| 10 | Target OS | `TargetOs` | `prim__os` folds to a constant | `target-os=<name>` |
 | 11 | [ConstFold](rc2/doc/const-con-fold.md) | `ConstFold` ([closures](rc2/doc/const-closure-fold.md), [CAFs](rc2/doc/const-caf-fold.md)) | Constant folding to a whole-program fixpoint | `noconstfold`, `noknowncon` |
 | 12 | [Push case into tails](rc2/doc/constructor-escape-analysis.md) | `PushCon` | A `case` moves into the tails of the value it scrutinises | `nopushcon` |
 | 13 | [Specialization](rc2/doc/speculative-closure-specialization.md) | `SpecClosure` ([dictionaries](rc2/doc/constant-constructor-specialization.md)) | A callee cloned per constant closure or constant dictionary argument | `nospecclosure`, `nospecconstcon` |

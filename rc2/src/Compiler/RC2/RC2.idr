@@ -330,12 +330,7 @@ earlyInlineRounds strict directives roots defs0 = do
 ||| names are not literals, is dropped earlier, by `normalizeProgram`.)
 toRCDefs : {auto c : Ref Ctxt Defs} -> {auto v : Ref VarId Int} -> Maybe Strict -> List String -> (incremental : Bool) -> (roots : List Name)
         -> (thunks : SortedSet Name) -> List (Name, RCDef) -> Core (List (Name, RCDef))
-toRCDefs strict directives incremental roots thunks preFolded0 = do
-    let preFolded = case targetOsOf directives of
-                         Just t => if stageOff NoConstFold directives
-                                      then preFolded0
-                                      else map (\(n, d) => (n, foldTargetOsDef t d)) preFolded0
-                         Nothing => preFolded0
+toRCDefs strict directives incremental roots thunks preFolded = do
     folded <- unlessOff [NoConstFold] directives preFolded $
         logTime 2 "rc2: ConstFold (whole-program fixpoint)" $ foldConstProgram (not (stageOff NoKnownCon directives)) preFolded
     -- doc/constructor-escape-analysis.md's "Rewrite B": after ConstFold,
@@ -675,9 +670,10 @@ rc2Directives = do
         | Left msg => throw (UserError ("[rc2] " ++ msg))
     pure settled
 
-||| The part of the directives `toRCDefs` reads for `target-os`.
-targetOsDirectives : List String -> List String
-targetOsDirectives = filter (isPrefixOf "target-os=")
+||| The named case trees with `prim__codegen` and `prim__os` folded
+||| (`Compiler.RC2.TargetOs.foldTargetPrims`), unless `noconstfold`.
+targetPrimsFolded : List String -> Maybe NamedCExp -> List (Name, FC, NamedDef) -> (Maybe NamedCExp, List (Name, FC, NamedDef))
+targetPrimsFolded ds main defs = if stageOff NoConstFold ds then (main, defs) else foldTargetPrimsProgram (targetOsOf ds) main defs
 
 ||| Phase 1 (lambda lifting and normalisation, `Compiler.RC2.RC`) and
 ||| every later stage, under one `VarId` counter for the whole compile
@@ -822,12 +818,14 @@ compileExprWhole c s _ outputDir tm outfile =
      let noMain = ("nomain" `elem` directiveList) || library
      cdata <- getCompileDataWith ["RC2", "RefC", "C"] False Cases tm
      exportNames <- traverse (\(n, _) => getFullName n) (exported cdata)
+     -- rc2/doc/directives.md, section 9: first, so every later pass sees the literals.
+     let (mainT, namedT) = targetPrimsFolded directiveList (Just (forget (mainExpr cdata))) (namedDefs cdata)
+     -- rc2/doc/nat-magic.md: `Data.Nat.isLTE` and `lte` compare once instead of recursing.
+     let natDefs = if stageOff NoNatMagic directiveList then namedT else applyNatMagic namedT
      -- Top-level `Delay` definitions onto CAF memoization; whole program
      -- only, since another module's references are out of sight
      -- (doc/lazy-memoization.md).
-     -- rc2/doc/nat-magic.md: `Data.Nat.isLTE` and `lte` compare once instead of recursing.
-     let natDefs = if stageOff NoNatMagic directiveList then namedDefs cdata else applyNatMagic (namedDefs cdata)
-     let (mainLz0, namedLz0) = applyLazyCaf (Just (forget (mainExpr cdata))) natDefs
+     let (mainLz0, namedLz0) = applyLazyCaf mainT natDefs
      -- rc2/doc/list-divert.md: upstream's tail-recursive list functions, replaced by naive ones
      -- that TRMC makes one loop. Opt-in (`listdivert`), whole program only.
      let (mainLz, namedLz) = if optInOn ListDivert directiveList || optInOn ListFuse directiveList then applyListDivert (optInOn ListFuse directiveList) mainLz0 namedLz0 else (mainLz0, namedLz0)
@@ -873,7 +871,7 @@ compileExprWhole c s _ outputDir tm outfile =
      -- `dumpstrict`: the table `strictnative` works from (rc2/doc/directives.md)
      when dumpStrict $ maybe (pure ()) (\d => coreLift_ $ writeFile (outputDir </> outfile ++ ".strict") (dumpDeclared d namedR)) declared
      let table : Maybe (Bool, Declarations) = if loose then Nothing else map (\d => (strictOn, d)) declared
-     (defs, liftInfos) <- lowerProgram (disabledStages ++ targetOsDirectives directiveList) False roots table mainR namedR
+     (defs, liftInfos) <- lowerProgram disabledStages False roots table mainR namedR
 
      -- `dumprcexpr`: dump the final RCExp to a `.rcexpr` file -- see
      -- rc2/doc/reading-the-ir.md for the format, rc2/doc/directives.md
@@ -1098,7 +1096,9 @@ incCompile : Ref Ctxt Defs -> Ref Syn SyntaxInfo ->
              (sourceFile : String) -> Core (Maybe (String, List String))
 incCompile c s sourceFile = do
     cdata <- getIncCompileData False Cases
-    ndefs <- incrementalCse !(currentNS <$> get Ctxt) (if stageOff NoNatMagic !rc2Directives then namedDefs cdata else applyNatMagic (namedDefs cdata))
+    ds <- rc2Directives
+    let namedT = snd (targetPrimsFolded ds Nothing (namedDefs cdata))
+    ndefs <- incrementalCse !(currentNS <$> get Ctxt) (if stageOff NoNatMagic ds then namedT else applyNatMagic namedT)
     if isNil ndefs
        then pure (Just ("", []))
             -- No code to generate, but still record that the module
@@ -1116,7 +1116,7 @@ incCompile c s sourceFile = do
                               then pure (Nothing, namedInl)
                               else logTime 2 "rc2: Dead arguments" $ applyDeadArgs roots Nothing namedInl
          (_, namedIn) <- raiseNamed disabledStages Nothing namedDead
-         (defs, _) <- lowerProgram (disabledStages ++ targetOsDirectives directiveList) True roots Nothing Nothing namedIn
+         (defs, _) <- lowerProgram disabledStages True roots Nothing Nothing namedIn
          let ownMain = NS (currentNS coreDefs) (UN (Basic "main"))
          let entryCall : RCDef -> Maybe String
              entryCall (MkRCFun [] _ _ _) = Just "idris2rc2_applyClosure(\{cName ownMain}(), NULL)"

@@ -1,19 +1,19 @@
-||| Folding `prim__os` to a constant (`--directive target-os=<name>`).
-||| The compiler decides once which OS the generated C is built for, folds the
-||| `System.Info.os` primitive to that name, and makes the C compiler check
-||| the claim. See rc2/doc/directives.md.
+||| Folding the target's primitives to constants: `prim__codegen` to `"rc2"`,
+||| and `prim__os` (`--directive target-os=<name>`). The compiler decides once
+||| which OS the generated C is built for, folds the `System.Info.os` primitive
+||| to that name, and makes the C compiler check the claim. See
+||| rc2/doc/directives.md.
 |||
 ||| Copyright 2026, Hattori,Hiroki. All rights reserved.
 ||| This module was licensed by BSD3. see LICENSE file for detail.
 module Compiler.RC2.TargetOs
 
-import Compiler.RC2.RCExp
-import Compiler.RC2.Types
-
+import Core.CompileExpr
 import Core.TT
 
 import Data.List
 import Data.String
+import Data.Vect
 
 import System
 import System.File
@@ -135,11 +135,41 @@ withTargetOs ds = case nub (map toLower (values ds)) of
 -------------------------------------------------------------------------------
 -- Using it
 
-||| Replaces each read of `prim__os` with the name of `t`.
+||| Replaces each read of `prim__codegen` with `"rc2"` and, with a target `t`,
+||| each read of `prim__os` with the name of `t`. On the named case trees,
+||| ahead of the passes that work on them (rc2/doc/directives.md, "target-os").
 export covering
-foldTargetOs : TargetOs -> RCExp -> RCExp
-foldTargetOs t (RExtPrim fc _ (NS _ (UN (Basic "prim__os"))) [] _) = RPrimVal fc (Str (runtimeName t))
-foldTargetOs t e = mapChildren (foldTargetOs t) e
+foldTargetPrims : Maybe TargetOs -> NamedCExp -> NamedCExp
+foldTargetPrims t = go
+  where
+    go : NamedCExp -> NamedCExp
+    go e@(NmExtPrim fc (NS _ (UN (Basic p))) []) = case (p, t) of
+        ("prim__codegen", _) => NmPrimVal fc (Str "rc2")
+        ("prim__os", Just os) => NmPrimVal fc (Str (runtimeName os))
+        _ => e
+    go (NmExtPrim fc p args) = NmExtPrim fc p (map go args)
+    go (NmLam fc x b) = NmLam fc x (go b)
+    go (NmLet fc x v b) = NmLet fc x (go v) (go b)
+    go (NmApp fc f args) = NmApp fc (go f) (map go args)
+    go (NmCon fc n ci tag args) = NmCon fc n ci tag (map go args)
+    go (NmOp fc op args) = NmOp fc op (map go args)
+    go (NmForce fc lr b) = NmForce fc lr (go b)
+    go (NmDelay fc lr b) = NmDelay fc lr (go b)
+    go (NmConCase fc sc alts def) =
+        NmConCase fc (go sc) (map (\(MkNConAlt n ci tag args b) => MkNConAlt n ci tag args (go b)) alts) (map go def)
+    go (NmConstCase fc sc alts def) =
+        NmConstCase fc (go sc) (map (\(MkNConstAlt c b) => MkNConstAlt c (go b)) alts) (map go def)
+    go e = e
+
+||| `foldTargetPrims` over `main` and every definition.
+export covering
+foldTargetPrimsProgram : Maybe TargetOs -> Maybe NamedCExp -> List (Name, FC, NamedDef) -> (Maybe NamedCExp, List (Name, FC, NamedDef))
+foldTargetPrimsProgram t main defs = (map (foldTargetPrims t) main, map def defs)
+  where
+    def : (Name, FC, NamedDef) -> (Name, FC, NamedDef)
+    def (n, fc, MkNmFun args b) = (n, fc, MkNmFun args (foldTargetPrims t b))
+    def (n, fc, MkNmError b) = (n, fc, MkNmError (foldTargetPrims t b))
+    def d = d
 
 ||| The check the generated C starts with when it relies on `t`: a C compiler for
 ||| another OS (a cross compiler) stops the build instead of running with a
@@ -151,10 +181,3 @@ guardLines t =
   , "#error \"rc2: prim__os was folded to \\\"\{runtimeName t}\\\" (target-os), but this C compiler targets another OS; pass --directive target-os=<name> or target-os=dynamic\""
   , "#endif"
   ]
-
-||| `foldTargetOs` over a definition's body.
-export covering
-foldTargetOsDef : TargetOs -> RCDef -> RCDef
-foldTargetOsDef t (MkRCFun args retRep isWorker body) = MkRCFun args retRep isWorker (foldTargetOs t body)
-foldTargetOsDef t (MkRCError body) = MkRCError (foldTargetOs t body)
-foldTargetOsDef _ d = d

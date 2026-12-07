@@ -65,3 +65,11 @@ if [ ! -x "$TMP/${name}_conflict" ] && grep -q 'conflicting target-os' "$TMP/${n
 else
     fail "conflicting target-os values: see $TMP/${name}_conflict.log"
 fi
+
+# Folded on the named case trees, before the passes that work on them.
+compile named --directive dumpnamed
+if [ -f "$TMP/${name}_named.named" ] && [ "$(grep -cE 'prim__(os|codegen)' "$TMP/${name}_named.named" || true)" = "0" ]; then
+    pass "prim__os and prim__codegen folded on the named case trees"
+else
+    fail "prim__os or prim__codegen left in $TMP/${name}_named.named"
+fi
