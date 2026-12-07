@@ -1,0 +1,104 @@
+# Evaluating at compile time (`Compiler.RC2.StaticEval`)
+
+Opt-in: `--directive staticeval`. Whole-program compiles only.
+
+## The problem
+
+A lot of code computes a constant at run time:
+
+- a CAF such as `isWindows = os `elem` ["windows", "mingw32", "cygwin32"]`, once
+  `prim__os` is a literal (directives.md, section 9);
+- `mkNamespace "_builtin"`, `show 10`, `words "some help text"` and
+  `fastConcat ["a docstring"]`, with constant arguments.
+
+`ConstFold` folds primitive operations and known constructors, and the inlining copies
+small bodies. Nothing runs a recursive function. The value of `isWindows` is a `foldl`
+over a constant list, so it stayed a memoized CAF, and each of its 18 callers in
+rc2-norepl stayed a run-time branch.
+
+## The pass
+
+A small interpreter for the named case trees. It runs twice:
+
+1. before `InlineCExp`, so the inlining copies the values into their callers and
+   folds a `case` on them;
+2. once more after it, for the calls the inlining gave constant arguments
+   (`show 1` after a level was inlined).
+
+The values are literals, constructors, closures (a lambda and its environment),
+global functions given fewer arguments than they take, erased values and thunks.
+The interpreter evaluates `let`, `case`, application, global calls (recursive
+ones too), `Delay` and `Force`. An operation is `ConstFold.constFoldOp`, so the
+interpreter folds exactly what `ConstFold` would, with the same exclusions
+(`believe_me`, a `Double` operand, the casts in cast-fold-scope.md).
+
+`fastPack`, `fastUnpack` and `fastConcat` are foreign, but pure. They are evaluated
+too: upstream's `%transform`s make `pack`, `unpack` and `concat` of strings these, so
+without them nothing on strings would evaluate.
+
+It gives up, and leaves the code as it is, on:
+
+- `%extern` primitives, other foreign functions and the world token (so nothing
+  with an effect is ever run, `unsafePerformIO` included);
+- `crash`, or a `case` that no alternative matches;
+- a `case` on a constant whose alternatives are of another type than the
+  scrutinee: the representations disagree, and taking the default would be
+  wrong;
+- an operation `constFoldOp` does not fold;
+- the fuel running out, or one of the bounds below.
+
+What is tried:
+
+- the body of a CAF (a 0-argument function), unless it is a `Delay`;
+- each call, `let` or `case` with no free local, outermost first. A `let` or
+  `case` is what upstream's own inlining leaves of a call (`elem` in a
+  caller is a `let` of the `Foldable` dictionary and a `case` on it).
+
+The result replaces the expression only when it is first order: literals,
+constructors and erased values. A closure or a thunk is left alone.
+
+## Bounds
+
+| What | Bound | Why |
+|---|---|---|
+| Steps of one attempt | 20,000 | A step is a call, an application, a `Force` or a CAF. A loop that does not end in time gives up. Every list cell is made by a call, so the fuel bounds a list too. |
+| Nodes of a call's value | 64 | The value is copied where the call was. |
+| Nodes of a CAF's value | 4,096 | It replaces the one body. |
+| Length of a string | 4,096 | One `++` doubles a string without a step of fuel. |
+| Size of an `Integer` | 2^256 | One `*` doubles its size without a step. |
+| Shift of an `Integer` | 256 bits | `shiftL 1 100000000` alone would exhaust the memory, so it is checked before the operation. |
+
+A value shared in the interpreter (`(x, x)` applied 30 times) is small there, but
+the node count is taken on the tree it would become, so it gives up too.
+`fastPack`, `fastConcat` and `fastUnpack` check the size of what they would make
+before making it.
+
+## Measured
+
+rc2-norepl, the same compiler with and without the directive:
+
+| | without | with |
+|---|---|---|
+| C | 79,069,508 bytes | 78,438,920 bytes (-0.80%) |
+| IR | 568,148 lines | 560,034 lines |
+| `.text` | 15,580,326 bytes | 15,467,054 bytes (-0.73%) |
+| Executable | 17,016,296 bytes | 17,056,648 bytes (+0.24%) |
+| Folded | | 231 CAFs and 3,358 calls (first run, 4.0 s); 2 CAFs and 408 calls (second run, 2.3 s) |
+| Build | 408 s | 408 s |
+
+The code shrinks; the data grows by more (the executable is 0.2% bigger): a folded value is a constant,
+which `ConstFold` makes a static. `isWindows`, `mkNamespace "..."` and
+`fastConcat [...]` with constant arguments are all gone; the calls with only
+constant arguments went from 3,167 to 1,630.
+
+`verify.sh --directive staticeval`: every program prints what it should, and
+valgrind finds no leak. 19 IR checks fail: their inputs are constants, so what
+they look for (a struct-returning worker, a merged loop, a specialised clone)
+is evaluated away.
+
+## Not done
+
+- A call whose value is a closure or holds a thunk (`pretty "x"` makes a `Doc`
+  with lazy fields) stays.
+- A CAF read in the interpreter is evaluated again at each read; a cache would
+  save fuel.

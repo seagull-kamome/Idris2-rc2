@@ -77,6 +77,7 @@ import Compiler.RC2.Sink
 import Compiler.RC2.NativeUse
 import Compiler.RC2.Stage
 import Compiler.RC2.StrictNative
+import Compiler.RC2.StaticEval
 import Compiler.RC2.TargetOs
 import Compiler.RC2.Types
 import Compiler.RC2.Util
@@ -675,6 +676,17 @@ rc2Directives = do
 targetPrimsFolded : List String -> Maybe NamedCExp -> List (Name, FC, NamedDef) -> (Maybe NamedCExp, List (Name, FC, NamedDef))
 targetPrimsFolded ds main defs = if stageOff NoConstFold ds then (main, defs) else foldTargetPrimsProgram (targetOsOf ds) main defs
 
+||| `Compiler.RC2.StaticEval` over the named case trees, with `staticeval`.
+staticEvalStage : {auto c : Ref Ctxt Defs} -> (round : String) -> List String -> Maybe NamedCExp -> List (Name, FC, NamedDef)
+               -> Core (Maybe NamedCExp, List (Name, FC, NamedDef))
+staticEvalStage round ds main defs =
+    if optInOn StaticEval ds
+       then do (m, defs', f) <- logTime 2 "rc2: Static evaluation \{round}" $ pure (applyStaticEval main defs)
+               when ("timing" `elem` ds) $
+                   coreLift $ putStrLn "TIMING rc2: StaticEval \{round}: \{show f.cafs} CAFs, \{show f.calls} calls folded"
+               pure (m, defs')
+       else pure (main, defs)
+
 ||| Phase 1 (lambda lifting and normalisation, `Compiler.RC2.RC`) and
 ||| every later stage, under one `VarId` counter for the whole compile
 ||| (`Compiler.RC2.Util`'s `VarId`; it starts at 1 because
@@ -829,7 +841,12 @@ compileExprWhole c s _ outputDir tm outfile =
      -- rc2/doc/list-divert.md: upstream's tail-recursive list functions, replaced by naive ones
      -- that TRMC makes one loop. Opt-in (`listdivert`), whole program only.
      let (mainLz, namedLz) = if optInOn ListDivert directiveList || optInOn ListFuse directiveList then applyListDivert (optInOn ListFuse directiveList) mainLz0 namedLz0 else (mainLz0, namedLz0)
-     (mainInl0, namedInl0) <- inlineNamed disabledStages (Just (SortedSet.fromList exportNames)) mainLz namedLz
+     -- rc2/doc/static-eval.md: CAFs and calls with constant arguments evaluated, before the
+     -- inlining copies their values. Opt-in (`staticeval`), whole program only.
+     (mainSe, namedSe) <- staticEvalStage "1" directiveList mainLz namedLz
+     (mainInl00, namedInl00) <- inlineNamed disabledStages (Just (SortedSet.fromList exportNames)) mainSe namedSe
+     -- Once more, for the calls the inlining gave constant arguments.
+     (mainInl0, namedInl0) <- staticEvalStage "2" directiveList mainInl00 namedInl00
      -- Again after inlining, with `listfuse`: it passes a list to a loop through a `let`, which only
      -- inlining makes (`length (filter p xs)`).
      let (mainInl1, namedInl1) = if optInOn ListFuse directiveList then applyListDivert True mainInl0 namedInl0 else (mainInl0, namedInl0)

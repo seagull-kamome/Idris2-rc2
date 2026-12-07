@@ -119,6 +119,12 @@ Directives that look like they belong on this list but don't:
   is taken apart at once, some fields unread, calls a copy of the function that does not make
   them; a `Dec`-returning recursion like upstream's `isLTE` becomes a loop. Off by default: on the
   compiler and on lambda-rogue it changed nothing measurable (`doc/dead-fields.md`).
+- **`staticeval` is an opt-in stage.** It turns on `Compiler.RC2.StaticEval`: a CAF, or a call,
+  `let` or `case` with no free local, is run at compile time by a small interpreter and replaced by
+  its value when that is a small constant (`doc/static-eval.md`). Nothing with an effect is run,
+  and fuel and size bounds stop a long loop or a value that grows. Off by default: on the compiler
+  it shrinks the code by 0.7% and grows the data by more: the executable is 0.2% bigger.
+  Whole-program compiles only.
 - **`loosenative`** builds without the declared-type table and the every-path rule that the default applies to a parameter whose declared type shows nothing (`doc/native-type-inference.md`, "The default: a use on every path"); the every-path rule of reference counting stays. It miscompiles values whose type depends on a value; it is there to measure what the rule costs. With `strictnative` it does nothing.
 - **`strictnative` is an opt-in stage.** A value is held natively across a function boundary (a
   worker's argument or result, a loop variable, a spliced callee's parameter) only where its

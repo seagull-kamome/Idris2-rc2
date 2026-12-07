@@ -223,6 +223,7 @@ data OptIn : Type where
      ListFuse : OptIn
      DeadFields : OptIn
      StrictNative : OptIn
+     StaticEval : OptIn
 
 export
 optInDirective : OptIn -> String
@@ -231,11 +232,12 @@ optInDirective ListDivert = "listdivert"
 optInDirective ListFuse = "listfuse"
 optInDirective DeadFields = "deadfields"
 optInDirective StrictNative = "strictnative"
+optInDirective StaticEval = "staticeval"
 
 ||| Every `OptIn`.
 export
 allOptIns : List OptIn
-allOptIns = [LatePushCon, ListDivert, ListFuse, DeadFields, StrictNative]
+allOptIns = [LatePushCon, ListDivert, ListFuse, DeadFields, StrictNative, StaticEval]
 
 ||| The directive strings `compileExpr` keeps for `toRCDefs` (`Compiler.RC2.RC2`).
 export

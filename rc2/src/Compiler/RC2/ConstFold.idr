@@ -85,6 +85,7 @@ charCast _ _ = Nothing
 ||| Thin wrapper around `Core.Primitives.getOp`: apply `fn` to already-
 ||| resolved constant operands, subject to the safety exclusions above, but
 ||| for a cast to or from `Char` (`charCast`).
+export
 constFoldOp : {0 arity : Nat} -> PrimFn arity -> Vect arity Constant -> Maybe Constant
 constFoldOp fn cs = charCast fn cs <|>
     if not (foldableOp fn) || not (compares fn || all safeConst cs)
