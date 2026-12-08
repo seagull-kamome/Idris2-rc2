@@ -21,7 +21,7 @@ else
 fi
 "$OUT/build/exec/rc2-unit" > "$OUT/unit.out" 2>&1
 if diff -u "$HERE/unit.expected" "$OUT/unit.out" > "$OUT/diff.txt"; then
-  echo "PASS  unit (mkConCase, mkConstCase, structCase)"
+  echo "PASS  unit (mkConCase, mkConstCase, structCase, mergeCmp, namedFold)"
 else
   echo "FAIL  unit (output, see $OUT/diff.txt)"; head -n 12 "$OUT/diff.txt"; status=1
 fi

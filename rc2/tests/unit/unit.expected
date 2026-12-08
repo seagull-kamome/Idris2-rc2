@@ -167,3 +167,21 @@ a string twice: "a"
 0.0 and -0.0 are one (as in C): 0.0
 an Integer and an Int are two: none
 no constant: none
+-- namedFold (shapes no program of the test suite gives it)
+an operation on literals: 3
+a let of a literal: 3
+a lambda hides the name: (%lam x (+Int [!x, 2]))
+an inner let hides the name: (%let x (f [!y]) (+Int [!x, 2]))
+an alt hides its field: (%case !y [(%concase Just Just 1 [x] (+Int [!x, 2]))] Nothing)
+a case on a constructor of literals: 6
+a case on a let of one, the let goes: 6
+a constructor of a local is not known: (%case (%con Just Just 1 [!y]) [(%concase Just Just 1 [x] (+Int [!x, 1]))] Nothing)
+a case on a literal: 11
+no alternative: the default: 12
+no alternative and no default stays: (%case 5 [(%constcase 0 10)] Nothing)
+alternatives of another type stay: (%case 1 [(%constcase 1 11)] Just 12)
+the world is not substituted: (%let x %MkWorld (f [!x]))
+a string stays bound, an operation on it folds: (%let x "ab" (f [!x, "abab"]))
+a Double operation stays: (*Double [1.5, 2.0])
+past 2^256 stays: (*Integer [1606938044258990275541962092341162602522202993782792835301376, 1606938044258990275541962092341162602522202993782792835301376])
+a shift past 256 bits stays: (shl Integer [1, 300])

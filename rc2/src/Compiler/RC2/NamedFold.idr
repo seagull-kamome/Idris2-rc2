@@ -24,7 +24,6 @@ export
 namedFold : NamedCExp -> NamedCExp
 namedFold = go empty
   where
-    -- A string is left bound: each use of a string literal is a static of its own.
     atom : NamedCExp -> Bool
     atom (NmPrimVal _ WorldVal) = False
     atom (NmPrimVal _ (Str _)) = False
@@ -37,9 +36,14 @@ namedFold = go empty
     lit (NmPrimVal _ c) = Just c
     lit _ = Nothing
 
-    foldOp : {ar : Nat} -> FC -> PrimFn ar -> Vect ar NamedCExp -> NamedCExp
-    foldOp fc op args = fromMaybe (NmOp fc op args) $ do
-        cs <- traverse lit args
+    -- What a local is bound to, when `go` knows it.
+    resolved : SortedMap Name NamedCExp -> NamedCExp -> NamedCExp
+    resolved env e@(NmLocal _ x) = fromMaybe e (lookup x env)
+    resolved env e = e
+
+    foldOp : {ar : Nat} -> SortedMap Name NamedCExp -> FC -> PrimFn ar -> Vect ar NamedCExp -> NamedCExp
+    foldOp env fc op args = fromMaybe (NmOp fc op args) $ do
+        cs <- traverse (lit . resolved env) args
         c <- if hugeShift op cs then Nothing else constFoldOp op cs
         if small c then Just (NmPrimVal fc c) else Nothing
 
@@ -51,50 +55,57 @@ namedFold = go empty
     unbind : List Name -> SortedMap Name NamedCExp -> SortedMap Name NamedCExp
     unbind xs env = foldl (flip delete) env xs
 
+    -- A string or a constructor of atoms stays bound (substituting it would make a static
+    -- or build the constructor at each use), but an operation or a `case` on it is folded.
+    known : NamedCExp -> Bool
+    known (NmPrimVal _ (Str _)) = True
+    known (NmCon _ _ _ _ args) = all atom args
+    known _ = False
+
+    closed : NamedCExp -> Bool
+    closed (NmPrimVal _ _) = True
+    closed (NmErased _) = True
+    closed _ = False
+
     go : SortedMap Name NamedCExp -> NamedCExp -> NamedCExp
-    go env e@(NmLocal _ x) = fromMaybe e (lookup x env)
+    go env e@(NmLocal _ x) = case lookup x env of
+        Just v => if atom v then v else e
+        Nothing => e
     go env (NmLam fc x b) = NmLam fc x (go (delete x env) b)
     go env (NmLet fc x v b) =
         let v' = go env v in
-        if atom v' then go (insert x v' env) b else NmLet fc x v' (go (delete x env) b)
+        if atom v' then go (insert x v' env) b
+        else if known v' then let b' = go (insert x v' env) b in if closed b' then b' else NmLet fc x v' b'
+        else NmLet fc x v' (go (delete x env) b)
     go env (NmApp fc f args) = NmApp fc (go env f) (map (go env) args)
     go env (NmCon fc n ci tag args) = NmCon fc n ci tag (map (go env) args)
-    go env (NmOp fc op args) = foldOp fc op (map (go env) args)
+    go env (NmOp fc op args) = foldOp env fc op (map (go env) args)
     go env (NmExtPrim fc p args) = NmExtPrim fc p (map (go env) args)
     go env (NmForce fc lr b) = NmForce fc lr (go env b)
     go env (NmDelay fc lr b) = NmDelay fc lr (go env b)
-    go env (NmConCase fc sc alts def) = case go env sc of
-        sc'@(NmCon _ n _ _ args) =>
+    go env (NmConCase fc sc alts def) = let sc' = go env sc in case resolved env sc' of
+        NmCon _ n _ _ args =>
             if all atom args
                then case find (\(MkNConAlt an _ _ xs _) => an == n && length xs == length args) alts of
                         Just (MkNConAlt _ _ _ xs b) => go (bindAll env xs args) b
                         Nothing => maybe (rebuild sc') (go env) def
                else rebuild sc'
-        sc' => rebuild sc'
+        _ => rebuild sc'
       where
         rebuild : NamedCExp -> NamedCExp
         rebuild sc' = NmConCase fc sc'
             (map (\(MkNConAlt n ci tag xs b) => MkNConAlt n ci tag xs (go (unbind xs env) b)) alts)
             (map (go env) def)
-    go env (NmConstCase fc sc alts def) = case go env sc of
-        sc'@(NmPrimVal _ c) =>
+    go env (NmConstCase fc sc alts def) = let sc' = go env sc in case resolved env sc' of
+        NmPrimVal _ c =>
             if c /= WorldVal && all (\(MkNConstAlt k _) => sameType c k) alts
                then case find (\(MkNConstAlt k _) => k == c) alts of
                         Just (MkNConstAlt _ b) => go env b
                         Nothing => maybe (rebuild sc') (go env) def
                else rebuild sc'
-        sc' => rebuild sc'
+        _ => rebuild sc'
       where
         rebuild : NamedCExp -> NamedCExp
         rebuild sc' = NmConstCase fc sc' (map (\(MkNConstAlt k b) => MkNConstAlt k (go env b)) alts) (map (go env) def)
     go env e = e
 
-||| `namedFold` over `main` and every definition.
-export
-namedFoldProgram : Maybe NamedCExp -> List (Name, FC, NamedDef) -> (Maybe NamedCExp, List (Name, FC, NamedDef))
-namedFoldProgram main defs = (map namedFold main, map def defs)
-  where
-    def : (Name, FC, NamedDef) -> (Name, FC, NamedDef)
-    def (n, fc, MkNmFun args b) = (n, fc, MkNmFun args (namedFold b))
-    def (n, fc, MkNmError b) = (n, fc, MkNmError (namedFold b))
-    def d = d

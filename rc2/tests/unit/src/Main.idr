@@ -6,12 +6,14 @@ module Main
 -- a case is built from a list of unknown length: no alternative and no default is a crash, no alternative and
 -- a default is that default. A struct worker is as wide as the widest constructor it returns, so the `case`
 -- over its result has no use for an alternative with more fields: `structCase` leaves it out, and
--- `structSites` (`DualABI`, the pass that rewrites such a `case`) builds its case with it. Run by `run.sh`; the
--- output is compared with `unit.expected`.
+-- `structSites` (`DualABI`, the pass that rewrites such a `case`) builds its case with it. `namedFold` is given the
+-- shapes the inlining does not make: a name hidden by a lambda, a `let` or an alternative, and constants it
+-- must not fold. Run by `run.sh`; the output is compared with `unit.expected`.
 
 import Refs
 import Compiler.RC2.CmpMerge
 import Compiler.RC2.DualABI
+import Compiler.RC2.NamedFold
 import Compiler.RC2.RCExp
 import Compiler.RC2.Util
 
@@ -157,3 +159,32 @@ main = do
   dupConst "0.0 and -0.0 are one (as in C)" [Db 0.0, Db (-0.0)]
   dupConst "an Integer and an Int are two" [BI 1, I 1]
   dupConst "no constant" []
+  putStrLn "-- namedFold (shapes no program of the test suite gives it)"
+  let fc = EmptyFC
+  let nx : Name := UN (Basic "x")
+  let ny : Name := UN (Basic "y")
+  let lx : NamedCExp := NmLocal fc nx
+  let ly : NamedCExp := NmLocal fc ny
+  let int : Int -> NamedCExp := \n => NmPrimVal fc (I n)
+  let add : NamedCExp -> NamedCExp -> NamedCExp := \a, b => NmOp fc (Add IntType) [a, b]
+  let just : NamedCExp -> NamedCExp := \a => NmCon fc (UN (Basic "Just")) DATACON (Just 1) [a]
+  let altJust : Name -> NamedCExp -> NamedConAlt := \v, b => MkNConAlt (UN (Basic "Just")) DATACON (Just 1) [v] b
+  let f : NamedCExp := NmRef fc (UN (Basic "f"))
+  let fold : String -> NamedCExp -> IO () := \name, e => putStrLn (name ++ ": " ++ show (namedFold e))
+  fold "an operation on literals" (add (int 1) (int 2))
+  fold "a let of a literal" (NmLet fc nx (int 1) (add lx (int 2)))
+  fold "a lambda hides the name" (NmLet fc nx (int 1) (NmLam fc nx (add lx (int 2))))
+  fold "an inner let hides the name" (NmLet fc nx (int 1) (NmLet fc nx (NmApp fc f [ly]) (add lx (int 2))))
+  fold "an alt hides its field" (NmLet fc nx (int 1) (NmConCase fc ly [altJust nx (add lx (int 2))] Nothing))
+  fold "a case on a constructor of literals" (NmConCase fc (just (int 5)) [altJust nx (add lx (int 1))] Nothing)
+  fold "a case on a let of one, the let goes" (NmLet fc ny (just (int 5)) (NmConCase fc ly [altJust nx (add lx (int 1))] Nothing))
+  fold "a constructor of a local is not known" (NmConCase fc (just ly) [altJust nx (add lx (int 1))] Nothing)
+  fold "a case on a literal" (NmConstCase fc (int 1) [MkNConstAlt (I 0) (int 10), MkNConstAlt (I 1) (int 11)] Nothing)
+  fold "no alternative: the default" (NmConstCase fc (int 5) [MkNConstAlt (I 0) (int 10)] (Just (int 12)))
+  fold "no alternative and no default stays" (NmConstCase fc (int 5) [MkNConstAlt (I 0) (int 10)] Nothing)
+  fold "alternatives of another type stay" (NmConstCase fc (int 1) [MkNConstAlt (B8 1) (int 11)] (Just (int 12)))
+  fold "the world is not substituted" (NmLet fc nx (NmPrimVal fc WorldVal) (NmApp fc f [lx]))
+  fold "a string stays bound, an operation on it folds" (NmLet fc nx (NmPrimVal fc (Str "ab")) (NmApp fc f [lx, NmOp fc StrAppend [lx, lx]]))
+  fold "a Double operation stays" (NmOp fc (Mul DoubleType) [NmPrimVal fc (Db 1.5), NmPrimVal fc (Db 2.0)])
+  fold "past 2^256 stays" (NmOp fc (Mul IntegerType) [NmPrimVal fc (BI 1606938044258990275541962092341162602522202993782792835301376), NmPrimVal fc (BI 1606938044258990275541962092341162602522202993782792835301376)])
+  fold "a shift past 256 bits stays" (NmOp fc (ShiftL IntegerType) [NmPrimVal fc (BI 1), NmPrimVal fc (BI 300)])
