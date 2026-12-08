@@ -1,6 +1,7 @@
 # Evaluating at compile time (`Compiler.RC2.StaticEval`)
 
-Opt-in: `--directive staticeval`. Whole-program compiles only.
+The CAFs: on by default, off with `--directive nocafeval` (or `noconstfold`). The calls
+too: opt-in, `--directive staticeval`. Whole-program compiles only.
 
 ## The problem
 
@@ -53,7 +54,7 @@ It gives up, and leaves the code as it is, on:
 What is tried:
 
 - the body of a CAF (a 0-argument function), unless it is a `Delay`;
-- each call, `let` or `case` with no free local, outermost first. A `let` or
+- with `staticeval`, each call, `let` or `case` with no free local, outermost first. A `let` or
   `case` is what upstream's own inlining leaves of a call (`elem` in a
   caller is a `let` of the `Foldable` dictionary and a `case` on it).
 
@@ -78,7 +79,27 @@ before making it.
 
 ## Measured
 
-rc2-norepl, the same compiler with and without the directive:
+### The CAFs (the default)
+
+rc2-norepl, master (nothing evaluated) and the CAFs evaluated:
+
+| | master | the CAFs |
+|---|---|---|
+| C | 79,261,157 bytes | 78,851,538 bytes (-0.52%) |
+| IR | 569,376 lines | 564,620 lines |
+| `.text` | 14,614,136 bytes | 14,457,608 bytes (-1.07%) |
+| Executable | 17,058,296 bytes | 17,002,992 bytes (-0.32%) |
+| Folded | | 231 CAFs (first run, 0.9 s); 2 CAFs (second run, 0.6 s) |
+| Build | 405 s | 403 s |
+
+No bench changes: none has a CAF with a value worth evaluating. `verify.sh`: one IR
+check read a CAF meant to be computed at run time (`Test149StrLiteralFold`'s
+`orderRuntime`, through `pack . unpack`); it now reads the command line.
+
+### The calls too (`staticeval`)
+
+rc2-norepl, the same compiler with and without the directive, measured before the CAFs were
+evaluated by default (so "without" evaluates nothing):
 
 | | without | with |
 |---|---|---|
@@ -95,9 +116,19 @@ which `ConstFold` makes a static. `isWindows`, `mkNamespace "..."` and
 constant arguments went from 3,167 to 1,630.
 
 `verify.sh --directive staticeval`: every program prints what it should, and
-valgrind finds no leak. 19 IR checks fail: their inputs are constants, so what
+valgrind finds no leak. 18 IR checks of 11 tests fail (19 of 12 before `Test149StrLiteralFold`'s
+run-time reference read the command line): their inputs are constants, so what
 they look for (a struct-returning worker, a merged loop, a specialised clone)
 is evaluated away.
+
+## Tests
+
+`Test201CafEval` builds one program as it is, with `staticeval`, with `nocafeval` and with
+`target-os=dynamic`; every build prints the same. In the named dump of the default build,
+`isWindows` and a list built by `map` are values, while `unsafePerformIO (pure 1)`, a CAF
+holding an `IORef`, a foreign function with no `IO` in its type and a CAF that prints stay. A
+call with a constant argument inside a function stays unless `staticeval`; `nocafeval` and
+`target-os=dynamic` keep `isWindows`.
 
 ## Not done
 

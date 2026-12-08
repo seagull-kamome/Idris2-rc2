@@ -82,4 +82,4 @@ its `cast (String.length "hello")` is now folded, so it reads the number of argu
 ## Not done
 
 - `elem` over a constant list (`isWindows`) is a recursive function; folding it is
-  evaluating it, which `StaticEval` does (static-eval.md).
+  evaluating it, which `StaticEval` does for a CAF by default (static-eval.md).

@@ -676,12 +676,14 @@ rc2Directives = do
 targetPrimsFolded : List String -> Maybe NamedCExp -> List (Name, FC, NamedDef) -> (Maybe NamedCExp, List (Name, FC, NamedDef))
 targetPrimsFolded ds main defs = if stageOff NoConstFold ds then (main, defs) else foldTargetPrimsProgram (targetOsOf ds) main defs
 
-||| `Compiler.RC2.StaticEval` over the named case trees, with `staticeval`.
+||| `Compiler.RC2.StaticEval` over the named case trees: the CAFs unless
+||| `nocafeval` or `noconstfold`, and the calls too with `staticeval`.
 staticEvalStage : {auto c : Ref Ctxt Defs} -> (round : String) -> List String -> Maybe NamedCExp -> List (Name, FC, NamedDef)
                -> Core (Maybe NamedCExp, List (Name, FC, NamedDef))
 staticEvalStage round ds main defs =
-    if optInOn StaticEval ds
-       then do (m, defs', f) <- logTime 2 "rc2: Static evaluation \{round}" $ pure (applyStaticEval main defs)
+    let calls = optInOn StaticEval ds in
+    if calls || not (stageOff NoCafEval ds || stageOff NoConstFold ds)
+       then do (m, defs', f) <- logTime 2 "rc2: Static evaluation \{round}" $ pure (applyStaticEval calls main defs)
                when ("timing" `elem` ds) $
                    coreLift $ putStrLn "TIMING rc2: StaticEval \{round}: \{show f.cafs} CAFs, \{show f.calls} calls folded"
                pure (m, defs')

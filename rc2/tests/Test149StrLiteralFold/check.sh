@@ -3,7 +3,7 @@
 # comment); by hand: ./TestN/check.sh build TestN
 # Every comparison of two known strings folds (rc2/doc/const-caf-fold.md,
 # "String literals"); the two left read the command line (`dyn == greeting`)
-# or go through `pack . unpack` (`re a == re b`).
+# or append a string read from it (`re a == re b`).
 set -u
 TMP="$1"
 name="$2"

@@ -79,6 +79,7 @@ fine-grained per-function/per-node control.
 | `notrmc` | `Compiler.RC2.Trmc`: a function whose recursive call sits under a constructor (`x :: f xs`) gets an accumulating twin that fills the previous cell's hole and loops (`doc/trmc.md`). |
 | `noctx` | `Compiler.RC2.ClosureCtx`: a parameter extended with `c . (y ::)` on every self call and applied once becomes a chain of cells with an open hole (`doc/closure-accumulator.md`). |
 | `nodropnullparams` | The last step of `Compiler.RC2.DualABI`: keeps a worker's `NULL`-typed parameters (the world, an erased value) in its signature and in the calls to it, passing `NULL` there (`doc/null-params.md`, "Out of the worker's signature"). Implied by `nodualabi`. |
+| `nocafeval` | `Compiler.RC2.StaticEval` on the CAFs: a CAF whose value needs nothing from run time is no longer evaluated at compile time (`doc/static-eval.md`). Implied by `noconstfold`; `staticeval` runs it whatever these say (the table under `staticeval` below lists each combination). |
 | `nonullparams` | `Compiler.RC2.NullParams`: a parameter every caller passes the world or an erased value in, or that reaches a `%foreign` world slot, gets no worker-side `dup`/`drop` and is passed as an opaque `NULL` pointer (`doc/null-params.md`). Implied by `nodualabi`. |
 | `nostructreturn` | `Compiler.RC2.DualABI`'s struct return (`applyStructReturn`): a function whose every tail is a constructor of at most eight fields, and which some caller gains from, gets a worker returning an `IDRIS2RC2_Ret1`..`IDRIS2RC2_Ret8` struct; a call that switches on the result at once reaches that worker (`doc/struct-return.md`). Implied by `nodualabi`. |
 | `nomutualstruct` | `Compiler.RC2.DualABI`'s struct return for `MutualLoop`-merged functions: without it they are excluded from `structReturnPlan`, as before (`doc/struct-return.md`'s "Eligibility"). Implied by `nostructreturn` and `nodualabi`. |
@@ -119,12 +120,26 @@ Directives that look like they belong on this list but don't:
   is taken apart at once, some fields unread, calls a copy of the function that does not make
   them; a `Dec`-returning recursion like upstream's `isLTE` becomes a loop. Off by default: on the
   compiler and on lambda-rogue it changed nothing measurable (`doc/dead-fields.md`).
-- **`staticeval` is an opt-in stage.** It turns on `Compiler.RC2.StaticEval`: a CAF, or a call,
-  `let` or `case` with no free local, is run at compile time by a small interpreter and replaced by
+- **`staticeval` is an opt-in stage.** `Compiler.RC2.StaticEval` runs the CAFs by default
+  (`nocafeval`); this turns it on for a call,
+  `let` or `case` with no free local too: each is run at compile time by a small interpreter and replaced by
   its value when that is a small constant (`doc/static-eval.md`). Nothing with an effect is run,
   and fuel and size bounds stop a long loop or a value that grows. Off by default: on the compiler
   it shrinks the code by 0.7% and grows the data by more: the executable is 0.2% bigger.
   Whole-program compiles only.
+
+  What `StaticEval` evaluates, by the directives given (the CAFs and the calls are switched
+  apart; `staticeval` wins over the other two, since it asks for more than the CAFs):
+
+  | Directives | CAFs | Calls, `let`s and `case`s inside functions |
+  |---|---|---|
+  | none | evaluated | not |
+  | `nocafeval`, or `noconstfold` | not | not |
+  | `staticeval` | evaluated | evaluated |
+  | `staticeval` with `nocafeval` or `noconstfold` | evaluated | evaluated |
+
+  `noconstfold` stops the CAFs because evaluating a CAF is a constant fold too; it does not
+  stop `staticeval`, which is asked for by name.
 - **`loosenative`** builds without the declared-type table and the every-path rule that the default applies to a parameter whose declared type shows nothing (`doc/native-type-inference.md`, "The default: a use on every path"); the every-path rule of reference counting stays. It miscompiles values whose type depends on a value; it is there to measure what the rule costs. With `strictnative` it does nothing.
 - **`strictnative` is an opt-in stage.** A value is held natively across a function boundary (a
   worker's argument or result, a loop variable, a spliced callee's parameter) only where its

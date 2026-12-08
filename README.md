@@ -290,7 +290,7 @@ The stages in the order `Compiler.RC2.RC2` runs them on a whole program, each li
 | 2 | [Nat magic](rc2/doc/nat-magic.md) | `NatMagic` | `Data.Nat.isLTE` / `lte` in constant time | `nonatmagic` |
 | 3 | [Delay CAFs](rc2/doc/lazy-memoization.md) | `LazyCaf` | A top-level `Delay` becomes a memoized CAF | |
 | 4 | [List divert](rc2/doc/list-divert.md) | `ListDivert` | Upstream's two-pass tail-recursive list functions become naive ones TRMC makes one loop | opt-in `listdivert` / `listfuse` |
-| 5 | [Static evaluation](rc2/doc/static-eval.md) | `StaticEval` | A CAF, or a call with constant arguments, run at compile time and replaced by its value (again after the inlining) | opt-in `staticeval` |
+| 5 | [Static evaluation](rc2/doc/static-eval.md) | `StaticEval` | A CAF, or a call with constant arguments, run at compile time and replaced by its value (again after the inlining) | the CAFs: `nocafeval`; the calls: opt-in `staticeval` |
 | 6 | [Inline](rc2/doc/inlining.md) | `InlineCExp` | Whole-program inlining before lambda lifting | `noinline` |
 | 7 | [Dead fields](rc2/doc/dead-fields.md) | `DeadFields` | A copy of a function that does not build the result fields its caller does not read | opt-in `deadfields` |
 | 8 | [Dead arguments](rc2/doc/dead-args.md) | `DeadArgs` | Unused arguments of `where` functions go | `nodeadargs` |

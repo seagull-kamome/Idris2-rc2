@@ -3,7 +3,8 @@
 ||| the named case trees, and replaced by its value when that is a constant.
 ||| Anything that touches the world, a foreign function, a crash or an
 ||| operation `ConstFold` would not fold gives up, and the code stays.
-||| Design: rc2/doc/static-eval.md. Opt-in (`--directive staticeval`).
+||| Design: rc2/doc/static-eval.md. The CAFs by default (`nocafeval`), the calls
+||| with `--directive staticeval`.
 |||
 ||| Copyright 2026, Hattori,Hiroki. All rights reserved.
 ||| This module was licensed by BSD3. see LICENSE file for detail.
@@ -291,25 +292,28 @@ record Folded where
   cafs : Nat
   calls : Nat
 
-||| Every CAF that evaluates to a constant gets it as its body; in the other
-||| definitions and `main`, each closed call, `let` or `case` that does is
-||| replaced by it. All evaluation reads the definitions as they came in.
+||| Every CAF that evaluates to a constant gets it as its body; with `calls`, in
+||| the other definitions and `main`, each closed call, `let` or `case` that does
+||| is replaced by it. All evaluation reads the definitions as they came in.
 export
-applyStaticEval : Maybe NamedCExp -> List (Name, FC, NamedDef) -> (Maybe NamedCExp, List (Name, FC, NamedDef), Folded)
-applyStaticEval main defs =
+applyStaticEval : (calls : Bool) -> Maybe NamedCExp -> List (Name, FC, NamedDef) -> (Maybe NamedCExp, List (Name, FC, NamedDef), Folded)
+applyStaticEval calls main defs =
     let defOf : SortedMap Name NamedDef := fromList (map (\(n, _, d) => (n, d)) defs)
         rs = map (def defOf) defs
-        main' = map (foldCalls defOf) main
+        main' : Maybe (NamedCExp, Nat) := if calls then map (foldCalls defOf) main else map (\m => (m, 0)) main
     in ( map fst main'
        , map (\(d, _, _) => d) rs
        , MkFolded (count (\(_, c, _) => c) rs) (sum (map (\(_, _, k) => k) rs) + maybe 0 snd main') )
   where
     def : SortedMap Name NamedDef -> (Name, FC, NamedDef) -> ((Name, FC, NamedDef), Bool, Nat)
-    def defOf (n, fc, MkNmFun [] b@(NmDelay _ _ _)) = let (b', k) = foldCalls defOf b in ((n, fc, MkNmFun [] b'), False, k)
+    def defOf d@(n, fc, MkNmFun [] b@(NmDelay _ _ _)) =
+        if calls then let (b', k) = foldCalls defOf b in ((n, fc, MkNmFun [] b'), False, k) else (d, False, 0)
     def defOf d@(n, fc, MkNmFun [] b) =
         if isValue b then (d, False, 0)
         else case tryEval defOf cafValueNodes b of
                   Just v => ((n, fc, MkNmFun [] v), True, 0)
-                  Nothing => let (b', k) = foldInside defOf b in ((n, fc, MkNmFun [] b'), False, k)
-    def defOf (n, fc, MkNmFun ps b) = let (b', k) = foldCalls defOf b in ((n, fc, MkNmFun ps b'), False, k)
+                  Nothing =>
+                      if calls then let (b', k) = foldInside defOf b in ((n, fc, MkNmFun [] b'), False, k) else (d, False, 0)
+    def defOf d@(n, fc, MkNmFun ps b) =
+        if calls then let (b', k) = foldCalls defOf b in ((n, fc, MkNmFun ps b'), False, k) else (d, False, 0)
     def _ d = (d, False, 0)
