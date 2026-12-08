@@ -461,10 +461,12 @@ Different values in one build (`%cg` pragmas and `--directive` together) and
 unknown names are errors. `noconstfold` turns the fold and the check off.
 `Test148TargetOs` covers each case.
 
-The folded `os` is a string literal in a CAF, and `ConstFold` does not
-propagate string literals (a `let`-bound `Str` keeps its `RCLoc` so that
-ownership stays tracked), so `isWindows` and `case os of` are still decided at
-run time, once. See `TODO.md`.
+`isWindows` (`os \`elem\` [...]`) is a CAF `StaticEval` evaluates (doc/static-eval.md),
+and `NamedFold` settles a `case` on it or on `os` (doc/named-fold.md): the branch not
+taken is gone before lambda lifting, with any `%foreign` only it called
+(doc/dead-code-elim.md, "A `%foreign` in a branch not taken"). So a branch for another
+OS may call what this one cannot build. `Test202DeadTargetBranch` checks it for each
+`target-os`.
 
 ## Files
 

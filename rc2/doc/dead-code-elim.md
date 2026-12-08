@@ -119,9 +119,9 @@ unreachable and `B` is called only by `A`, `B` is simply never
 enqueued, regardless of how many links long the chain is.
 
 `pruneDeadDefs` then drops every `MkRCFun` entry not in the reachable
-set. `MkRCForeign`/`MkRCCon`/`MkRCError` are always kept -- see "Scope"
-below for `MkRCForeign`, and `DeadCode.idr`'s own header note for
-`MkRCCon`/`MkRCError`.
+set. `MkRCCon`/`MkRCError` are always kept (`DeadCode.idr`'s own header note). A
+`MkRCForeign` is kept when it is reachable or a kept function splices a call of it --
+see "Scope" and "A `%foreign` in a branch not taken" below.
 
 ## Scope: `MkRCForeign` deliberately excluded
 
@@ -178,11 +178,7 @@ call inside it -- is discarded outright. A codegen-identity branch
 does lose every caller, `MkRCForeign` included -- the removed `ccs`-
 tracking mechanism described above would have correctly caught this
 one case, just never through the two mechanisms the tests above
-happened to exercise. Deliberately not pursued further -- rare enough
-(a single-call-site `%foreign` declaration inside a statically-
-eliminated branch) that reviving the removed tracking wasn't judged
-worth it yet. See `TODO.md`'s own entry on this for what reviving it
-would take.
+happened to exercise. It is now in place: "A `%foreign` in a branch not taken" below.
 
 ### Not written, but not pruned (`Emit`)
 
@@ -198,6 +194,29 @@ reachability test of this pass) and no `%export` does. Only in a whole-program
 run: a module compiled alone (`dropUnimplementableForeign`) is called from
 other modules, so it keeps every wrapper. `tests/Test179PassThrough` checks
 that the wrapper is gone and the header is still included.
+
+### A `%foreign` in a branch not taken
+
+Idris has no conditional compilation: code for another backend or OS sits in a branch on
+`codegen` or `os`, and calls what rc2 cannot build there -- a `%foreign` with only a
+`"scheme:..."` alternative, or a C function from a header and a library of another OS
+(`"C:GetTickCount,kernel32,windows.h"`). The branch goes (`prim__codegen` and `prim__os`
+fold, the CAFs are evaluated, `NamedFold` settles the `case`), but the declaration stayed:
+`Emit`'s `collectDeclarations` stopped the build on the first kind ("has no implementation
+rc2 can call") and wrote the `#include` and `-l` of the second, so the C compiler stopped.
+
+`sweep` now keeps a `MkRCForeign` only when it is reachable by name or a kept function
+splices a call of it: an `RAppFFIInline` carries the declaration's conventions (`ccs`),
+not its name, so the sweep collects the `ccs` of the splices in the kept functions --
+the tracking the section above describes as removed, needed after all. The walk only
+runs when some `MkRCForeign` is not reached by name. A declaration rc2 cannot implement
+is never spliced (`ffiWorkerTable` gives it no entry), so one that is still called is
+reached by name and still stops the build in `Emit`, as it should. `nodeadcode` keeps them
+all, and the errors with them.
+
+`tests/Test202DeadTargetBranch` has both kinds in the branches not taken, after `codegen`
+(the build of the program succeeds only without them) and after `os` (with `nocc`, for
+each `target-os`: the C calls and includes the taken branch's only).
 
 ## Bugs found and fixed
 

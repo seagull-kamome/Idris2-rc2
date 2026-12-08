@@ -7,7 +7,7 @@
 ||| `rc2/tests/Test114Inline/DeadCodeInline.idr`), and its "Scope" section for
 ||| why only `MkRCFun` is ever pruned here -- an unreferenced `MkRCForeign` is
 ||| kept (its header and libraries are still needed by the inlined calls) and left out of
-||| the C file by `Compiler.RC2.Emit` instead; `MkRCCon`/`MkRCError` simply aren't a currently-observed
+||| the C file by `Compiler.RC2.Emit` instead, unless no call of it is left at all; `MkRCCon`/`MkRCError` simply aren't a currently-observed
 ||| source of dead code.
 |||
 ||| Copyright 2026, Hattori,Hiroki. All rights reserved.
@@ -96,29 +96,48 @@ markReachableCached cache dirty table (n :: ns) seen =
                  seen' = foldl (flip insert) seen new
              in markReachableCached cache' dirty table (new ++ ns) seen'
 
-||| Whether a definition survives the sweep -- `MkRCFun` only when
-||| `reachable` says so, everything else unconditionally (see this
-||| module's own header note). Shared by both `pruneDeadDefs` and
-||| `pruneDeadDefsCached`, which differ only in how `reachable` is
-||| derived.
-keepReachable : SortedSet Name -> (Name, RCDef) -> Bool
-keepReachable reachable (n, MkRCFun _ _ _ _) = contains n reachable
-keepReachable _ (_, MkRCForeign _ _ _) = True
-keepReachable _ (_, MkRCCon _ _ _) = True
-keepReachable _ (_, MkRCError _) = True
+||| The sweep: a `MkRCFun` survives when `reachable` says so, a `MkRCForeign` when it is
+||| reachable too or a kept function splices a call of it (`RAppFFIInline`, which has
+||| its conventions and not its name: doc/dead-code-elim.md, "A `%foreign` in a branch
+||| not taken"), everything else unconditionally (see this module's own header note).
+||| Shared by both `pruneDeadDefs` and `pruneDeadDefsCached`, which differ only in how
+||| `reachable` is derived.
+sweep : SortedSet Name -> List (Name, RCDef) -> List (Name, RCDef)
+sweep reachable defs =
+    let kept = filter keep defs
+    in if any unreached kept then filter (foreignKept (spliced kept)) kept else kept
+  where
+    keep : (Name, RCDef) -> Bool
+    keep (n, MkRCFun _ _ _ _) = contains n reachable
+    keep _ = True
+
+    unreached : (Name, RCDef) -> Bool
+    unreached (n, MkRCForeign _ _ _) = not (contains n reachable)
+    unreached _ = False
+
+    ccsOf : RCExp -> List (List String)
+    ccsOf (RAppFFIInline _ ccs _ _ _ _) = [ccs]
+    ccsOf e = concatMap ccsOf (children e)
+
+    spliced : List (Name, RCDef) -> SortedSet (List String)
+    spliced ds = SortedSet.fromList (concatMap (\(_, d) => case d of MkRCFun _ _ _ b => ccsOf b; _ => []) ds)
+
+    foreignKept : SortedSet (List String) -> (Name, RCDef) -> Bool
+    foreignKept ccsUsed (n, MkRCForeign ccs _ _) = contains n reachable || contains ccs ccsUsed
+    foreignKept _ _ = True
 
 ||| Drops every `MkRCFun` entry not transitively reachable from `roots`
 ||| (typically `main`'s well-known entry name plus any `%export`ed
-||| names -- see `Compiler.RC2.RC2`'s own call site). `MkRCForeign`/
-||| `MkRCCon`/`MkRCError` are always kept (see this module's own header
-||| note). Order-preserving: `Compiler.RC2.Emit`'s own forward-
+||| names -- see `Compiler.RC2.RC2`'s own call site), and every `MkRCForeign`
+||| nothing calls (`sweep`). `MkRCCon`/`MkRCError` are always kept (see this
+||| module's own header note). Order-preserving: `Compiler.RC2.Emit`'s own forward-
 ||| declaration order depends on it.
 export
 pruneDeadDefs : (roots : List Name) -> List (Name, RCDef) -> List (Name, RCDef)
 pruneDeadDefs roots defs =
     let table = SortedMap.fromList defs
         reachable = markReachable table roots (SortedSet.fromList roots)
-    in filter (keepReachable reachable) defs
+    in sweep reachable defs
 
 ||| `pruneDeadDefs` for a caller pruning the same program over and over
 ||| -- `Compiler.RC2.LateInline`'s own fixpoint loop, which re-prunes
@@ -132,4 +151,4 @@ pruneDeadDefsCached : RefCache -> (dirty : SortedSet Name) -> (roots : List Name
 pruneDeadDefsCached cache dirty roots defs =
     let table = SortedMap.fromList defs
         (reachable, cache') = markReachableCached cache dirty table roots (SortedSet.fromList roots)
-    in (filter (keepReachable reachable) defs, cache')
+    in (sweep reachable defs, cache')

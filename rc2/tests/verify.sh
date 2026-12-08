@@ -463,7 +463,7 @@ echo "=== Smoke tests ==="
 # Test192SmallFolds casts out-of-range ints to Char: NUL in rc2, the low byte in RefC.
 # Test193ThreadStack runs on threads, which RefC's `refc_fork` stub does not start.
 # Test196GetLineOwnership reads a line with a NUL in it: rc2 keeps it, RefC and Chez cut the line there.
-NO_REFC_DIFF_TESTS="Test173DataRep Test168NumericEdge Test17ConstFold Test27FFIDualABI Test28Utf8Strings Test35NetworkLoopback Test42SupportMisc Test49IntegerOpReuse Test59Export Test66ClosureFastPath Test82RuntimeLocale Test86CafMemoization Test119FFINoRefc Test121CgRuntime Test24CStructSupport Test120CStruct Test169Strings Test125LazyMemo Test126LazySelfForce Test136NetBufLength Test138ExportWideIO Test148TargetOs Test149StrLiteralFold Test192SmallFolds Test193ThreadStack Test196GetLineOwnership Test200NamedFold"
+NO_REFC_DIFF_TESTS="Test173DataRep Test168NumericEdge Test17ConstFold Test27FFIDualABI Test28Utf8Strings Test35NetworkLoopback Test42SupportMisc Test49IntegerOpReuse Test59Export Test66ClosureFastPath Test82RuntimeLocale Test86CafMemoization Test119FFINoRefc Test121CgRuntime Test24CStructSupport Test120CStruct Test169Strings Test125LazyMemo Test126LazySelfForce Test136NetBufLength Test138ExportWideIO Test148TargetOs Test149StrLiteralFold Test192SmallFolds Test193ThreadStack Test196GetLineOwnership Test200NamedFold Test202DeadTargetBranch"
 
 # Leak-sensitive by design (reference-counting/reuse/native-shadow
 # regression tests) -- checked with valgrind by default even without

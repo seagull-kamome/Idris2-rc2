@@ -815,14 +815,6 @@ of two literals gives the same answer (`Test149StrLiteralFold`). A comparison
 by the locale's collation (`strcoll`-like) is a separate function to add; it
 must not be folded, and `==` stays bytewise.
 
-## Performance: `System.Info.isWindows` is still decided at run time
-
-`os` folds to a string literal (`--directive target-os`, `rc2/doc/directives.md`
-section 9) and comparisons and cases on it fold (`doc/const-caf-fold.md`,
-"String literals"), but `isWindows` is `os \`elem\` [...]`: a `loop` over a
-constant list after inlining, which nothing unrolls. Its cost is one `memoize`d
-evaluation of the CAF. A fold of a loop over a constant list would fix it.
-
 ## NullParams: 世界の検出を取り戻す(#403の費用) (2026-12-03)
 
 #403(依存型で、ある分岐では値、別の分岐ではworldを受け取る引数のクラッシュを直した)は正しいが、
