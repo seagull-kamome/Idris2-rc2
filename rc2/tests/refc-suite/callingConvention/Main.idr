@@ -1,5 +1,7 @@
 module Main
 
+import System
+
 -- rc2-native replacement for upstream's own tests/refc/callingConvention
 -- (its own awk inspection of RefC's generated C doesn't carry over to
 -- rc2's structurally different codegen -- see
@@ -56,9 +58,11 @@ main : IO ()
 main = do
     -- Non-literal argument (avoids Compiler.RC2.Inline's own
     -- allLiteralArgs guard) at a non-tail call site (an operand of
-    -- `+`) -- the shape DualABI's FFI inline splicing targets.
+    -- `+`) -- the shape DualABI's FFI inline splicing targets. 5 when
+    -- run without arguments; a literal would be folded.
+    args <- getArgs
     let n : Int
-        n = cast (String.length "hello")
+        n = cast (length args) + 4
     printLn (eligibleAdd 3 4 + prim__abs (n - 10))
     printLn (ineligibleShow 7)
     printLn (sumLoop 100000 0)

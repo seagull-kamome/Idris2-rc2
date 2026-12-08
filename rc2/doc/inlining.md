@@ -31,7 +31,8 @@ noinline`.
 
 ```
 NamedCExp (upstream, phase Cases)
-  -> Compiler.RC2.InlineCExp      (Criteria A and B, case-of-case collapse, NamedCExp -> NamedCExp)
+  -> Compiler.RC2.InlineCExp      (Criteria A and B, constant fold (doc/named-fold.md),
+                                    case-of-case collapse, NamedCExp -> NamedCExp)
   -> Compiler.RC2.RC.normalize    (lambda lifting and Phase 1 in one walk, doc/lambda-lifting.md)
   -> Compiler.RC2.RC.annotate     (Phase 2: ownership -- RDup/RDrop/RFree)
   -> Compiler.RC2.Reuse           (constructor-reuse-in-place)

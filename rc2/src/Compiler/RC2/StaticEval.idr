@@ -71,6 +71,7 @@ tick = MkEval $ \n => case n of
 -- Constants of different types never match in a `case`: a scrutinee of
 -- another type than its alternatives means the representations disagree,
 -- and taking the default would be wrong.
+export
 sameType : Constant -> Constant -> Bool
 sameType (I _) (I _) = True
 sameType (I8 _) (I8 _) = True
@@ -108,12 +109,14 @@ maxStrLength = 4096
 integerBound : Integer
 integerBound = 115792089237316195423570985008687907853269984665640564039457584007913129639936
 
+export
 small : Constant -> Bool
 small (Str s) = length s <= maxStrLength
 small (BI i) = abs i < integerBound
 small _ = True
 
 -- Checked before the operation: its result alone could exhaust the memory.
+export
 hugeShift : {0 ar : Nat} -> PrimFn ar -> Vect ar Constant -> Bool
 hugeShift (ShiftL IntegerType) [_, BI k] = k > 256
 hugeShift _ _ = False

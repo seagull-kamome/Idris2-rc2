@@ -254,7 +254,7 @@ raiseNamed disabled main defs =
 inlineNamed : {auto c : Ref Ctxt Defs} -> List String -> Maybe (SortedSet Name) -> Maybe NamedCExp -> List (Name, FC, NamedDef) -> Core (Maybe NamedCExp, List (Name, FC, NamedDef))
 inlineNamed disabled keep main defs =
     if stageOff NoInline disabled then pure (main, defs)
-    else logTime 2 "rc2: Inline (before lifting)" $ inlineCExp (if stageOff NoInlineCalls disabled then 0 else inlineCallsThreshold) keep main defs
+    else logTime 2 "rc2: Inline (before lifting)" $ inlineCExp (if stageOff NoInlineCalls disabled then 0 else inlineCallsThreshold) (not (stageOff NoConstFold disabled)) keep main defs
 
 ||| The "Early inline" stage of `toRCDefs`: `LateInline`'s single-caller
 ||| splicing, run before RC annotation, with the folds it makes possible.

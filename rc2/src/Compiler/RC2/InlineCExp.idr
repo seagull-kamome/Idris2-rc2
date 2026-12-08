@@ -13,6 +13,7 @@ module Compiler.RC2.InlineCExp
 
 import Compiler.RC2.ConstFold
 import Compiler.RC2.MutualLoop
+import Compiler.RC2.NamedFold
 
 import Core.CompileExpr
 import Core.Context
@@ -421,9 +422,9 @@ collapse e = MkSized 1 e
 ||| lifted, it would only duplicate the lambdas now lifted in its caller
 ||| until `Compiler.RC2.DeadCode` removes it.
 export
-inlineCExp : (callLimit : Nat) -> (keep : Maybe (SortedSet Name)) -> Maybe NamedCExp -> List (Name, FC, NamedDef) ->
+inlineCExp : (callLimit : Nat) -> (constFold : Bool) -> (keep : Maybe (SortedSet Name)) -> Maybe NamedCExp -> List (Name, FC, NamedDef) ->
              Core (Maybe NamedCExp, List (Name, FC, NamedDef))
-inlineCExp limit keep main defs = do
+inlineCExp limit constFold keep main defs = do
     f <- newRef Fresh 0
     let mainName = MN "__mainExpression" 0
         allDefs : List (Name, NamedDef) := mainDef mainName main ++ map (\(n, _, d) => (n, d)) defs
@@ -452,9 +453,13 @@ inlineCExp limit keep main defs = do
     calleesFirst : List (List Name) -> List Name
     calleesFirst = foldl (\acc, scc => foldl (flip (::)) acc scc) []
 
+    -- doc/named-fold.md
+    simplify : NamedCExp -> NamedCExp
+    simplify b = valOf (collapse (if constFold then namedFold b else b))
+
     rewriteDef : {auto f : Ref Fresh Int} -> SortedMap Name Eligible -> NamedDef -> Core NamedDef
-    rewriteDef elig (MkNmFun args b) = MkNmFun args . valOf . collapse <$> inline elig b
-    rewriteDef elig (MkNmError b) = MkNmError . valOf . collapse <$> inline elig b
+    rewriteDef elig (MkNmFun args b) = MkNmFun args . simplify <$> inline elig b
+    rewriteDef elig (MkNmError b) = MkNmError . simplify <$> inline elig b
     rewriteDef _ d = pure d
 
     origBody : NamedDef -> NamedCExp
