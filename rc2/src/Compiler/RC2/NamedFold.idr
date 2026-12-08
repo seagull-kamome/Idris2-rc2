@@ -8,7 +8,6 @@
 module Compiler.RC2.NamedFold
 
 import Compiler.RC2.ConstFold
-import Compiler.RC2.StaticEval
 
 import Core.CompileExpr
 import Core.TT
@@ -18,6 +17,75 @@ import Data.SortedMap
 import Data.Vect
 
 %default covering
+
+-------------------------------------------------------------------------------
+-- The rules, shared with `Compiler.RC2.StaticEval`
+
+-- One operation doubles a string or an `Integer`, so these bound the result of a fold
+-- (rc2/doc/static-eval.md, "Bounds").
+export
+maxStrLength : Nat
+maxStrLength = 4096
+
+-- 2^256.
+integerBound : Integer
+integerBound = 115792089237316195423570985008687907853269984665640564039457584007913129639936
+
+||| `op` on constants, as `ConstFold` folds it, unless the result is past a bound.
+export
+foldConst : {0 ar : Nat} -> PrimFn ar -> Vect ar Constant -> Maybe Constant
+foldConst op cs = if hugeShift op cs then Nothing else constFoldOp op cs >>= \c => if small c then Just c else Nothing
+  where
+    -- Checked before the operation: its result alone could exhaust the memory.
+    hugeShift : {0 n : Nat} -> PrimFn n -> Vect n Constant -> Bool
+    hugeShift (ShiftL IntegerType) [_, BI k] = k > 256
+    hugeShift _ _ = False
+
+    small : Constant -> Bool
+    small (Str s) = length s <= maxStrLength
+    small (BI i) = abs i < integerBound
+    small _ = True
+
+||| The branch a `case` on `c` takes, when it can be known: never when an
+||| alternative is of another type than `c` (the representations disagree, and
+||| taking the default would be wrong).
+export
+constAlt : Constant -> List NamedConstAlt -> Maybe NamedCExp -> Maybe NamedCExp
+constAlt WorldVal _ _ = Nothing
+constAlt c alts def =
+    if all (\(MkNConstAlt k _) => sameType c k) alts
+       then case find (\(MkNConstAlt k _) => k == c) alts of
+                 Just (MkNConstAlt _ b) => Just b
+                 Nothing => def
+       else Nothing
+  where
+    sameType : Constant -> Constant -> Bool
+    sameType (I _) (I _) = True
+    sameType (I8 _) (I8 _) = True
+    sameType (I16 _) (I16 _) = True
+    sameType (I32 _) (I32 _) = True
+    sameType (I64 _) (I64 _) = True
+    sameType (BI _) (BI _) = True
+    sameType (B8 _) (B8 _) = True
+    sameType (B16 _) (B16 _) = True
+    sameType (B32 _) (B32 _) = True
+    sameType (B64 _) (B64 _) = True
+    sameType (Str _) (Str _) = True
+    sameType (Ch _) (Ch _) = True
+    sameType (Db _) (Db _) = True
+    sameType _ _ = False
+
+||| The fields and the body of the branch a `case` on a constructor `n` of `k`
+||| fields takes (no fields for the default); none when the alternative of `n`
+||| has another number of fields.
+export
+conAlt : Name -> Nat -> List NamedConAlt -> Maybe NamedCExp -> Maybe (List Name, NamedCExp)
+conAlt n k alts def = case find (\(MkNConAlt an _ _ _ _) => an == n) alts of
+    Just (MkNConAlt _ _ _ xs b) => if length xs == k then Just (xs, b) else Nothing
+    Nothing => map (\b => ([], b)) def
+
+-------------------------------------------------------------------------------
+-- The pass
 
 ||| `e` with every foldable node folded, bottom up.
 export
@@ -43,9 +111,8 @@ namedFold = go empty
 
     foldOp : {ar : Nat} -> SortedMap Name NamedCExp -> FC -> PrimFn ar -> Vect ar NamedCExp -> NamedCExp
     foldOp env fc op args = fromMaybe (NmOp fc op args) $ do
-        cs <- traverse (lit . resolved env) args
-        c <- if hugeShift op cs then Nothing else constFoldOp op cs
-        if small c then Just (NmPrimVal fc c) else Nothing
+        c <- foldConst op !(traverse (lit . resolved env) args)
+        Just (NmPrimVal fc c)
 
     -- The fields of a constructor in a `case` are substituted, never bound with
     -- a `let`: a `let` of one field could capture a name another field reads.
@@ -86,9 +153,9 @@ namedFold = go empty
     go env (NmConCase fc sc alts def) = let sc' = go env sc in case resolved env sc' of
         NmCon _ n _ _ args =>
             if all atom args
-               then case find (\(MkNConAlt an _ _ xs _) => an == n && length xs == length args) alts of
-                        Just (MkNConAlt _ _ _ xs b) => go (bindAll env xs args) b
-                        Nothing => maybe (rebuild sc') (go env) def
+               then case conAlt n (length args) alts def of
+                        Just (xs, b) => go (bindAll env xs args) b
+                        Nothing => rebuild sc'
                else rebuild sc'
         _ => rebuild sc'
       where
@@ -97,12 +164,7 @@ namedFold = go empty
             (map (\(MkNConAlt n ci tag xs b) => MkNConAlt n ci tag xs (go (unbind xs env) b)) alts)
             (map (go env) def)
     go env (NmConstCase fc sc alts def) = let sc' = go env sc in case resolved env sc' of
-        NmPrimVal _ c =>
-            if c /= WorldVal && all (\(MkNConstAlt k _) => sameType c k) alts
-               then case find (\(MkNConstAlt k _) => k == c) alts of
-                        Just (MkNConstAlt _ b) => go env b
-                        Nothing => maybe (rebuild sc') (go env) def
-               else rebuild sc'
+        NmPrimVal _ c => maybe (rebuild sc') (go env) (constAlt c alts def)
         _ => rebuild sc'
       where
         rebuild : NamedCExp -> NamedCExp

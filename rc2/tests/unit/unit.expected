@@ -176,6 +176,7 @@ an alt hides its field: (%case !y [(%concase Just Just 1 [x] (+Int [!x, 2]))] No
 a case on a constructor of literals: 6
 a case on a let of one, the let goes: 6
 a constructor of a local is not known: (%case (%con Just Just 1 [!y]) [(%concase Just Just 1 [x] (+Int [!x, 1]))] Nothing)
+an alternative of another number of fields stays: (%case (%con Just Just 1 [5]) [(%concase Just Just 1 [x, y] (+Int [!x, !y]))] Just 0)
 a case on a literal: 11
 no alternative: the default: 12
 no alternative and no default stays: (%case 5 [(%constcase 0 10)] Nothing)

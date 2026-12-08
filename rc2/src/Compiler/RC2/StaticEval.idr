@@ -9,7 +9,7 @@
 ||| This module was licensed by BSD3. see LICENSE file for detail.
 module Compiler.RC2.StaticEval
 
-import Compiler.RC2.ConstFold
+import Compiler.RC2.NamedFold
 
 import Core.CompileExpr
 import Core.TT
@@ -68,26 +68,6 @@ tick = MkEval $ \n => case n of
     Z => Nothing
     S m => Just ((), m)
 
--- Constants of different types never match in a `case`: a scrutinee of
--- another type than its alternatives means the representations disagree,
--- and taking the default would be wrong.
-export
-sameType : Constant -> Constant -> Bool
-sameType (I _) (I _) = True
-sameType (I8 _) (I8 _) = True
-sameType (I16 _) (I16 _) = True
-sameType (I32 _) (I32 _) = True
-sameType (I64 _) (I64 _) = True
-sameType (BI _) (BI _) = True
-sameType (B8 _) (B8 _) = True
-sameType (B16 _) (B16 _) = True
-sameType (B32 _) (B32 _) = True
-sameType (B64 _) (B64 _) = True
-sameType (Str _) (Str _) = True
-sameType (Ch _) (Ch _) = True
-sameType (Db _) (Db _) = True
-sameType _ _ = False
-
 listOf : Value -> Maybe (List Value)
 listOf (VCon _ NIL _ []) = Just []
 listOf (VCon _ CONS _ [x, xs]) = (x ::) <$> listOf xs
@@ -98,28 +78,6 @@ intrinsic x = NS (mkNamespace "_builtin") (UN (Basic x))
 
 listValue : List Value -> Value
 listValue = foldr (\x, xs => VCon (intrinsic "CONS") CONS (Just 1) [x, xs]) (VCon (intrinsic "NIL") NIL (Just 0) [])
-
--- One operation doubles a string or an `Integer` without a step of fuel, so
--- these bound what the fuel does not: a fold that would make a bigger one
--- gives up (rc2/doc/static-eval.md, "Bounds").
-maxStrLength : Nat
-maxStrLength = 4096
-
--- 2^256.
-integerBound : Integer
-integerBound = 115792089237316195423570985008687907853269984665640564039457584007913129639936
-
-export
-small : Constant -> Bool
-small (Str s) = length s <= maxStrLength
-small (BI i) = abs i < integerBound
-small _ = True
-
--- Checked before the operation: its result alone could exhaust the memory.
-export
-hugeShift : {0 ar : Nat} -> PrimFn ar -> Vect ar Constant -> Bool
-hugeShift (ShiftL IntegerType) [_, BI k] = k > 256
-hugeShift _ _ = False
 
 -- Foreign, but pure: upstream's `%transform`s make `pack`, `unpack` and
 -- `concat` of strings these, so nothing on strings would evaluate without them.
@@ -163,10 +121,7 @@ mutual
   eval defs env (NmCon _ n ci t args) = VCon n ci t <$> traverse (eval defs env) args
   eval defs env (NmOp _ op args) = do
       vs <- traverse (eval defs env) args
-      lits <- traverse lit vs
-      if hugeShift op lits then giveUp else pure ()
-      c <- fromMaybe (constFoldOp op lits)
-      if small c then pure (VLit c) else giveUp
+      VLit <$> fromMaybe (foldConst op !(traverse lit vs))
     where
       lit : Value -> Eval Constant
       lit (VLit c) = pure c
@@ -176,20 +131,12 @@ mutual
       v => pure v
   eval defs env (NmDelay _ _ t) = pure (VThunk env t)
   eval defs env (NmConCase _ sc alts def) = case !(eval defs env sc) of
-      VCon n _ _ args => case find (\(MkNConAlt an _ _ _ _) => an == n) alts of
-          Just (MkNConAlt _ _ _ xs b) =>
-              if length xs == length args
-                 then eval defs (foldl (\m, (x, v) => insert x v m) env (zip xs args)) b
-                 else giveUp
-          Nothing => maybe giveUp (eval defs env) def
+      VCon n _ _ args => do
+          (xs, b) <- fromMaybe (conAlt n (length args) alts def)
+          eval defs (foldl (\m, (x, v) => insert x v m) env (zip xs args)) b
       _ => giveUp
   eval defs env (NmConstCase _ sc alts def) = case !(eval defs env sc) of
-      VLit c =>
-          if all (\(MkNConstAlt k _) => sameType c k) alts
-             then case find (\(MkNConstAlt k _) => k == c) alts of
-                       Just (MkNConstAlt _ b) => eval defs env b
-                       Nothing => maybe giveUp (eval defs env) def
-             else giveUp
+      VLit c => eval defs env !(fromMaybe (constAlt c alts def))
       _ => giveUp
   eval defs env (NmPrimVal _ WorldVal) = giveUp
   eval defs env (NmPrimVal _ c) = pure (VLit c)

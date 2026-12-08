@@ -48,6 +48,10 @@ that binds the same name hides it.
 A result past the bounds of static-eval.md (a string of 4,096 characters, an `Integer`
 of 2^256, a shift of more than 256 bits) is left as the operation.
 
+The rules (`foldConst` for an operation, `constAlt` and `conAlt` for the branch a
+`case` takes) are exported: `StaticEval` folds by the same ones. A `case` on a
+constructor whose alternative has another number of fields is left as it is, in both.
+
 ## Measured
 
 rc2-norepl, the same input, master and this pass:

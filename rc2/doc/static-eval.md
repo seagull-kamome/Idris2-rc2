@@ -28,9 +28,12 @@ A small interpreter for the named case trees. It runs twice:
 The values are literals, constructors, closures (a lambda and its environment),
 global functions given fewer arguments than they take, erased values and thunks.
 The interpreter evaluates `let`, `case`, application, global calls (recursive
-ones too), `Delay` and `Force`. An operation is `ConstFold.constFoldOp`, so the
-interpreter folds exactly what `ConstFold` would, with the same exclusions
-(`believe_me`, a `Double` operand, the casts in cast-fold-scope.md).
+ones too), `Delay` and `Force`. An operation, and the branch a `case` on a
+constant or a constructor takes, are the rules `Compiler.RC2.NamedFold` folds by
+(`foldConst`, `constAlt`, `conAlt`; named-fold.md): an operation is
+`ConstFold.constFoldOp`, so the interpreter folds exactly what `ConstFold` would,
+with the same exclusions (`believe_me`, a `Double` operand, the casts in
+cast-fold-scope.md), within the bounds below.
 
 `fastPack`, `fastUnpack` and `fastConcat` are foreign, but pure. They are evaluated
 too: upstream's `%transform`s make `pack`, `unpack` and `concat` of strings these, so

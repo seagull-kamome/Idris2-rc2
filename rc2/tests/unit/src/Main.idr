@@ -179,6 +179,7 @@ main = do
   fold "a case on a constructor of literals" (NmConCase fc (just (int 5)) [altJust nx (add lx (int 1))] Nothing)
   fold "a case on a let of one, the let goes" (NmLet fc ny (just (int 5)) (NmConCase fc ly [altJust nx (add lx (int 1))] Nothing))
   fold "a constructor of a local is not known" (NmConCase fc (just ly) [altJust nx (add lx (int 1))] Nothing)
+  fold "an alternative of another number of fields stays" (NmConCase fc (just (int 5)) [MkNConAlt (UN (Basic "Just")) DATACON (Just 1) [nx, ny] (add lx ly)] (Just (int 0)))
   fold "a case on a literal" (NmConstCase fc (int 1) [MkNConstAlt (I 0) (int 10), MkNConstAlt (I 1) (int 11)] Nothing)
   fold "no alternative: the default" (NmConstCase fc (int 5) [MkNConstAlt (I 0) (int 10)] (Just (int 12)))
   fold "no alternative and no default stays" (NmConstCase fc (int 5) [MkNConstAlt (I 0) (int 10)] Nothing)
