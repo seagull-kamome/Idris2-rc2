@@ -73,13 +73,11 @@ typedef struct {
 } IDRIS2RC2_Value;
 
 // A value word with bit 0 set is an immediate; any other word is a heap
-// object or NULL. The reader knows the type, which fixes the layout
-// (rc2/doc/immediate-ints.md):
-// - a type of at most 32 bits sits in the upper half, so it reads
-//   without a shift;
-// - Int, Int64 and Bits64 are shifted left by one, 63 bits wide.
+// object or NULL. Every immediate integer is shifted left by one, whatever
+// its type, so a value read at another type than it was made at (an `Int`
+// the front end uses as a `Bool`) keeps its number (rc2/doc/immediate-ints.md).
 #define idris2rc2_is_unboxed(p) ((uintptr_t)(p)&1)
-#define idris2rc2_unbox_shift 32
+#define idris2rc2_unbox_shift 1
 // A raw C pointer held natively. Never defined: an incomplete type, so the C
 // compiler tells it from an IDRIS2RC2_Value * (doc/native-pointer.md).
 typedef struct IDRIS2RC2_Raw IDRIS2RC2_Raw;

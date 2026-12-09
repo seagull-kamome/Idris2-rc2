@@ -1,0 +1,6 @@
+ok   join of inlined comparisons
+ok   join in a CAF
+ok   join after a run-time test
+ok   list cell
+ok   field
+ok   false stays false

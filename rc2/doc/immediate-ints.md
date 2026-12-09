@@ -33,7 +33,7 @@ value's type statically, and the type fixes the layout:
 |---|---|---|
 | `Int`, `Int64` | value << 1 \| 1 | [-2^62, 2^62) |
 | `Bits64` | value << 1 \| 1 | [0, 2^63) |
-| 32 bits or fewer (`Int32`, `Bits32`, `Char`, ...) | value << 32 \| 1 | all values (unchanged) |
+| 32 bits or fewer (`Int32`, `Bits32`, `Char`, ...) | value << 1 \| 1 | all values (unchanged) |
 
 A value outside those ranges is still a heap `IDRIS2RC2_Int64` or
 `IDRIS2RC2_Bits64`. So the types keep their full 64-bit semantics:
@@ -54,10 +54,17 @@ bit. That matters for hashes: a 64-bit hash is below 2^62 a quarter of
 the time, but below 2^63 half of the time. `missing-containers` went
 from 6.51s to 6.33s.
 
-Putting the 32-bit types into the same shifted layout was tried too. It
-was not measurably slower: a `Char`-list benchmark took 5.73s against
-5.71s. They still keep the upper-half layout, which a load can read
-straight from memory without a shift.
+The 32-bit types first sat in the upper half (value << 32 | 1), which a
+load can read without a shift. Putting them into the shifted layout was
+not measurably slower (a `Char`-list benchmark: 5.73s against 5.71s),
+and it became necessary (2026-12-09, #459): a value read at another type
+than it was made at must keep its number. Upstream's `natHack` makes `==`
+on `Nat` a bare `Int` comparison and its constant folding makes that an
+`Int` `0` or `1`, used where a `Bool` (`Bits8`) is. With two layouts, a
+folded `True` boxed as `Int` (`3`) read as `Bits8` (`3 >> 32`) was
+`False`; a folded `False` read right only because `0` is `1` in both.
+`Test203IntAsBool` passes such values through a `case` join, a list cell
+and a field.
 
 ## Runtime
 
