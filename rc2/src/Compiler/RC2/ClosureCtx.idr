@@ -176,14 +176,9 @@ rewriteBody f f' j c k exts sites mode = go
                                     fill fc last (RCLoc v) (RAppName fc Nothing f' (args' ++ [RCLoc res, RCLoc v]))
             _ => pure e
     go e@(RApp fc Nothing (RCLoc c') (a ::: [])) = if c' == c then applied fc a else pure e
-    go (RCmpCase fc op args pd t e) = RCmpCase fc op args pd <$> go t <*> go e
-    go (RConCase {ne} fc sc alts mDef) =
-        (\(alts' ** d' ** ne') => RConCase {ne = ne'} fc sc alts' d')
-          <$> traverseCase @{Applicative.CORE} (\(MkRConAlt n ci tag as b) => MkRConAlt n ci tag as <$> go b) go alts mDef ne
-    go (RConstCase {ne} fc sc alts mDef) =
-        (\(alts' ** d' ** ne') => RConstCase {ne = ne'} fc sc alts' d')
-          <$> traverseCase @{Applicative.CORE} (\(MkRConstAlt cv b) => MkRConstAlt cv <$> go b) go alts mDef ne
-    go e = pure e
+    -- Everything else: the generic walk, `traverseChildren` over `children`
+    -- (RCExp.idr), as the other passes use it.
+    go e = traverseChildren @{Applicative.CORE} go e
 
 -------------------------------------------------------------------------------
 -- Whole program
