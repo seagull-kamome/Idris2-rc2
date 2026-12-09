@@ -108,11 +108,7 @@ shareIn f scc body =
                          && not (c.tail && any (\n => contains n scc) (Prelude.toList (tailCallTargets c.expr)))
 
     classes : List (Cand, List LocalId) -> List (List (Cand, List LocalId))
-    classes [] = []
-    classes (c :: cs) =
-        let same = \d => sameUpToLocals (snd c) (snd d) (fst c).expr (fst d).expr
-            (here, rest) = partition same cs
-        in (c :: here) :: classes rest
+    classes = classesBy (\cf => cf.expr)
 
     share : Acc -> List (Cand, List LocalId) -> Acc
     share acc cl@((c, free) :: _) =

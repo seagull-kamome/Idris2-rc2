@@ -207,11 +207,7 @@ joinIn args body =
           && all (\(x, y) => map prettyRep (repOf locals x) == map prettyRep (repOf locals y)) (zip a b)
 
     classes : List (Cand, List LocalId) -> List (List (Cand, List LocalId))
-    classes [] = []
-    classes (c :: cs) =
-        let same = \d => sameUpToLocals (snd c) (snd d) (fst c).expr (fst d).expr
-            (here, rest) = partition same cs
-        in (c :: here) :: classes rest
+    classes = classesBy (\cf => cf.expr)
 
     -- Members in one region and the same innermost loop: their common
     -- ancestor is then in a tail of that region and inside that loop, so a

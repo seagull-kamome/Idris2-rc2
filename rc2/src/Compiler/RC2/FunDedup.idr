@@ -17,6 +17,7 @@ import Core.CompileExpr
 import Core.TT
 
 import Data.DPair
+import Data.List
 import Data.List.Quantifiers
 import Data.List1
 import Data.SortedMap
@@ -440,6 +441,18 @@ sameUpToLocals fa fb a b =
     case bindAll (MkEnv empty empty selfName selfName) fa fb of
          Just env => isJust (eqE env a b)
          Nothing => False
+
+||| Group the candidates whose expressions are equal up to their free locals
+||| (`sameUpToLocals`), in the order the classes first appear. `exprOf` picks
+||| the expression out of a candidate; the free locals are the second of the
+||| pair.
+export
+classesBy : (a -> RCExp) -> List (a, List LocalId) -> List (List (a, List LocalId))
+classesBy exprOf [] = []
+classesBy exprOf (c :: cs) =
+    let same = \d => sameUpToLocals (snd c) (snd d) (exprOf (fst c)) (exprOf (fst d))
+        (here, rest) = partition same cs
+    in (c :: here) :: classesBy exprOf rest
 
 ||| Whether two candidates are the same function up to the numbering of
 ||| their locals (`b` may stand in for `a`).
