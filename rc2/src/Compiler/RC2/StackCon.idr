@@ -161,10 +161,6 @@ safeFields params defs =
             unsafe = spread callers seeds (the (SortedSet ParamKey) empty)
         in filter (\key => not (contains key unsafe)) (map fst uses)
 
-isBoxed : Rep -> Bool
-isBoxed RBoxed = True
-isBoxed _ = False
-
 ||| `v`'s ownership of a field: the local to `drop`, nothing for an immortal
 ||| constant, or `Nothing` when the local is not known to be Boxed or the constant
 ||| is boxed afresh when read (a native literal), which nothing would release.

@@ -10,6 +10,7 @@ module Compiler.RC2.FwdAlias
 
 import Compiler.RC2.FunDedup
 import Compiler.RC2.RCExp
+import Compiler.RC2.Util
 
 import Core.Context
 
@@ -22,10 +23,6 @@ import Data.SortedSet
 import Data.Vect
 
 %default covering
-
-isBoxed : Rep -> Bool
-isBoxed RBoxed = True
-isBoxed _ = False
 
 ||| The arity of each boxed, non-worker function whose parameters are all boxed.
 arities : List (Name, RCDef) -> SortedMap Name Nat
