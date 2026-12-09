@@ -144,40 +144,13 @@ noneVariant : SortedSet LocalId -> RCLocal -> Bool
 noneVariant variant (RCLoc i) = not (contains i variant)
 noneVariant _ _ = True
 
-||| Whether running the operation unconditionally, ahead of the loop,
-||| is safe. An integer `Div`/`Mod` qualifies only with a literal
-||| divisor that can neither trap (zero) nor overflow (`-1`, as in
-||| `INT_MIN / -1`): hoisting runs it ahead of the guard that makes a
-||| variable divisor safe. `Crash` never qualifies. Double division and
-||| every other operation always do.
-hoistableOp : PrimFn n -> List RCLocal -> Bool
-hoistableOp (Div _) [_, RCConst c] = literalOk c
-  where
-    literalOk : Constant -> Bool
-    literalOk (I x) = x /= 0 && x /= -1
-    literalOk (I8 x) = x /= 0 && x /= -1
-    literalOk (I16 x) = x /= 0 && x /= -1
-    literalOk (I32 x) = x /= 0 && x /= -1
-    literalOk (I64 x) = x /= 0 && x /= -1
-    literalOk (BI x) = x /= 0 && x /= -1
-    literalOk (B8 x) = x /= 0
-    literalOk (B16 x) = x /= 0
-    literalOk (B32 x) = x /= 0
-    literalOk (B64 x) = x /= 0
-    literalOk _ = False
-hoistableOp (Mod ty) [x, d] = hoistableOp (Div ty) [x, d]
-hoistableOp (Div DoubleType) _ = True
-hoistableOp (Div _) _ = False
-hoistableOp Crash _ = False
-hoistableOp _ _ = True
-
 ||| Whether `e` (an `RLet` value, seen through leading `RDup`/`RDrop`/`RFree`/
 ||| `RReleaseReuse`) is an `ROp`/`RCon` reading only operands outside `variant`,
 ||| and passes the conservative exclusions (`postDrop`, `Div`/`Mod` divisor, `lazy`,
 ||| `reuseFrom`). The native-`Rep` requirement is checked by the caller,
 ||| `hoistInvariantPrefix`. See `rc2/doc/loop-conversion.md`'s "Loop-invariant expression hoisting".
 isInvariantExpr : SortedSet LocalId -> RCExp -> Bool
-isInvariantExpr variant (ROp _ Nothing fn args []) = hoistableOp fn (toList args) && all (noneVariant variant) (toList args)
+isInvariantExpr variant (ROp _ Nothing fn args []) = opCannotFail fn (toList args) && all (noneVariant variant) (toList args)
 isInvariantExpr variant (RCon _ _ _ _ args Nothing) = all (noneVariant variant) args
 isInvariantExpr variant (RDup _ _ _ cont) = isInvariantExpr variant cont
 isInvariantExpr variant (RDrop _ _ cont) = isInvariantExpr variant cont

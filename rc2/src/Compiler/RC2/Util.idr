@@ -36,6 +36,37 @@ peelDrop : RCExp -> (List LocalId, RCExp)
 peelDrop (RDrop _ locs cont) = (locs, cont)
 peelDrop e = ([], e)
 
+||| Whether the operation can neither fail nor trap, so it may run where it did not
+||| (hoisted ahead of a guard) or not run where it did (its result never read). An
+||| integer `Div`/`Mod` qualifies only with a literal divisor that can neither trap
+||| (zero) nor overflow (`-1`, as in `INT_MIN / -1`). `Crash` never qualifies.
+||| Double division and every other operation always do.
+export
+opCannotFail : PrimFn n -> List RCLocal -> Bool
+opCannotFail fn args = case fn of
+    Div ty => divisionOk ty args
+    Mod ty => divisionOk ty args
+    Crash => False
+    _ => True
+  where
+    literalOk : Constant -> Bool
+    literalOk (I x) = x /= 0 && x /= -1
+    literalOk (I8 x) = x /= 0 && x /= -1
+    literalOk (I16 x) = x /= 0 && x /= -1
+    literalOk (I32 x) = x /= 0 && x /= -1
+    literalOk (I64 x) = x /= 0 && x /= -1
+    literalOk (BI x) = x /= 0 && x /= -1
+    literalOk (B8 x) = x /= 0
+    literalOk (B16 x) = x /= 0
+    literalOk (B32 x) = x /= 0
+    literalOk (B64 x) = x /= 0
+    literalOk _ = False
+
+    divisionOk : PrimType -> List RCLocal -> Bool
+    divisionOk _ [_, RCConst c] = literalOk c
+    divisionOk DoubleType _ = True
+    divisionOk _ _ = False
+
 ||| Assign consecutive fresh ids, starting at `nextId`, to each eligible
 ||| `(p, ty)` pair -- pairing each original id with its own shadow id
 ||| and the native type it was found eligible at.

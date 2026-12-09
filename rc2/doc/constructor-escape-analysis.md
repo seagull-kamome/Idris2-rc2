@@ -226,6 +226,20 @@ version requires the former and so misses the `Core` chain.
 Leaving the field binding to rewrite A, rather than renaming fields
 here, means B inherits its native-field rule ("boxed once") for free.
 
+**Fields nothing reads.** A tail that builds the constructor in ANF,
+`let f = x + 1 in let c = Yes [f] in c`, keeps its `let f` after the
+fold has removed `c`. When the alt it landed on doesn't read the field,
+`f` is computed for nothing, and after RC annotation for a boxed value
+it is also dupped and dropped. `foldConstDef` ends with `dropUnreadOps`:
+a `let` of an `ROp` goes when no node of the definition names its local
+(`mentionedLocals`, one set per definition) and the operation cannot fail
+(`opCannotFail` in `Util`, the test Loop's hoisting uses too: a division by
+a variable may trap, so it stays). Only a non-lazy `ROp` with an empty
+`postDrop` qualifies, so it also holds where PushCon runs after RC
+annotation: there an unread boxed local is still named by its `drop`, and stays.
+`Data.Fin.natToFin` is the case that showed it: `isLT`'s proof `Yes (x + 1)`
+under `%transform "isLTENat"` (`tests/Test204DeadFieldOp`).
+
 **Code size.** Each consumer part is copied once per tail that lands on
 it, and an unknown tail lands *every* part. The typical `Core` chain
 costs almost nothing. The inner `case` has N `Left`-propagating tails
@@ -612,6 +626,8 @@ Two bugs found getting it right, both specific to post-RC IR:
   that the chain result is never built. `useHalf` and the `M`-monad
   chain are output-only: they reach shape B only after `LateInline`
   or, through closures, never.
+- `tests/Test204DeadFieldOp` covers `dropUnreadOps`: its `check.sh`
+  fails when an `Integer` addition is bound only to be dropped.
 - `tests/bench/BenchKnownCon.idr` and `tests/bench/BenchPushCon.idr` measure the two
   rewrites (numbers above). An `M` monad over `IO (Either String a)`
   with an `%inline` `io_bind`-based bind was tried first as B's

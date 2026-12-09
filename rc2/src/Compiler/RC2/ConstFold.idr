@@ -901,11 +901,28 @@ refreshReps e =
              RLet fc var (maybe RBoxed (RNative . TPrim) (repOf value)) value body
          e' => e'
 
+||| `e` without the `let`s of an operation that cannot fail (`opCannotFail`) and whose
+||| local nothing names: a fold that removes a constructor or a `case` leaves the
+||| bindings of its fields behind. One set for the whole definition (`mentionedLocals`).
+dropUnreadOps : RCExp -> RCExp
+dropUnreadOps e = go (mentionedLocals e) e
+  where
+    go : SortedSet RCLocal -> RCExp -> RCExp
+    go used (RLet fc var rep value@(ROp _ Nothing fn args []) body) =
+        if contains (RCLoc var) used || not (opCannotFail fn (toList args))
+           then RLet fc var rep value (go used body)
+           else go used body
+    go used e' = mapChildren (go used) e'
+
+||| The folded body of a definition, settled.
+settle : RCExp -> RCExp
+settle = refreshReps . dropUnreadOps
+
 ||| `knownCons`: see `emptyEnv`.
 export
 foldConstDef : (knownCons : Bool) -> CafTable -> RCDef -> RCDef
-foldConstDef kc caf (MkRCFun args retRep isWorker body) = MkRCFun args retRep isWorker (refreshReps (foldConst caf (emptyEnv kc body) body))
-foldConstDef kc caf (MkRCError body) = MkRCError (refreshReps (foldConst caf (emptyEnv kc body) body))
+foldConstDef kc caf (MkRCFun args retRep isWorker body) = MkRCFun args retRep isWorker (settle (foldConst caf (emptyEnv kc body) body))
+foldConstDef kc caf (MkRCError body) = MkRCError (settle (foldConst caf (emptyEnv kc body) body))
 foldConstDef _ _ d@(MkRCCon _ _ _) = d
 foldConstDef _ _ d@(MkRCForeign _ _ _) = d
 
@@ -927,8 +944,8 @@ export
 foldConstDefWith : CafTable -> List (LocalId, RCLocal) -> RCDef -> RCDef
 foldConstDefWith caf seed d =
     case d of
-         MkRCFun args retRep isWorker body => MkRCFun args retRep isWorker (refreshReps (foldConst caf (seeded body) body))
-         MkRCError body => MkRCError (refreshReps (foldConst caf (seeded body) body))
+         MkRCFun args retRep isWorker body => MkRCFun args retRep isWorker (settle (foldConst caf (seeded body) body))
+         MkRCError body => MkRCError (settle (foldConst caf (seeded body) body))
          d'@(MkRCCon _ _ _) => d'
          d'@(MkRCForeign _ _ _) => d'
   where

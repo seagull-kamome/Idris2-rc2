@@ -621,7 +621,7 @@ runtime uniqueness check, not something this pass has any business
 relocating). Two more: an `ROp` with a non-empty `postDrop` stays put
 (the drop would run ahead of the arms that still read the operand), and
 a `Div`/`Mod` is hoisted only with a literal divisor other than 0 and
--1 (`hoistableOp`), because the guard that protects a variable divisor
+-1 (`opCannotFail` in `Util`), because the guard that protects a variable divisor
 (`if y == 0 ...`) stays behind in the loop and the hoisted division
 would trap before it, with `SIGFPE`. `Crash` is kept out for the same
 reason; Double division never traps and stays eligible. Prelude's `div` is unaffected: its
