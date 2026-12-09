@@ -43,24 +43,6 @@ pushSizeBudget = 200
 bigAltThreshold : Nat
 bigAltThreshold = 24
 
-sizeOf : RCExp -> Nat
-sizeOf (RLet _ _ _ value body) = 1 + sizeOf value + sizeOf body
-sizeOf (RCmpCase _ _ _ _ t f) = 1 + sizeOf t + sizeOf f
-sizeOf (RConCase _ _ alts mDef) =
-    1 + sum (map (\(MkRConAlt _ _ _ _ b) => sizeOf b) alts) + maybe 0 sizeOf mDef
-sizeOf (RConstCase _ _ alts mDef) =
-    1 + sum (map (\(MkRConstAlt _ b) => sizeOf b) alts) + maybe 0 sizeOf mDef
--- The post-RC wrappers count too: nearly every post-RC alt starts with
--- them, and sizing one as 1 let a large alt be copied freely.
-sizeOf (RDup _ _ _ k) = 1 + sizeOf k
-sizeOf (RDrop _ _ k) = 1 + sizeOf k
-sizeOf (RFree _ _ k) = 1 + sizeOf k
-sizeOf (RReleaseReuse _ _ k) = 1 + sizeOf k
-sizeOf (RReuseOffer _ _ _ _ k) = 1 + sizeOf k
-sizeOf (RLoop _ _ _ _ k) = 1 + sizeOf k
-sizeOf (RMemoize _ _ _ k) = 1 + sizeOf k
-sizeOf _ = 1
-
 -------------------------------------------------------------------------------
 -- Tails
 
@@ -132,10 +114,12 @@ landingOf (ConstC _ alts mDef) t =
     knownConst (RV _ (RCConst c)) = Just c
     knownConst _ = Nothing
 
-||| Sizes of the consumer's parts, alts first, then the default.
+||| Sizes of the consumer's parts, alts first, then the default. `nodeCount`
+||| over the canonical walk: the post-RC wrappers count too, and sizing one
+||| as 1 let a large alt be copied freely.
 partSizes : Consumer -> List Nat
-partSizes (ConC _ alts mDef) = map (\(MkRConAlt _ _ _ _ b) => sizeOf b) alts ++ maybe [] (\d => [sizeOf d]) mDef
-partSizes (ConstC _ alts mDef) = map (\(MkRConstAlt _ b) => sizeOf b) alts ++ maybe [] (\d => [sizeOf d]) mDef
+partSizes (ConC _ alts mDef) = map (\(MkRConAlt _ _ _ _ b) => nodeCount b) alts ++ maybe [] (\d => [nodeCount d]) mDef
+partSizes (ConstC _ alts mDef) = map (\(MkRConstAlt _ b) => nodeCount b) alts ++ maybe [] (\d => [nodeCount d]) mDef
 
 ||| Whether pushing is worth it and within budget, given where each
 ||| tail lands. Worth it only if some tail is known (`Part` or
