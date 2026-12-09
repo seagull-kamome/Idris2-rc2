@@ -13,6 +13,7 @@
 module Compiler.RC2.DeadArgs
 
 import Compiler.RC2.InlineCExp
+import Compiler.RC2.Util
 
 import Core.CompileExpr
 import Core.Context
@@ -150,12 +151,6 @@ data Fresh : Type where
 dropCallArgs : {auto f : Ref Fresh Int} -> SortedMap Name (SortedSet Nat) -> NamedCExp -> Core NamedCExp
 dropCallArgs dead = go
   where
-    atomic : NamedCExp -> Bool
-    atomic (NmLocal _ _) = True
-    atomic (NmPrimVal _ _) = True
-    atomic (NmErased _) = True
-    atomic _ = False
-
     bindAll : FC -> List NamedCExp -> (List NamedCExp -> NamedCExp) -> Core NamedCExp
     bindAll fc [] k = pure (k [])
     bindAll fc (a :: as) k =

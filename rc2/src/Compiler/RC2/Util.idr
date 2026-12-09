@@ -229,3 +229,14 @@ export covering
 mentions : Name -> NamedCExp -> Bool
 mentions x (NmLocal _ y) = x == y
 mentions x e = any (mentions x) (subs e)
+
+||| Whether `e` is an atom: a local, a primitive value, or erased --
+||| something that is already a value, with no computation of its own.
+||| The passes that pass or bind arguments ask this to decide whether a
+||| `let` of its own is needed first.
+export
+atomic : NamedCExp -> Bool
+atomic (NmLocal _ _) = True
+atomic (NmPrimVal _ _) = True
+atomic (NmErased _) = True
+atomic _ = False

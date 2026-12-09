@@ -14,6 +14,7 @@ module Compiler.RC2.InlineCExp
 import Compiler.RC2.ConstFold
 import Compiler.RC2.MutualLoop
 import Compiler.RC2.NamedFold
+import Compiler.RC2.Util
 
 import Core.CompileExpr
 import Core.Context
@@ -165,12 +166,6 @@ copy _ e = pure e
 splice : {auto f : Ref Fresh Int} -> FC -> Eligible -> List NamedCExp -> Core NamedCExp
 splice fc (MkEligible ps b) args = go (zip ps args) empty
   where
-    atomic : NamedCExp -> Bool
-    atomic (NmLocal _ _) = True
-    atomic (NmPrimVal _ _) = True
-    atomic (NmErased _) = True
-    atomic _ = False
-
     go : List (Name, NamedCExp) -> SortedMap Name NamedCExp -> Core NamedCExp
     go [] env = copy env b
     go ((p, a) :: rest) env =

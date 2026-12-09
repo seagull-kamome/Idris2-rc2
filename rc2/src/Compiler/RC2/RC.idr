@@ -268,19 +268,13 @@ mutual
                (n, locs) <- lift fr fc (FromDelay lr) [] b
                pure $ RDelay fc lr n locs
       where
-        atom : NamedCExp -> Bool
-        atom (NmLocal _ _) = True
-        atom (NmPrimVal _ _) = True
-        atom (NmErased _) = True
-        atom _ = False
-
         -- Not a bare variable: it may itself be a lazy value, which
         -- `Force` must return rather than force.
         isValue : NamedCExp -> Bool
         isValue (NmPrimVal _ _) = True
         isValue (NmErased _) = True
         isValue (NmLam _ _ _) = True
-        isValue (NmCon _ _ _ _ args) = all atom args
+        isValue (NmCon _ _ _ _ args) = all atomic args
         isValue _ = False
     normalize fr (NmApp fc (NmRef _ n) args) =
         bindMany fr args (call fc n)
