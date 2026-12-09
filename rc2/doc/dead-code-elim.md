@@ -205,11 +205,18 @@ fold, the CAFs are evaluated, `NamedFold` settles the `case`), but the declarati
 `Emit`'s `collectDeclarations` stopped the build on the first kind ("has no implementation
 rc2 can call") and wrote the `#include` and `-l` of the second, so the C compiler stopped.
 
-`sweep` now keeps a `MkRCForeign` only when it is reachable by name or a kept function
-splices a call of it: an `RAppFFIInline` carries the declaration's conventions (`ccs`),
-not its name, so the sweep collects the `ccs` of the splices in the kept functions --
-the tracking the section above describes as removed, needed after all. The walk only
-runs when some `MkRCForeign` is not reached by name. A declaration rc2 cannot implement
+`sweep` now keeps a `MkRCForeign` only when it is reachable. An `RAppFFIInline` carries
+the declaration's conventions (`ccs`), not its name -- the tracking the section above
+describes as removed, needed after all -- so the mark phase reads a function's splices as
+references to the foreigns with those `ccs` (`refsWith`, over a table of the foreigns by
+`ccs`). They are part of a function's references, so `pruneDeadDefsCached` caches them with
+the rest and walks only the functions that changed.
+
+The first version collected the `ccs` in the sweep instead, over every kept function, on
+every call. Nearly every program has a foreign not reached by name, so each
+`pruneDeadDefs` walked the whole program again: the code generation of rc2-norepl went
+from 92 s to 1,165 s, and lambda-rogue's took 40 s against 11 s now, with the same C. A
+declaration rc2 cannot implement
 is never spliced (`ffiWorkerTable` gives it no entry), so one that is still called is
 reached by name and still stops the build in `Emit`, as it should. `nodeadcode` keeps them
 all, and the errors with them.

@@ -45,20 +45,43 @@ usedFunctionNamesD d =
                                                        , onConstClosure := \n => [n]
                                                        } noRCNames) d
 
+||| The `%foreign` definitions by their conventions, the only thing a spliced call
+||| (`RAppFFIInline`) says of the foreign it calls (doc/dead-code-elim.md, "A `%foreign`
+||| in a branch not taken").
+ForeignsByCcs : Type
+ForeignsByCcs = SortedMap (List String) (List Name)
+
+foreignsByCcs : List (Name, RCDef) -> ForeignsByCcs
+foreignsByCcs = foldl add empty
+  where
+    add : ForeignsByCcs -> (Name, RCDef) -> ForeignsByCcs
+    add m (n, MkRCForeign ccs _ _) = insertWith (++) ccs [n] m
+    add m _ = m
+
+||| `usedFunctionNamesD`, and the foreigns `d` splices a call of.
+refsWith : ForeignsByCcs -> RCDef -> SortedSet Name
+refsWith byCcs d@(MkRCFun _ _ _ b) =
+    foldl (flip insert) (usedFunctionNamesD d) (concatMap (\c => concat (lookup c byCcs)) (ccsOf b))
+  where
+    ccsOf : RCExp -> List (List String)
+    ccsOf (RAppFFIInline _ ccs _ _ _ _) = [ccs]
+    ccsOf e = concatMap ccsOf (children e)
+refsWith _ d = usedFunctionNamesD d
+
 ||| Standard worklist mark phase (`doc/dead-code-elim.md`'s "The sweep:
 ||| `pruneDeadDefs`"): `seen` starts as `roots` and grows by following
-||| `usedFunctionNamesD` transitively -- a single pass suffices for the
+||| `refsWith` transitively -- a single pass suffices for the
 ||| whole transitive closure, no fixpoint loop needed.
-markReachable : SortedMap Name RCDef -> List Name -> SortedSet Name -> SortedSet Name
-markReachable table [] seen = seen
-markReachable table (n :: ns) seen =
+markReachable : ForeignsByCcs -> SortedMap Name RCDef -> List Name -> SortedSet Name -> SortedSet Name
+markReachable byCcs table [] seen = seen
+markReachable byCcs table (n :: ns) seen =
     case lookup n table of
-         Nothing => markReachable table ns seen
+         Nothing => markReachable byCcs table ns seen
          Just d =>
-             let refs = Prelude.toList (usedFunctionNamesD d)
+             let refs = Prelude.toList (refsWith byCcs d)
                  new = filter (\r => not (contains r seen)) refs
                  seen' = foldl (flip insert) seen new
-             in markReachable table (new ++ ns) seen'
+             in markReachable byCcs table (new ++ ns) seen'
 
 ||| Per-name `usedFunctionNamesD`, for a caller that prunes the same
 ||| program repeatedly and knows which definitions actually changed
@@ -71,60 +94,42 @@ RefCache = SortedMap Name (SortedSet Name)
 ||| `dirty` says `n`'s body changed since that entry was made (or there
 ||| is no entry yet). Returns the entry alongside the cache it should
 ||| be remembered in.
-refsOf : RefCache -> SortedSet Name -> Name -> RCDef -> (SortedSet Name, RefCache)
-refsOf cache dirty n d =
+refsOf : ForeignsByCcs -> RefCache -> SortedSet Name -> Name -> RCDef -> (SortedSet Name, RefCache)
+refsOf byCcs cache dirty n d =
     case lookup n cache of
          Just s => if contains n dirty then recompute else (s, cache)
          Nothing => recompute
   where
     recompute : (SortedSet Name, RefCache)
-    recompute = let s = usedFunctionNamesD d in (s, insert n s cache)
+    recompute = let s = refsWith byCcs d in (s, insert n s cache)
 
 ||| `markReachable` threading a `RefCache` (see `refsOf`): identical
 ||| walk, except a definition whose body hasn't changed since it was
 ||| last visited doesn't get re-walked to re-derive the same reference
 ||| set. Only definitions the mark phase actually reaches ever enter the
 ||| cache, so an unreachable one costs nothing here either.
-markReachableCached : RefCache -> SortedSet Name -> SortedMap Name RCDef -> List Name -> SortedSet Name -> (SortedSet Name, RefCache)
-markReachableCached cache dirty table [] seen = (seen, cache)
-markReachableCached cache dirty table (n :: ns) seen =
+markReachableCached : ForeignsByCcs -> RefCache -> SortedSet Name -> SortedMap Name RCDef -> List Name -> SortedSet Name -> (SortedSet Name, RefCache)
+markReachableCached byCcs cache dirty table [] seen = (seen, cache)
+markReachableCached byCcs cache dirty table (n :: ns) seen =
     case lookup n table of
-         Nothing => markReachableCached cache dirty table ns seen
+         Nothing => markReachableCached byCcs cache dirty table ns seen
          Just d =>
-             let (refs, cache') = refsOf cache dirty n d
+             let (refs, cache') = refsOf byCcs cache dirty n d
                  new = filter (\r => not (contains r seen)) (Prelude.toList refs)
                  seen' = foldl (flip insert) seen new
-             in markReachableCached cache' dirty table (new ++ ns) seen'
+             in markReachableCached byCcs cache' dirty table (new ++ ns) seen'
 
-||| The sweep: a `MkRCFun` survives when `reachable` says so, a `MkRCForeign` when it is
-||| reachable too or a kept function splices a call of it (`RAppFFIInline`, which has
-||| its conventions and not its name: doc/dead-code-elim.md, "A `%foreign` in a branch
-||| not taken"), everything else unconditionally (see this module's own header note).
-||| Shared by both `pruneDeadDefs` and `pruneDeadDefsCached`, which differ only in how
-||| `reachable` is derived.
+||| The sweep: a `MkRCFun` or a `MkRCForeign` survives when `reachable` says so,
+||| everything else unconditionally (see this module's own header note). Shared by both
+||| `pruneDeadDefs` and `pruneDeadDefsCached`, which differ only in how `reachable` is
+||| derived.
 sweep : SortedSet Name -> List (Name, RCDef) -> List (Name, RCDef)
-sweep reachable defs =
-    let kept = filter keep defs
-    in if any unreached kept then filter (foreignKept (spliced kept)) kept else kept
+sweep reachable = filter keep
   where
     keep : (Name, RCDef) -> Bool
     keep (n, MkRCFun _ _ _ _) = contains n reachable
+    keep (n, MkRCForeign _ _ _) = contains n reachable
     keep _ = True
-
-    unreached : (Name, RCDef) -> Bool
-    unreached (n, MkRCForeign _ _ _) = not (contains n reachable)
-    unreached _ = False
-
-    ccsOf : RCExp -> List (List String)
-    ccsOf (RAppFFIInline _ ccs _ _ _ _) = [ccs]
-    ccsOf e = concatMap ccsOf (children e)
-
-    spliced : List (Name, RCDef) -> SortedSet (List String)
-    spliced ds = SortedSet.fromList (concatMap (\(_, d) => case d of MkRCFun _ _ _ b => ccsOf b; _ => []) ds)
-
-    foreignKept : SortedSet (List String) -> (Name, RCDef) -> Bool
-    foreignKept ccsUsed (n, MkRCForeign ccs _ _) = contains n reachable || contains ccs ccsUsed
-    foreignKept _ _ = True
 
 ||| Drops every `MkRCFun` entry not transitively reachable from `roots`
 ||| (typically `main`'s well-known entry name plus any `%export`ed
@@ -136,7 +141,7 @@ export
 pruneDeadDefs : (roots : List Name) -> List (Name, RCDef) -> List (Name, RCDef)
 pruneDeadDefs roots defs =
     let table = SortedMap.fromList defs
-        reachable = markReachable table roots (SortedSet.fromList roots)
+        reachable = markReachable (foreignsByCcs defs) table roots (SortedSet.fromList roots)
     in sweep reachable defs
 
 ||| `pruneDeadDefs` for a caller pruning the same program over and over
@@ -150,5 +155,5 @@ export
 pruneDeadDefsCached : RefCache -> (dirty : SortedSet Name) -> (roots : List Name) -> List (Name, RCDef) -> (List (Name, RCDef), RefCache)
 pruneDeadDefsCached cache dirty roots defs =
     let table = SortedMap.fromList defs
-        (reachable, cache') = markReachableCached cache dirty table roots (SortedSet.fromList roots)
+        (reachable, cache') = markReachableCached (foreignsByCcs defs) cache dirty table roots (SortedSet.fromList roots)
     in (sweep reachable defs, cache')
