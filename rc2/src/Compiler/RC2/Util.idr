@@ -129,8 +129,7 @@ isNativeRep : Rep -> Bool
 isNativeRep RBoxed = False
 isNativeRep _ = True
 
-||| Whether `rep` is Boxed -- the dual of `isNativeRep`. `Compiler.RC2.FwdAlias`
-||| and `Compiler.RC2.StackCon` used to keep their own verbatim copy of it.
+||| Whether `rep` is Boxed.
 export
 isBoxed : Rep -> Bool
 isBoxed RBoxed = True
