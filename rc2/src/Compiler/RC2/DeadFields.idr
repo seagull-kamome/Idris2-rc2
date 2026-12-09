@@ -10,6 +10,7 @@
 ||| This module was licensed by BSD3. see LICENSE file for detail.
 module Compiler.RC2.DeadFields
 
+import Compiler.RC2.Util
 import Compiler.RC2.WorkerName
 
 import Core.CompileExpr
@@ -47,23 +48,6 @@ smallCopy = 30
 ||| taken apart and rebuilt (`isLTE`'s shape; the recursion stops growing the stack).
 loopCopy : Nat
 loopCopy = 300
-
-subs : NamedCExp -> List NamedCExp
-subs (NmLet _ _ v b) = [v, b]
-subs (NmApp _ f as) = f :: as
-subs (NmLam _ _ b) = [b]
-subs (NmCon _ _ _ _ as) = as
-subs (NmOp _ _ as) = toList as
-subs (NmExtPrim _ _ as) = as
-subs (NmForce _ _ t) = [t]
-subs (NmDelay _ _ t) = [t]
-subs (NmConCase _ sc alts def) = sc :: map (\(MkNConAlt _ _ _ _ b) => b) alts ++ maybe [] pure def
-subs (NmConstCase _ sc alts def) = sc :: map (\(MkNConstAlt _ b) => b) alts ++ maybe [] pure def
-subs _ = []
-
-mentions : Name -> NamedCExp -> Bool
-mentions x (NmLocal _ y) = x == y
-mentions x e = any (mentions x) (subs e)
 
 readsOf : List NamedConAlt -> Reads
 readsOf = map (\(MkNConAlt n _ _ args b) => (n, map (\a => mentions a b) args))
