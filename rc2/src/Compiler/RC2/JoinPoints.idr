@@ -89,9 +89,6 @@ joinIn args body =
     kidPlaces (RMemoize {}) = [Region]
     kidPlaces e = replicate (length (children e)) (if isJust (tailChildren e) then Same else Neither)
 
-    size : RCExp -> Nat
-    size e = S (sum (map size (children e)))
-
     -- Every subtree of `e` of at least `minJoinNodes` nodes (`minJoinNodesInLoop`
     -- in a loop) in a tail of its region, and the size of `e`.
     collect : List Nat -> Nat -> List Nat -> Maybe (List Nat) -> RCExp -> List Cand -> (Nat, List Cand)
@@ -103,7 +100,7 @@ joinIn args body =
                                   case pl of
                                        Same => step s a (i :: path) region loop' k
                                        Region => step s a (i :: path) (i :: path) loop' k
-                                       Neither => (s + size k, a))
+                                       Neither => (s + nodeCount k, a))
                               (Z, acc) (zip3 [0 .. length (children e)] (kidPlaces e) (children e))
             sz = S n
             least = if isJust loop then minJoinNodesInLoop else minJoinNodes

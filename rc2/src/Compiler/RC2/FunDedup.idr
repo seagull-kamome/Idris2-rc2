@@ -214,10 +214,6 @@ refNames =
                                         , onConstClosure := singleton
                                         } (noRCNames {m = SortedSet Name})
 
-||| The number of nodes of `e`.
-nodeSize : RCExp -> Nat
-nodeSize e = S (sum (map nodeSize (children e)))
-
 isCandidate : RCDef -> Bool
 isCandidate (MkRCFun (_ :: _) _ _ body) = not (hasFatConst body)
 isCandidate _ = False
@@ -282,7 +278,7 @@ record Cand where
 mkCand : Name -> RCDef -> Cand
 mkCand n d@(MkRCFun _ _ _ body) =
     let refs = refNames d
-        size = nodeSize body
+        size = nodeCount body
         cand = isCandidate d
     in MkCand n d refs size cand (if cand then shallowKey n d refs size else noKey)
 -- Not a function (a constructor, a foreign declaration, an error body): never a candidate, but
