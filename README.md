@@ -287,51 +287,50 @@ The stages in the order `Compiler.RC2.RC2` runs them on a whole program, each li
 |---|---|---|---|---|
 | | **On the named case trees** | | | |
 | 1 | Target | `TargetOs` | `prim__codegen` and `prim__os` (unless `target-os=dynamic`) fold to constants ([directives](rc2/doc/directives.md), section 9) | `target-os=<name>`, `noconstfold` |
-| 2 | [Nat magic](rc2/doc/nat-magic.md) | `NatMagic` | `Data.Nat.isLTE` / `lte` in constant time | `nonatmagic` |
-| 3 | [Delay CAFs](rc2/doc/lazy-memoization.md) | `LazyCaf` | A top-level `Delay` becomes a memoized CAF | |
-| 4 | [List divert](rc2/doc/list-divert.md) | `ListDivert` | Upstream's two-pass tail-recursive list functions become naive ones TRMC makes one loop | opt-in `listdivert` / `listfuse` |
-| 5 | [Static evaluation](rc2/doc/static-eval.md) | `StaticEval` | A CAF, or a call with constant arguments, run at compile time and replaced by its value (again after the inlining) | the CAFs: `nocafeval`; the calls: opt-in `staticeval` |
-| 6 | [Inline](rc2/doc/inlining.md) | `InlineCExp` | Whole-program inlining before lambda lifting | `noinline` |
-| 7 | [Dead fields](rc2/doc/dead-fields.md) | `DeadFields` | A copy of a function that does not build the result fields its caller does not read | opt-in `deadfields` |
-| 8 | [Dead arguments](rc2/doc/dead-args.md) | `DeadArgs` | Unused arguments of `where` functions go | `nodeadargs` |
-| 9 | [Arity raise](rc2/doc/world-arity-raising.md) | `ArityRaiseCExp` | A function returning a closure waiting for the world takes the world itself | `noarityraise` |
-| 10 | [Declared types](rc2/doc/native-type-inference.md) | `StrictNative` | The native types each function's arguments and result may be held as | `loosenative`; opt-in `strictnative` |
+| 2 | [Delay CAFs](rc2/doc/lazy-memoization.md) | `LazyCaf` | A top-level `Delay` becomes a memoized CAF | |
+| 3 | [List divert](rc2/doc/list-divert.md) | `ListDivert` | Upstream's two-pass tail-recursive list functions become naive ones TRMC makes one loop | opt-in `listdivert` / `listfuse` |
+| 4 | [Static evaluation](rc2/doc/static-eval.md) | `StaticEval` | A CAF, or a call with constant arguments, run at compile time and replaced by its value (again after the inlining) | the CAFs: `nocafeval`; the calls: opt-in `staticeval` |
+| 5 | [Inline](rc2/doc/inlining.md) | `InlineCExp` | Whole-program inlining before lambda lifting | `noinline` |
+| 6 | [Dead fields](rc2/doc/dead-fields.md) | `DeadFields` | A copy of a function that does not build the result fields its caller does not read | opt-in `deadfields` |
+| 7 | [Dead arguments](rc2/doc/dead-args.md) | `DeadArgs` | Unused arguments of `where` functions go | `nodeadargs` |
+| 8 | [Arity raise](rc2/doc/world-arity-raising.md) | `ArityRaiseCExp` | A function returning a closure waiting for the world takes the world itself | `noarityraise` |
+| 9 | [Declared types](rc2/doc/native-type-inference.md) | `StrictNative` | The native types each function's arguments and result may be held as | `loosenative`; opt-in `strictnative` |
 | | **Into `RCExp`** | | | |
-| 11 | [Lambda lift + normalize](rc2/doc/lambda-lifting.md) | `RC` (Phase 1), [`ForeignDivert`](rc2/doc/fastpack-fix.md) | Lambda lifting and ANF; a few `%foreign` declarations go to rc2's own | |
+| 10 | [Lambda lift + normalize](rc2/doc/lambda-lifting.md) | `RC` (Phase 1), [`ForeignDivert`](rc2/doc/fastpack-fix.md) | Lambda lifting and ANF; a few `%foreign` declarations go to rc2's own | |
 | | **Before RC annotation** (`toRCDefs`) | | | |
-| 12 | [ConstFold](rc2/doc/const-con-fold.md) | `ConstFold` ([closures](rc2/doc/const-closure-fold.md), [CAFs](rc2/doc/const-caf-fold.md)) | Constant folding to a whole-program fixpoint | `noconstfold`, `noknowncon` |
-| 13 | [Push case into tails](rc2/doc/constructor-escape-analysis.md) | `PushCon` | A `case` moves into the tails of the value it scrutinises | `nopushcon` |
-| 14 | [Specialization](rc2/doc/speculative-closure-specialization.md) | `SpecClosure` ([dictionaries](rc2/doc/constant-constructor-specialization.md)) | A callee cloned per constant closure or constant dictionary argument | `nospecclosure`, `nospecconstcon` |
-| 15 | [Early inline](rc2/doc/inlining.md) | `LateInline`, `PushApply`, `KnownPartial` | Single-caller and tiny callees spliced, then refolded | `noearlyinline`, `notinyinline`, `nopushapply` |
-| 16 | [Comparison merge](rc2/doc/native-type-inference.md) | `CmpMerge` | Two nested comparisons of the same operands become one | `nocmpmerge` |
-| 17 | [Lazy fold](rc2/doc/lazy-memoization.md) | `LazyFold` | A lazy value forced once becomes a call | |
-| 18 | [Arity raise again](rc2/doc/world-arity-raising.md) | `ArityRaise` | Step 7 on what inlining exposed | `noarityraise` |
-| 19 | [TRMC](rc2/doc/trmc.md) | `Trmc` | `x :: f xs` recursion becomes a loop filling each cell's hole | `notrmc` |
-| 20 | [Closure contexts](rc2/doc/closure-accumulator.md) | `ClosureCtx` | A `c . (y ::)` difference list kept as a chain of cells | `noctx` |
-| 21 | [CAF memoization](rc2/doc/caf-memoization.md) | `RC` (`insertMemoize`) | `RMemoize` around a top-level `unsafePerformIO` CAF | |
-| 22 | [Shared subtrees](rc2/doc/shared-subtrees.md) | `FunDedup`, `ShareSubtrees` | Repeated subtrees of a function become one new function | `nosharesubtrees` |
+| 11 | [ConstFold](rc2/doc/const-con-fold.md) | `ConstFold` ([closures](rc2/doc/const-closure-fold.md), [CAFs](rc2/doc/const-caf-fold.md)) | Constant folding to a whole-program fixpoint | `noconstfold`, `noknowncon` |
+| 12 | [Push case into tails](rc2/doc/constructor-escape-analysis.md) | `PushCon` | A `case` moves into the tails of the value it scrutinises | `nopushcon` |
+| 13 | [Specialization](rc2/doc/speculative-closure-specialization.md) | `SpecClosure` ([dictionaries](rc2/doc/constant-constructor-specialization.md)) | A callee cloned per constant closure or constant dictionary argument | `nospecclosure`, `nospecconstcon` |
+| 14 | [Early inline](rc2/doc/inlining.md) | `LateInline`, `PushApply`, `KnownPartial` | Single-caller and tiny callees spliced, then refolded | `noearlyinline`, `notinyinline`, `nopushapply` |
+| 15 | [Comparison merge](rc2/doc/native-type-inference.md) | `CmpMerge` | Two nested comparisons of the same operands become one | `nocmpmerge` |
+| 16 | [Lazy fold](rc2/doc/lazy-memoization.md) | `LazyFold` | A lazy value forced once becomes a call | |
+| 17 | [Arity raise again](rc2/doc/world-arity-raising.md) | `ArityRaise` | Step 8 on what inlining exposed | `noarityraise` |
+| 18 | [TRMC](rc2/doc/trmc.md) | `Trmc` | `x :: f xs` recursion becomes a loop filling each cell's hole | `notrmc` |
+| 19 | [Closure contexts](rc2/doc/closure-accumulator.md) | `ClosureCtx` | A `c . (y ::)` difference list kept as a chain of cells | `noctx` |
+| 20 | [CAF memoization](rc2/doc/caf-memoization.md) | `RC` (`insertMemoize`) | `RMemoize` around a top-level `unsafePerformIO` CAF | |
+| 21 | [Shared subtrees](rc2/doc/shared-subtrees.md) | `FunDedup`, `ShareSubtrees` | Repeated subtrees of a function become one new function | `nosharesubtrees` |
 | | **RC annotation and after** | | | |
-| 23 | [RC annotate](rc2/doc/reuse-analysis.md) | `RC` (Phase 2), `Reuse`, [`ConAltNative`](rc2/doc/con-alt-native.md) | dup/drop/free insertion, constructor reuse, native shadows of fields | `noconaltnative`, `noreusenested` |
-| 24 | [Mutual loop](rc2/doc/loop-conversion.md) | `MutualLoop` | Mutually tail-recursive functions merged into one loop | `nomutualloop` |
-| 25 | [Loop](rc2/doc/loop-conversion.md) | `Loop` | Self tail calls become `goto`, with loop-invariant parameters pruned | `noloop` |
-| 26 | [Late inline](rc2/doc/inlining.md) | `LateInline` | Single-caller callees spliced, loops included | `nolateinline` |
-| 27 | [Fold applied closures](rc2/doc/world-arity-raising.md) | `ArityRaise` | A closure built and applied at once becomes a call | `noapplyfold` |
-| 28 | [Push case into tails (post-RC)](rc2/doc/constructor-escape-analysis.md) | `PushCon` | Step 12 on what Late inline creates | opt-in `latepushcon` |
-| 29 | [Sink](rc2/doc/branch-sinking.md) | `Sink` | A `let` moves into the one branch that reads it (then step 27 again) | `nosink` |
-| 30 | [Dual ABI](rc2/doc/dual-abi.md) | `DualABI` ([struct return](rc2/doc/struct-return.md)), [`NullParams`](rc2/doc/null-params.md) | Native workers, struct return, NULL-typed world/erased parameters | `nodualabi`, `nostructreturn`, `noboolret`, `nonullparams`, ... |
-| 31 | [Reuse re-check](rc2/doc/reuse-analysis.md) | `Reuse` | Reuse offers DualABI left dead are dropped | `noreuserecheck` |
-| 32 | [Forwarder aliases](rc2/doc/fwd-alias.md) | `FwdAlias` | A reference to a function that only forwards goes to its target | `nofwdalias` |
-| 33 | [Dead code](rc2/doc/dead-code-elim.md) | `DeadCode` | Whole-program mark-and-sweep | `nodeadcode` |
-| 34 | [Push-down](rc2/doc/pushdown.md) | `PushDown` | The dup/drop run before a `case` moves into its branches and cancels | `nopushdown` |
-| 35 | Dup merge | `DupMerge` | Several `dup`s of one local become one | `nodupmerge` |
-| 36 | [Leaf tail calls](rc2/doc/leaf-tail-calls.md) | `LeafTail` | A tail call outside any tail-call cycle becomes a direct C call | `noleaftail` |
-| 37 | [Dead variables](rc2/doc/dead-vars.md) | `DeadVars` | Unused bound locals erased (then step 35's cancellation again) | `nodeadvars` |
-| 38 | [Unread constant fields](rc2/doc/dead-fields.md) | `ConstFields` | Fields of constant constructors no alt reads go | `noconstfields` |
-| 39 | [Function dedup](rc2/doc/fun-dedup.md) | `FunDedup` | Functions equal up to local numbering become one | `nofundedup` |
-| 40 | [Stack constructors](rc2/doc/stack-con.md) | `StackCon` | A constructor that never leaves its function is built in the C frame | `nostackcon` |
+| 22 | [RC annotate](rc2/doc/reuse-analysis.md) | `RC` (Phase 2), `Reuse`, [`ConAltNative`](rc2/doc/con-alt-native.md) | dup/drop/free insertion, constructor reuse, native shadows of fields | `noconaltnative`, `noreusenested` |
+| 23 | [Mutual loop](rc2/doc/loop-conversion.md) | `MutualLoop` | Mutually tail-recursive functions merged into one loop | `nomutualloop` |
+| 24 | [Loop](rc2/doc/loop-conversion.md) | `Loop` | Self tail calls become `goto`, with loop-invariant parameters pruned | `noloop` |
+| 25 | [Late inline](rc2/doc/inlining.md) | `LateInline` | Single-caller callees spliced, loops included | `nolateinline` |
+| 26 | [Fold applied closures](rc2/doc/world-arity-raising.md) | `ArityRaise` | A closure built and applied at once becomes a call | `noapplyfold` |
+| 27 | [Push case into tails (post-RC)](rc2/doc/constructor-escape-analysis.md) | `PushCon` | Step 12 on what Late inline creates | opt-in `latepushcon` |
+| 28 | [Sink](rc2/doc/branch-sinking.md) | `Sink` | A `let` moves into the one branch that reads it (then step 27 again) | `nosink` |
+| 29 | [Dual ABI](rc2/doc/dual-abi.md) | `DualABI` ([struct return](rc2/doc/struct-return.md)), [`NullParams`](rc2/doc/null-params.md) | Native workers, struct return, NULL-typed world/erased parameters | `nodualabi`, `nostructreturn`, `noboolret`, `nonullparams`, ... |
+| 30 | [Reuse re-check](rc2/doc/reuse-analysis.md) | `Reuse` | Reuse offers DualABI left dead are dropped | `noreuserecheck` |
+| 31 | [Forwarder aliases](rc2/doc/fwd-alias.md) | `FwdAlias` | A reference to a function that only forwards goes to its target | `nofwdalias` |
+| 32 | [Dead code](rc2/doc/dead-code-elim.md) | `DeadCode` | Whole-program mark-and-sweep | `nodeadcode` |
+| 33 | [Push-down](rc2/doc/pushdown.md) | `PushDown` | The dup/drop run before a `case` moves into its branches and cancels | `nopushdown` |
+| 34 | Dup merge | `DupMerge` | Several `dup`s of one local become one | `nodupmerge` |
+| 35 | [Leaf tail calls](rc2/doc/leaf-tail-calls.md) | `LeafTail` | A tail call outside any tail-call cycle becomes a direct C call | `noleaftail` |
+| 36 | [Dead variables](rc2/doc/dead-vars.md) | `DeadVars` | Unused bound locals erased (then step 33's cancellation again) | `nodeadvars` |
+| 37 | [Unread constant fields](rc2/doc/dead-fields.md) | `ConstFields` | Fields of constant constructors no alt reads go | `noconstfields` |
+| 38 | [Function dedup](rc2/doc/fun-dedup.md) | `FunDedup` | Functions equal up to local numbering become one | `nofundedup` |
+| 39 | [Stack constructors](rc2/doc/stack-con.md) | `StackCon` | A constructor that never leaves its function is built in the C frame | `nostackcon` |
 | | **Output** | | | |
-| 41 | C generation | `Emit` | `RCExp` to C | |
-| 42 | C compile and link | `CC` | Runs the C compiler | `nocc` |
+| 40 | C generation | `Emit` | `RCExp` to C | |
+| 41 | C compile and link | `CC` | Runs the C compiler | `nocc` |
 
 ### Ten Key Optimizations
 

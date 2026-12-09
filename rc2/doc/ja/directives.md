@@ -32,11 +32,10 @@ A/Bの回帰切り分けのための機能である。たとえば「この差�
 |---|---|
 | `noinline` | `Compiler.RC2.InlineCExp`のプログラム全体のインライン化(ラムダリフティングの前に走る)。2つの基準が両方とも無効になる。1つは、呼び出しを含まない小さな呼び出し先を、すべての呼び出し箇所でインライン化するもの。もう1つは、ループを含まない呼び出し先を、唯一の呼び出し箇所でインライン化するもの。その後のcase-of-caseの畳み込みも無効になる(`doc/inlining.md`)。 |
 | `noinlinecalls` | `Compiler.RC2.InlineCExp`の基準A'だけを無効にする。名前付き関数の飽和した呼び出しを*含む*小さな本体(6ノード以下で、ラムダ、delay、force、foreign呼び出しを含まず、どの呼び出しの循環にも属さないもの)を、すべての呼び出し箇所に展開する基準である(`doc/inlining.md`の "Criterion A'")。 |
-| `nonatmagic` | `Compiler.RC2.NatMagic`。定数時間の本体に置き換えず、上流の再帰的な`Data.Nat.isLTE`と`lte`をそのまま使う(`doc/nat-magic.md`)。 |
 | `noconstfields` | `Compiler.RC2.ConstFields`。どの`case`の分岐も束縛しない定数コンストラクタのフィールドにあるクロージャと、それが指す関数を残す(`doc/dead-fields.md`の "Constant constructors")。 |
 | `nosharesubtrees` | `Compiler.RC2.ShareSubtrees`。ローカル変数の番号付けを除いて等しい関数の部分木を、各コピーが呼ぶ1つの新しい関数にせず、そのまま残す(`doc/shared-subtrees.md`)。 |
 | `nojoinpoints` | `Compiler.RC2.JoinPoints`。ローカル変数の番号付けを除いて等しい関数の末尾の部分木を、各コピーがジャンプする1つの結合点にせず、そのまま残す(`doc/join-points.md`)。 |
-| `noconstfold` | `Compiler.RC2.ConstFold`のプログラム全体の不動点畳み込み。算術、比較、コンストラクタ、クロージャ、CAFの畳み込みと、定数`ExtPrim`の畳み込み(`prim__codegen`、および`target-os=dynamic`でなければ`prim__os`。第9節)が含まれる。定数`ExtPrim`の畳み込みは、`Compiler.RC2.ConstExtPrim`パスを統合して以降、このディレクティブでも無効になる。 |
+| `noconstfold` | `Compiler.RC2.ConstFold`のプログラム全体の不動点畳み込み。算術、比較、コンストラクタ、クロージャ、CAFの畳み込みが含まれる。名前付きcase tree上での`prim__codegen`の畳み込みと、`target-os=dynamic`でなければ`prim__os`の畳み込み(第9節)、インライン化の中の`Compiler.RC2.NamedFold`の畳み込み(`doc/named-fold.md`)も止める。 |
 | `noknowncon` | `Compiler.RC2.ConstFold`の既知コンストラクタの畳み込みだけを無効にする。これは、同じ関数内で構築された、エスケープしないコンストラクタに対する`case`を解決し、構築そのものを消すものである(`doc/constructor-escape-analysis.md`の "Rewrite A")。そのクロージャ版(エスケープしない部分適用に対する、飽和した`apply`を、直接呼び出しに変える)も無効になる。`ConstFold`のそれ以外の部分は、引き続き走る。`noconstfold`が暗黙に含む。`Compiler.RC2.PushCon`(変更した定義)と`Compiler.RC2.SpecClosure`(そのクローン)が行う再畳み込みは、この畳み込みを保つ。完了のためにそれを前提としているからである。 |
 | `nopushcon` | `Compiler.RC2.PushCon`。これは、`case`を、スクルーティニーとなる値の各末尾へ押し込み、コンストラクタを構築する各末尾がそれ自身のaltだけに出会って畳み込まれるようにする(`doc/constructor-escape-analysis.md`の "Rewrite B")。押し込みはConstFoldが仕上げることを前提にしているので、`noconstfold`が暗黙に含む。 |
 | `nospecclosure` | `Compiler.RC2.SpecClosure`の、投機的な、採算が見込める場合に限って行うクロージャ引数の特殊化。呼び出し箇所で観測した、クロージャのターゲットごとに関数を複製し、`apply`を直接の`call`に解決する(`doc/speculative-closure-specialization.md`)。 |
@@ -49,7 +48,7 @@ A/Bの回帰切り分けのための機能である。たとえば「この差�
 | `nopushapply` | `Compiler.RC2.PushApply`。適用対象が分岐する値であり、その末尾のどれかがクロージャを構築するか遅延値をforceする場合に、`apply`をその各末尾へ移す。こうすると、それぞれが構築されずにその場で適用される(`doc/inlining.md`の "Pushing an apply into the tails")。早期インライン化の一部なので、`noearlyinline`、`nolateinline`、`noconstfold`が暗黙に含む。 |
 | `nolateinline` | `Compiler.RC2.LateInline`の、プログラム全体で呼び出し元が1つだけの関数のインライン化。Loop/MutualLoopの変換の後に走る(`doc/inlining.md`の "Criterion B, revisited")。 |
 | `nosink` | `Compiler.RC2.Sink`の枝ローカルなsinking(`doc/branch-sinking.md`)。 |
-| `nocmpmerge` | `Compiler.RC2.CmpMerge`。同じオペランドに対する2つの入れ子の比較(`<`/`==`、`>`/`==`)で`then`分岐が等しいものを、1つの`<=`/`>=`ノードにまとめる。分岐が等しい比較は取り除く(`doc/native-type-inference.md`の "Merging nested comparisons")。 |
+| `nocmpmerge` | `Compiler.RC2.CmpMerge`。同じオペランドに対する2つの入れ子の比較(`<`/`==`、`>`/`==`)で`then`分岐が等しいものを、1つの`<=`/`>=`ノードにまとめる。分岐が等しい比較は取り除く(`doc/native-type-inference.md`の "Merging nested comparisons")。同じことをする`case`の選択肢はデフォルトにまとめ(同じ文書の "Merging the alternatives of a case")、本体が同じ定数`case`の選択肢は1つにする(`1 \| 2 -> body`)。 |
 | `nodualabi` | `Compiler.RC2.DualABI`のワーカー/ラッパの合成と、呼び出し箇所の書き換えの*両方*をまとめて無効にする。書き換えは、合成の段階が作るワーカーの表を必要とするので、両者を分けても意味がない(`doc/dual-abi.md`)。 |
 | `noboolret` | `Compiler.RC2.DualABI`のBool返却(`boolReturnPlan`、`applyBoolReturnTails`)。すべての末尾が`B8`リテラル、ネイティブの`Bits8`の値、またはそのような関数の呼び出しである関数は、ネイティブの`Bits8`を返す(`doc/dual-abi.md`の "Bool return")。 |
 | `noboolcase` | 型付き定数のcaseスクルーティニーの規則(`Types.typedConstScrutinees`)。altがすべて`B8`/`Char`/`Int8`...の定数である`RConstCase`が調べるローカルには、`dup`/`drop`を付けない(`doc/native-type-inference.md`の "Typed-constant case scrutinees")。また、DualABIの呼び出し箇所の書き換えは、そのようなローカルを`postDrop`から取り除かなくなる。 |
@@ -60,6 +59,7 @@ A/Bの回帰切り分けのための機能である。たとえば「この差�
 | `notrmc` | `Compiler.RC2.Trmc`。再帰呼び出しがコンストラクタの下にある関数(`x :: f xs`)に、前のセルのホールを埋めてループする、アキュムレータ付きの双子の関数を作る(`doc/trmc.md`)。 |
 | `noctx` | `Compiler.RC2.ClosureCtx`。自己呼び出しのたびに`c . (y ::)`で拡張され、最後に一度だけ適用されるパラメータを、開いたホールを持つセルの連鎖に変える(`doc/closure-accumulator.md`)。 |
 | `nodropnullparams` | `Compiler.RC2.DualABI`の最後の段階。ワーカーの`NULL`型のパラメータ(world、消去された値)を、そのシグネチャと呼び出しに残し、そこに`NULL`を渡す(`doc/null-params.md`の "Out of the worker's signature")。`nodualabi`が暗黙に含む。 |
+| `nocafeval` | CAFに対する`Compiler.RC2.StaticEval`。実行時から何も必要としない値のCAFを、コンパイル時に評価しなくなる(`doc/static-eval.md`)。`noconstfold`が暗黙に含む。`staticeval`を指定すると、これらに関係なく走る(組み合わせは下の`staticeval`の表を参照)。 |
 | `nonullparams` | `Compiler.RC2.NullParams`。すべての呼び出し元がworldまたは消去された値を渡すパラメータ、あるいは`%foreign`のworldの引数位置に届くパラメータには、ワーカー側の`dup`/`drop`を付けず、不透明な`NULL`ポインタとして渡す(`doc/null-params.md`)。`nodualabi`が暗黙に含む。 |
 | `nostructreturn` | `Compiler.RC2.DualABI`の構造体返却(`applyStructReturn`)。すべての末尾が最大8フィールドのコンストラクタで、呼び出し元のどれかが恩恵を受ける関数に、`IDRIS2RC2_Ret1`〜`IDRIS2RC2_Ret8`の構造体を返すワーカーを作る。結果をすぐにswitchする呼び出しは、そのワーカーに到達する(`doc/struct-return.md`)。`nodualabi`が暗黙に含む。 |
 | `nomutualstruct` | `MutualLoop`でマージされた関数に対する、`Compiler.RC2.DualABI`の構造体返却。無効にすると、従来どおり`structReturnPlan`から除外される(`doc/struct-return.md`の "Eligibility")。`nostructreturn`と`nodualabi`が暗黙に含む。 |
@@ -78,6 +78,18 @@ A/Bの回帰切り分けのための機能である。たとえば「この差�
 - **`listdivert`はオプトインの段階である。** `Compiler.RC2.ListDivert`を*有効にする*。上流の2パスの末尾再帰による`++`/`map`/`filter`/`mapMaybe`を、TRMCが1つのループにする素朴な定義に置き換える(`doc/list-divert.md`)。デフォルトで無効なのは、短いリストしか扱わないプログラムでは得るものがなく、コードが大きくなる(コンパイラ自身の実行ファイルで5.5%)からである。一方、リストを多用するプログラムでは、実行時間の約4分の1が減る。プログラム全体のコンパイルでのみ使える。`verify.sh --directive listdivert`でこれを試せる。
 - **`listfuse`はオプトインの段階であり、** `listdivert`も有効にする。`map`/`filter`/`mapMaybe`の呼び出しの連鎖と、そのような呼び出しに`++`が続く形を1つのループにし、そのあいだにリストを作らない。各段階の関数が走る順序は変わる(その中の`unsafePerformIO`や`crash`は純粋なものとして扱われる)。`doc/list-divert.md`の "Fusion" を参照する。
 - **`deadfields`はオプトインの段階である。** `Compiler.RC2.DeadFields`を有効にする。結果をすぐに分解し、一部のフィールドを読まない呼び出しは、それらのフィールドを作らない関数のコピーを呼ぶようになる。上流の`isLTE`のような、`Dec`を返す再帰はループになる。デフォルトで無効なのは、コンパイラとlambda-rogueでは測定できる差が出なかったからである(`doc/dead-fields.md`)。
+- **`staticeval`はオプトインの段階である。** `Compiler.RC2.StaticEval`はデフォルトでCAFを評価する(`nocafeval`)。これを指定すると、自由な局所変数を持たない呼び出し、`let`、`case`も対象になる。それぞれを小さなインタプリタでコンパイル時に実行し、値が小さな定数ならその値に置き換える(`doc/static-eval.md`)。効果を持つものは実行しない。燃料とサイズの上限で、長いループや大きくなる値を止める。デフォルトで無効なのは、コンパイラではコードが0.7%縮むものの、データがそれ以上に増え、実行ファイルが0.2%大きくなるからである。プログラム全体のコンパイルでのみ使える。
+
+  指定したディレクティブごとに`StaticEval`が評価するもの(CAFと呼び出しは別々に切り替わる。`staticeval`はCAFより多くを求めるので、ほかの2つより優先する):
+
+  | ディレクティブ | CAF | 関数の中の呼び出し、`let`、`case` |
+  |---|---|---|
+  | なし | 評価する | しない |
+  | `nocafeval`、または`noconstfold` | しない | しない |
+  | `staticeval` | 評価する | 評価する |
+  | `staticeval`と`nocafeval`または`noconstfold` | 評価する | 評価する |
+
+  `noconstfold`がCAFを止めるのは、CAFの評価も定数畳み込みだからである。`staticeval`は名指しで求めるものなので、`noconstfold`では止まらない。
 - **`loosenative`** は、宣言された型の表と、宣言された型が何も示さないパラメータに既定で適用する全パスの規則(`doc/native-type-inference.md`の "The default: a use on every path")を使わずにビルドする。参照カウントの全パスの規則は残る。型が値に依存する値をコンパイルし間違えるので、この規則のコストを計測するためだけにある。`strictnative`と一緒に指定しても何も起きない。
 - **`strictnative`はオプトインの段階である。** 関数の境界をまたいで値をnativeのまま保持する(ワーカーの引数や結果、ループ変数、展開された呼び出し先のパラメータ)のは、宣言された型が表現を示す場合に限る。リフトされたラムダ、rc2が作ったコピー、型変数は示さないので、boxedのままである。常にunboxedのコンストラクタフィールド(`noboolfield`)はこの下では無効になり、コンストラクタのフィールドをnativeのシャドウにするのも、宣言された型が示す範囲に限る。型が値に依存するプログラム向けである(`doc/native-type-inference.md`の "The strict mode")。プログラム全体のコンパイルでのみ使え、インクリメンタルコンパイルでは無視される。`dumpstrict`は、この段階が使う宣言の表を`<output>.strict`に書き出す。
 - **`latepushcon`も、もう1つのオプトインの段階である。** `Compiler.RC2.PushCon`のRC後の押し込み(`applyPushConRC`)を、あとの`LateInline`の実行の直後に*有効にする*。同じ、caseを末尾へ押し込む処理だが、既知の各末尾を、明示的な所有権の移転によって、そのaltに対して畳み込む(`doc/constructor-escape-analysis.md`の "What is left after Early inline, and the RC-aware fold")。デフォルトで無効なのは、idris2-lspでは243個の末尾を畳み込むものの、静的なコンストラクタの数が変わらないからである。実際のワークロードで測定できるように残してある。デフォルトのスイートはこれを実行しないので、この部分に手を入れたあとは`verify.sh --directive latepushcon`を実行すること。無効化のディレクティブと同じリストで渡される(`Stage.idr`の`OptIn`)。
@@ -189,11 +201,13 @@ idris2-rc2 --cg rc2 --directive timing Program.idr -o program
 | `windows`、`macOS`、`Linux`、`FreeBSD`、`OpenBSD`、`NetBSD`、`Unix`、`Other` | クロスビルド用の、そのOS。大文字と小文字を区別しない。`darwin`、`mingw32`、`cygwin32`も受け付ける。 |
 | `dynamic` | 畳み込まない。`prim__os`は`idris2rc2_osString`を読み、その値はCコンパイラが決める(`support/rc2/idris2rc2_ioprims.h`)。検査は出力しない。 |
 
+畳み込みは、プリミティブがどこで宣言されていても、その読み出しをすべて置き換える。`prim__codegen`(常に`"rc2"`)も同様である。名前付きcase treeの上で、`ListDivert`とインライン化より前に走る(`Compiler.RC2.TargetOs.foldTargetPrims`)。これで`System.Info.os`と`codegen`の本体はリテラルになり、`InlineCExp`がそれを呼び出し側へコピーするので、それらに対する`case`はlambda liftingより前に決まる。`noconstfold`は畳み込みを無効にし、そのときは検査も出力しない。
+
 畳み込んだ値は、そのOSでランタイム自身が返す文字列なので、2つのモードの結果は一致する。これは、コンパイラ自身のChezバックエンドが返す文字列(`unix`、`darwin`)とは異なる。それらの文字列と比較するプログラムは、rc2ではもともと誤っている。
 
 1つのビルドの中で異なる値を指定すること(`%cg`プラグマと`--directive`を併用した場合も含む)と、未知の名前はエラーになる。`noconstfold`は、畳み込みと検査の両方を無効にする。`Test148TargetOs`が各ケースを検査する。
 
-畳み込んだ`os`はCAFの中の文字列リテラルであり、`ConstFold`は文字列リテラルを伝播しない(`let`で束縛された`Str`は、所有権を追跡し続けるために`RCLoc`を保つ)。そのため`isWindows`や`case os of`は、依然として実行時に1回だけ判定される。`TODO.md`を参照する。
+`isWindows`(`os \`elem\` [...]`)は`StaticEval`が評価するCAFであり(doc/static-eval.md)、それや`os`に対する`case`は`NamedFold`が決める(doc/named-fold.md)。選ばれない分岐は、そこだけが呼ぶ`%foreign`と一緒に、lambda liftingより前に消える(doc/dead-code-elim.md の "A `%foreign` in a branch not taken")。したがって、別のOS向けの分岐は、このOSではビルドできないものを呼んでもよい。`Test202DeadTargetBranch`が各`target-os`についてこれを検査する。
 
 ## ファイル
 

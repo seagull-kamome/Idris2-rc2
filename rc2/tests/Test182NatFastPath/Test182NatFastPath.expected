@@ -8,3 +8,6 @@
 4001 4000: No, lte False, gte True, lt False
 Just 0 Nothing Just 79 Nothing
 isLT Yes 3
+[True, True, False]
+[True, True, False]
+decider Yes 3000000

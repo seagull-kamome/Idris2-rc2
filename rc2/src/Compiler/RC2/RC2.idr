@@ -48,7 +48,6 @@ import Compiler.RC2.DupMerge
 import Compiler.RC2.LeafTail
 import Compiler.RC2.LibraryFiles
 import Compiler.RC2.ListDivert
-import Compiler.RC2.NatMagic
 import Compiler.RC2.DeadFields
 import Compiler.RC2.Pending
 import Compiler.RC2.KnownPartial
@@ -830,12 +829,10 @@ compileExprWhole c s _ outputDir tm outfile =
      exportNames <- traverse (\(n, _) => getFullName n) (exported cdata)
      -- rc2/doc/directives.md, section 9: first, so every later pass sees the literals.
      let (mainT, namedT) = targetPrimsFolded directiveList (Just (forget (mainExpr cdata))) (namedDefs cdata)
-     -- rc2/doc/nat-magic.md: `Data.Nat.isLTE` and `lte` compare once instead of recursing.
-     let natDefs = if stageOff NoNatMagic directiveList then namedT else applyNatMagic namedT
      -- Top-level `Delay` definitions onto CAF memoization; whole program
      -- only, since another module's references are out of sight
      -- (doc/lazy-memoization.md).
-     let (mainLz0, namedLz0) = applyLazyCaf mainT natDefs
+     let (mainLz0, namedLz0) = applyLazyCaf mainT namedT
      -- rc2/doc/list-divert.md: upstream's tail-recursive list functions, replaced by naive ones
      -- that TRMC makes one loop. Opt-in (`listdivert`), whole program only.
      let (mainLz, namedLz) = if optInOn ListDivert directiveList || optInOn ListFuse directiveList then applyListDivert (optInOn ListFuse directiveList) mainLz0 namedLz0 else (mainLz0, namedLz0)
@@ -1113,7 +1110,7 @@ incCompile c s sourceFile = do
     cdata <- getIncCompileData False Cases
     ds <- rc2Directives
     let namedT = snd (targetPrimsFolded ds Nothing (namedDefs cdata))
-    ndefs <- incrementalCse !(currentNS <$> get Ctxt) (if stageOff NoNatMagic ds then namedT else applyNatMagic namedT)
+    ndefs <- incrementalCse !(currentNS <$> get Ctxt) namedT
     if isNil ndefs
        then pure (Just ("", []))
             -- No code to generate, but still record that the module

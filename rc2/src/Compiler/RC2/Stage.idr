@@ -58,7 +58,6 @@ data Stage : Type where
      NoReuseRecheck : Stage
      NoStackCon : Stage
      NoInlineCalls : Stage
-     NoNatMagic : Stage
      NoConstFields : Stage
      NoShareSubtrees : Stage
      NoJoinPoints : Stage
@@ -109,7 +108,6 @@ stageDirective NoReuseNested = "noreusenested"
 stageDirective NoReuseRecheck = "noreuserecheck"
 stageDirective NoStackCon = "nostackcon"
 stageDirective NoInlineCalls = "noinlinecalls"
-stageDirective NoNatMagic = "nonatmagic"
 stageDirective NoConstFields = "noconstfields"
 stageDirective NoShareSubtrees = "nosharesubtrees"
 stageDirective NoJoinPoints = "nojoinpoints"
@@ -160,7 +158,6 @@ allStages = [
     NoReuseRecheck,
     NoStackCon,
     NoInlineCalls,
-    NoNatMagic,
     NoConstFields,
     NoShareSubtrees,
     NoJoinPoints,
@@ -212,12 +209,11 @@ inAllStages NoReuseNested = There (There (There (There (There (There (There (The
 inAllStages NoReuseRecheck = There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There Here)))))))))))))))))))))))))))))))))))
 inAllStages NoStackCon = There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There Here))))))))))))))))))))))))))))))))))))
 inAllStages NoInlineCalls = There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There Here)))))))))))))))))))))))))))))))))))))
-inAllStages NoNatMagic = There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There Here))))))))))))))))))))))))))))))))))))))
-inAllStages NoConstFields = There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There Here)))))))))))))))))))))))))))))))))))))))
-inAllStages NoShareSubtrees = There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There Here))))))))))))))))))))))))))))))))))))))))
-inAllStages NoJoinPoints = There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There Here)))))))))))))))))))))))))))))))))))))))))
-inAllStages NoDropNullParams = There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There Here))))))))))))))))))))))))))))))))))))))))))
-inAllStages NoCafEval = There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (Here))))))))))))))))))))))))))))))))))))))))))))
+inAllStages NoConstFields = There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There Here))))))))))))))))))))))))))))))))))))))
+inAllStages NoShareSubtrees = There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There Here)))))))))))))))))))))))))))))))))))))))
+inAllStages NoJoinPoints = There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There Here))))))))))))))))))))))))))))))))))))))))
+inAllStages NoDropNullParams = There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There Here)))))))))))))))))))))))))))))))))))))))))
+inAllStages NoCafEval = There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (Here)))))))))))))))))))))))))))))))))))))))))))
 
 ||| A stage that runs only when its directive is given.
 public export

@@ -286,25 +286,25 @@ rc2/
 | # | ステージ | モジュール | 内容 | ディレクティブ |
 |---|---|---|---|---|
 | | **名前付き case tree の上で** | | | |
-| 1 | [Nat magic](rc2/doc/nat-magic.md) | `NatMagic` | `Data.Nat.isLTE` / `lte` を定数時間にする | `nonatmagic` |
+| 1 | ターゲット | `TargetOs` | `prim__codegen` と `prim__os`（`target-os=dynamic` のときを除く）を定数に畳む（[ディレクティブ](rc2/doc/directives.md)の 9 節） | `target-os=<name>`、`noconstfold` |
 | 2 | [Delay CAF](rc2/doc/lazy-memoization.md) | `LazyCaf` | トップレベルの `Delay` をメモ化 CAF にする | |
 | 3 | [List divert](rc2/doc/list-divert.md) | `ListDivert` | 上流の 2 パスの末尾再帰リスト関数を、TRMC が 1 つのループにできる素朴な形に置き換える | opt-in `listdivert` / `listfuse` |
-| 4 | [インライン化](rc2/doc/inlining.md) | `InlineCExp` | lambda lifting 前のプログラム全体インライン化 | `noinline` |
-| 5 | [読まれないフィールド](rc2/doc/dead-fields.md) | `DeadFields` | 呼び出し側が読まない結果のフィールドを作らない関数の複製 | opt-in `deadfields` |
-| 6 | [未使用引数](rc2/doc/dead-args.md) | `DeadArgs` | `where` 関数の使われない引数を除く | `nodeadargs` |
-| 7 | [arity raising](rc2/doc/world-arity-raising.md) | `ArityRaiseCExp` | world を待つクロージャを返す関数が、world を直接受け取るようにする | `noarityraise` |
-| 8 | [宣言された型](rc2/doc/native-type-inference.md) | `StrictNative` | 各関数の引数と結果を、どの native 型で持てるか | `loosenative`、opt-in `strictnative` |
+| 4 | [静的評価](rc2/doc/static-eval.md) | `StaticEval` | CAF と定数を引数にした呼び出しをコンパイル時に実行し、その値に置き換える（インライン化のあとにもう一度） | CAF: `nocafeval`、呼び出し: opt-in `staticeval` |
+| 5 | [インライン化](rc2/doc/inlining.md) | `InlineCExp` | lambda lifting 前のプログラム全体インライン化 | `noinline` |
+| 6 | [読まれないフィールド](rc2/doc/dead-fields.md) | `DeadFields` | 呼び出し側が読まない結果のフィールドを作らない関数の複製 | opt-in `deadfields` |
+| 7 | [未使用引数](rc2/doc/dead-args.md) | `DeadArgs` | `where` 関数の使われない引数を除く | `nodeadargs` |
+| 8 | [arity raising](rc2/doc/world-arity-raising.md) | `ArityRaiseCExp` | world を待つクロージャを返す関数が、world を直接受け取るようにする | `noarityraise` |
+| 9 | [宣言された型](rc2/doc/native-type-inference.md) | `StrictNative` | 各関数の引数と結果を、どの native 型で持てるか | `loosenative`、opt-in `strictnative` |
 | | **`RCExp` へ** | | | |
-| 9 | [lambda lifting と正規化](rc2/doc/lambda-lifting.md) | `RC`（Phase 1）、[`ForeignDivert`](rc2/doc/fastpack-fix.md) | lambda lifting と ANF 化。一部の `%foreign` 宣言を rc2 独自のものに差し替える | |
+| 10 | [lambda lifting と正規化](rc2/doc/lambda-lifting.md) | `RC`（Phase 1）、[`ForeignDivert`](rc2/doc/fastpack-fix.md) | lambda lifting と ANF 化。一部の `%foreign` 宣言を rc2 独自のものに差し替える | |
 | | **RC 注釈の前**（`toRCDefs`） | | | |
-| 10 | ターゲット OS | `TargetOs` | `prim__os` を定数に畳む | `target-os=<name>` |
 | 11 | [定数畳み込み](rc2/doc/const-con-fold.md) | `ConstFold`（[クロージャ](rc2/doc/const-closure-fold.md)、[CAF](rc2/doc/const-caf-fold.md)） | プログラム全体で不動点まで定数を畳む | `noconstfold`、`noknowncon` |
 | 12 | [case を末尾へ](rc2/doc/constructor-escape-analysis.md) | `PushCon` | `case` を、それが調べる値の末尾へ移す | `nopushcon` |
 | 13 | [特殊化](rc2/doc/speculative-closure-specialization.md) | `SpecClosure`（[辞書](rc2/doc/constant-constructor-specialization.md)） | 定数クロージャ・定数辞書の引数ごとに呼び出し先を複製する | `nospecclosure`、`nospecconstcon` |
 | 14 | [早期インライン化](rc2/doc/inlining.md) | `LateInline`、`PushApply`、`KnownPartial` | 呼び出し元が 1 つの関数と小さな関数を展開し、畳み直す | `noearlyinline`、`notinyinline`、`nopushapply` |
 | 15 | [比較の統合](rc2/doc/native-type-inference.md) | `CmpMerge` | 同じ値どうしの入れ子の比較を 1 つにする | `nocmpmerge` |
 | 16 | [遅延値の畳み込み](rc2/doc/lazy-memoization.md) | `LazyFold` | 1 回だけ force される遅延値を呼び出しにする | |
-| 17 | [再度の arity raising](rc2/doc/world-arity-raising.md) | `ArityRaise` | インライン化で見えるようになった箇所に 7 をもう一度 | `noarityraise` |
+| 17 | [再度の arity raising](rc2/doc/world-arity-raising.md) | `ArityRaise` | インライン化で見えるようになった箇所に 8 をもう一度 | `noarityraise` |
 | 18 | [TRMC](rc2/doc/trmc.md) | `Trmc` | `x :: f xs` 型の再帰を、セルの穴を埋めるループにする | `notrmc` |
 | 19 | [差分リスト](rc2/doc/closure-accumulator.md) | `ClosureCtx` | `c . (y ::)` の差分リストをセルの連鎖として持つ | `noctx` |
 | 20 | [CAF のメモ化](rc2/doc/caf-memoization.md) | `RC`（`insertMemoize`） | トップレベルの `unsafePerformIO` CAF を `RMemoize` で包む | |
@@ -316,7 +316,7 @@ rc2/
 | 25 | [Late inline](rc2/doc/inlining.md) | `LateInline` | 呼び出し元が 1 つの関数を、ループも含めて展開する | `nolateinline` |
 | 26 | [適用されたクロージャの畳み込み](rc2/doc/world-arity-raising.md) | `ArityRaise` | 作ってすぐ適用するクロージャを呼び出しにする | `noapplyfold` |
 | 27 | [case を末尾へ（RC 後）](rc2/doc/constructor-escape-analysis.md) | `PushCon` | Late inline が作った形に 12 をもう一度 | opt-in `latepushcon` |
-| 28 | [Sink](rc2/doc/branch-sinking.md) | `Sink` | `let` を、それを読む唯一の分岐へ移す（そのあと 26 をもう一度） | `nosink` |
+| 28 | [Sink](rc2/doc/branch-sinking.md) | `Sink` | `let` を、それを読む唯一の分岐へ移す（そのあと 27 をもう一度） | `nosink` |
 | 29 | [二重 ABI](rc2/doc/dual-abi.md) | `DualABI`（[構造体での返却](rc2/doc/struct-return.md)）、[`NullParams`](rc2/doc/null-params.md) | native のワーカー、構造体での返却、world・消去済み引数の NULL 型化 | `nodualabi`、`nostructreturn`、`noboolret`、`nonullparams` など |
 | 30 | [再利用の再確認](rc2/doc/reuse-analysis.md) | `Reuse` | DualABI のあとで使われなくなった再利用の申し出を除く | `noreuserecheck` |
 | 31 | [転送関数の別名](rc2/doc/fwd-alias.md) | `FwdAlias` | 引数を転送するだけの関数への参照を、転送先に向ける | `nofwdalias` |
@@ -324,7 +324,7 @@ rc2/
 | 33 | [押し下げ](rc2/doc/pushdown.md) | `PushDown` | `case` の直前の dup/drop を各分岐へ移して打ち消す | `nopushdown` |
 | 34 | dup の統合 | `DupMerge` | 同じ局所変数の複数の `dup` を 1 つにする | `nodupmerge` |
 | 35 | [末端の末尾呼び出し](rc2/doc/leaf-tail-calls.md) | `LeafTail` | 末尾呼び出しの循環に入らない末尾呼び出しを、C の直接呼び出しにする | `noleaftail` |
-| 36 | [未使用変数](rc2/doc/dead-vars.md) | `DeadVars` | 使われない束縛変数を消す（そのあと 34 の打ち消しをもう一度） | `nodeadvars` |
+| 36 | [未使用変数](rc2/doc/dead-vars.md) | `DeadVars` | 使われない束縛変数を消す（そのあと 33 の打ち消しをもう一度） | `nodeadvars` |
 | 37 | [読まれない定数フィールド](rc2/doc/dead-fields.md) | `ConstFields` | どの alt も読まない定数コンストラクタのフィールドを除く | `noconstfields` |
 | 38 | [関数の重複除去](rc2/doc/fun-dedup.md) | `FunDedup` | 局所変数の番号を除いて同じ関数を 1 つにする | `nofundedup` |
 | 39 | [スタック上のコンストラクタ](rc2/doc/stack-con.md) | `StackCon` | 関数の外へ出ないコンストラクタを C のフレームに作る | `nostackcon` |

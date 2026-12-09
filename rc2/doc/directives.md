@@ -51,7 +51,6 @@ fine-grained per-function/per-node control.
 |---|---|
 | `noinline` | `Compiler.RC2.InlineCExp`'s whole-program inlining, before lambda lifting, both criteria: small call-free callees at every call site, and loop-free callees at their only call site, and the case-of-case collapse after it (`doc/inlining.md`). |
 | `noinlinecalls` | Criterion A' of `Compiler.RC2.InlineCExp` alone: a small body *with* saturated calls to named functions (at most 6 nodes, no lambda, delay, force or foreign call, outside any call cycle) is spliced at every call site (`doc/inlining.md`, "Criterion A'"). |
-| `nonatmagic` | `Compiler.RC2.NatMagic`: keeps upstream's recursive `Data.Nat.isLTE` and `lte` instead of the constant-time bodies (`doc/nat-magic.md`). |
 | `noconstfields` | `Compiler.RC2.ConstFields`: keeps the closures in fields of constant constructors that no `case` alt binds, and the functions they name (`doc/dead-fields.md`, "Constant constructors"). |
 | `nosharesubtrees` | `Compiler.RC2.ShareSubtrees`: keeps the subtrees of a function that are equal up to the numbering of their locals where they are, instead of one new function each copy calls (`doc/shared-subtrees.md`). |
 | `nojoinpoints` | `Compiler.RC2.JoinPoints`: keeps the tail subtrees of a function that are equal up to the numbering of their locals where they are, instead of one join point each copy jumps to (`doc/join-points.md`). |
@@ -446,7 +445,7 @@ running with the wrong name.
 
 The fold replaces each read of the primitive, wherever it is declared, along
 with `prim__codegen` (always `"rc2"`). It runs on the named case trees
-(`Compiler.RC2.TargetOs.foldTargetPrims`), before `NatMagic`, `ListDivert`
+(`Compiler.RC2.TargetOs.foldTargetPrims`), before `ListDivert`
 and the inlining. The bodies of `System.Info.os` and `codegen` are then
 literals, which `InlineCExp` copies into their callers, so a `case` on one
 of them is settled before lambda lifting. `noconstfold` turns the fold off;

@@ -13,17 +13,6 @@ were found and already fixed.
 - 大半は再帰関数の中にある(`TTImp.PartialEval.mkSpecDef`だけで7,651行)。末尾位置の複製が自分の循環を末尾で呼ぶので、外に出すとループがトランポリンに変わるため除外している。
 - 21個以上の局所を読む複製は外に出さない。`MaxExtractFunArgs`を上げれば広がる。
 
-## 上流の#3915が取り込まれたら`NatMagic`を見直す(2026-11-23)
-
-上流のPR idris-lang/Idris2#3915(未マージ)は、`Data.Nat`の`isLTE`・`lte`・`minimum`・`maximum`を
-`%transform`で`Integer`の比較に置き換える。rc2の`Compiler.RC2.NatMagic`(`rc2/doc/nat-magic.md`)と
-目的が重なる。手元の`idris2-src`には当てて試しているが、rc2側は上流に取り込まれるまで変えない。
-
-取り込まれたら、次のことをする。
-- `NatMagic`を外すか、`%transform`の効かない呼び出しのために残すかを決める。`%transform`は利用側の
-  型検査で右辺に当たるので、残る理由になるのは`isLTE`を値として渡す場合などに限られる。
-- `rc2/doc/nat-magic.md`と`--directive nonatmagic`を、決めたことに合わせて直す。
-
 ## 方針: 使われない値の計算を消してよいか(検討中、2026-11-16)
 
 `unsafePerformIO`と`crash`は純粋とみなし、その効果のタイミングがずれることは許している
