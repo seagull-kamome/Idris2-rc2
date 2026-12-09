@@ -127,10 +127,6 @@ applyReuse _ _ d@(MkRCForeign _ _ _) = d
 tinyCalleeSize : Nat
 tinyCalleeSize = 8
 
-||| Node count of an `RCExp`.
-nodeCount : RCExp -> Nat
-nodeCount e = S (sum (map nodeCount (children e)))
-
 ||| Node count of one definition.
 defSize : RCDef -> Nat
 defSize (MkRCFun _ _ _ b) = nodeCount b

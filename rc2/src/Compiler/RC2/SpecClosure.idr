@@ -176,11 +176,6 @@ forwardSites allowDelay v callee argPos e = case e of
   sites n args = mapMaybe (\(q, a) => if a == v && not (n == callee && q == argPos) then Just (n, q) else Nothing)
                           (zip [0 .. length args] args)
 
-||| Total `RCExp` nodes in `e`: the callee-size measure for
-||| `multiApplyMaxSize` and the `--directive timing` per-round size line.
-nodeCount : RCExp -> Nat
-nodeCount e = S (foldSubExprs (+) 0 nodeCount e)
-
 ||| Largest callee body (in `nodeCount` nodes) accepted, for a closure with no captured values, when it applies
 ||| the closure parameter more than once; bounds code growth (doc's
 ||| "Transitive specialisation" -> "Multiple apply chains").

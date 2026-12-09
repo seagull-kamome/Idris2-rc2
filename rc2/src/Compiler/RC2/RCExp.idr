@@ -697,6 +697,20 @@ children (RMemoize _ _ _ k) = [k]
 children (RJoin _ _ _ scope body) = [scope, body]
 children _ = []
 
+||| Total `RCExp` nodes in `e`, the root counted once: the callee-size measure
+||| for `Compiler.RC2.SpecClosure`'s `multiApplyMaxSize`, for `Compiler.RC2.RC2`'s
+||| `defSize` (the `--directive timing` change report), and its per-round size
+||| line. Defined on the canonical `children` walk above, so a node kind added
+||| to `RCExp` is counted here as soon as the documented convention makes it
+||| say what is below it in `children`. `Compiler.RC2.SpecClosure` and
+||| `Compiler.RC2.RC2` used to keep separate copies, the former counting every
+||| node kind but the four let/case forms as a leaf (its private `foldSubExprs`
+||| ends in a catch-all) -- the two agreed only because of when each runs in
+||| the pipeline, not by definition.
+export
+nodeCount : RCExp -> Nat
+nodeCount e = S (sum (map nodeCount (children e)))
+
 
 ||| Why a node names a local. The walks that ask "is this local mentioned?" differ in which of these they
 ||| count, and the difference is mostly the phase they run in: before RC annotation (`ConstFold`,
