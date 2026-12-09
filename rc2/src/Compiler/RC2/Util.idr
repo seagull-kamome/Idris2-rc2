@@ -172,10 +172,7 @@ raiseFixpoint callee reaching tbl =
                                              (Prelude.toList closed))
         in if length (Prelude.toList ps') == length (Prelude.toList ps) then ps' else reach closed ps'
 
-||| The direct subexpressions of a frontend `NamedCExp`. `Compiler.RC2.DeadFields`
-||| and `Compiler.RC2.ListDivert` used to keep their own verbatim copy of this
-||| walk (and of `mentions` below); one definition here, so the two passes cannot
-||| drift apart. `NamedCExp`'s constructors are fixed by `Core.CompileExpr`.
+||| The direct subexpressions of `e`.
 export
 subs : NamedCExp -> List NamedCExp
 subs (NmLet _ _ v b) = [v, b]
@@ -190,10 +187,7 @@ subs (NmConCase _ sc alts def) = sc :: map (\(MkNConAlt _ _ _ _ b) => b) alts ++
 subs (NmConstCase _ sc alts def) = sc :: map (\(MkNConstAlt _ b) => b) alts ++ maybe [] pure def
 subs _ = []
 
-||| Whether the local `x` is read anywhere in `e`. Covering, not total: the
-||| subexpression list `subs` computes is not a structurally smaller argument
-||| as far as the totality checker is concerned (the two passes that used to
-||| own this walk were `%default covering` for the same reason).
+||| Whether the local `x` is read anywhere in `e`.
 export covering
 mentions : Name -> NamedCExp -> Bool
 mentions x (NmLocal _ y) = x == y
