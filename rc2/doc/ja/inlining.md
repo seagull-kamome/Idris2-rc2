@@ -14,7 +14,8 @@
 
 ```
 NamedCExp (upstream, phase Cases)
-  -> Compiler.RC2.InlineCExp      (基準AとB、case-of-caseの畳み込み、NamedCExp -> NamedCExp)
+  -> Compiler.RC2.InlineCExp      (基準AとB、定数の畳み込み(doc/named-fold.md)、
+                                    case-of-caseの畳み込み、NamedCExp -> NamedCExp)
   -> Compiler.RC2.RC.normalize    (ラムダリフトとPhase 1を1回の走査で実施、doc/lambda-lifting.md)
   -> Compiler.RC2.RC.annotate     (Phase 2: 所有権 -- RDup/RDrop/RFree)
   -> Compiler.RC2.Reuse           (コンストラクタのその場再利用)
@@ -79,6 +80,25 @@ NamedCExp (upstream, phase Cases)
 `rc2`でビルドしたコンパイラで`libs/prelude`と`libs/base`をビルドした結果(各3回)は、`prelude`が5.37秒から5.28秒(-1.7%)、`base`が68.5秒から67.4秒(-1.5%)である。命令数の減少より大きく、3回とも同様だった。
 
 `Test176InlineCalls`: `viaTwice`(再帰関数を呼ぶ)は、2つの呼び出し箇所で差し込まれる。上限を超える`bigCalls`は、呼び出しのまま残る。`pick`(`Lazy`のデフォルト値を`force`する)は差し込まれ、その呼び出し元の`delay`が2つなくなる。出力は`noinlinecalls`の場合と同じである。
+
+## 構築子の引数(2026-12-10)
+
+基準Aは、呼び出し先ごとに一度だけ、すべての呼び出しについてまとめて判定する。引数を分解する関数(`inBounds (MkCoord x y) = x >= 0 && x < 80 && y >= 0 && y < 22`)は、上限を少し超えると、呼び出し元がコンストラクタを渡している場所(`inBounds (MkCoord x y)`)でも呼び出しのまま残っていた。その場所では`case`がなくなり、呼び出し元が渡すためだけに構築するコンストラクタもなくなるにもかかわらずである。lambda-rogueの`inBounds`は、自身の書き換え後のサイズが23で、`delegatingThreshold`の20を超え(`>=`と`<`は元は呼び出しだった)、呼び出し元が6つあるので、基準Bでも対象にならない。
+
+呼び出しを含まないが上限を超える呼び出し先は、その上限とともに表に入るようになった(`Eligible.limit`)。その呼び出しは、それぞれの場所で判定する(`spliceKnown`)。`knownConBody`は、呼び出し先の先頭にある、パラメータに対する`case`のうち、引数がコンストラクタで、一致するalternativeがあるものを、選ばれるalternativeに沿ってたどる。したがって、`within (MkCoord x y) (MkCoord w h)`の2つの引数も両方数える。少なくとも1つの`case`がこうして決まり、選ばれる本体のサイズが、上限に、呼び出しが構築しなくて済む分(コンストラクタ1つにつき1、フィールド1つにつき1)を足した値以下であれば、インライン展開する(GHCのargument discountにあたり、`sizeOf`と同じノード数で測る)。コンストラクタを渡す呼び出しでの`inBounds`は、21 - 3 = 18である。
+
+差し込むのは、選ばれるalternativeだけである。そのフィールドはコンストラクタの引数に束縛し(アトミックでなければ`let`で束縛するので、`splice`が引数を束縛する場合と同じく、それぞれ一度だけ評価される)、決まったパラメータは束縛しない。したがって、コンストラクタは構築されない。選ばれるalternativeが、決まったパラメータそのものも読む場合(`orOrigin c@(MkCoord x y)`)は、結局コンストラクタを構築しなければならず、そのフィールドが2回評価されることになるので、その呼び出しは上限だけで判定する。変数を渡す呼び出しは、そのまま残る。
+
+lambda-rogue: `inBounds`の6つの呼び出しのうち3つがコンストラクタを渡し、インライン展開される。残りの3つは変数(`target`、`c`)を渡す。最終的なIRは89,367行から89,415行になる。`rc2-norepl`にはこのような呼び出しがなく、最終的なIR(566,483行、11,775定義)もコンパイル時間も変わらない。lambda-rogueの`PerfTest`(5回の平均)は次のとおりである。
+
+| | 前 | 後 | |
+|---|---|---|---|
+| `step` | 369,162 ns | 351,611 ns | -4.8% |
+| `step (generated, survivable)` | 437,595 ns | 410,952 ns | -6.1% |
+| `step+render (initial FOV)` | 1,676,839 ns | 1,606,368 ns | -4.2% |
+| `generate level (depth 10)` | 1,781,988 ns | 1,715,140 ns | -3.8% |
+
+描画だけの項目の変化は1%以内である。`Test206InlineConArg`。
 
 ## `allLiteralArgs`ガード
 
