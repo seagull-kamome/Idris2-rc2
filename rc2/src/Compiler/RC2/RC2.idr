@@ -531,6 +531,22 @@ getExternStructs directives = SortedSet.fromList $ mapMaybe getArg directives
             then Just $ trim $ substr 1 (length v) v
             else Nothing
 
+||| The C runtime text and the extern-struct set the active directives ask
+||| `Emit.idr`'s `generateCSourceFile` to inject -- computed together because
+||| both `compileExprWhole` and `incCompile` need this same pair.
+||| `extraRuntime=<path>` / `inlineRuntime=<code>` splice C straight into the
+||| generated output -- see rc2/doc/directives.md for the mechanism, the
+||| `inlineRuntime` landmines, and the natural `%foreign "C:funcName"`
+||| pairing. `externStruct=<name>` suppresses `header`'s own `typedef struct`
+||| for a name already `typedef`'d by an included header.
+runtimeInjection : List String -> Core (String, SortedSet String)
+runtimeInjection directiveList = do
+    extraRuntimeFiles <- getExtraRuntime directiveList
+    let inlineRuntime = getInlineRuntime directiveList
+    let injectedRuntime = extraRuntimeFiles ++ (if inlineRuntime == "" then "" else "\n" ++ inlineRuntime)
+    let externStructs = getExternStructs directiveList
+    pure (injectedRuntime, externStructs)
+
 ||| Names of top-level definitions whose upstream CExp body is exactly
 ||| `Delay e` (`MkNmFun [] (NmDelay _ _ _)`) -- the same shape
 ||| `Compiler.Scheme.Common`'s own `schDef` special-cases for a
@@ -919,18 +935,7 @@ compileExprWhole c s _ outputDir tm outfile =
      let writeCC = "writecc" `elem` directiveList
      let noCC = "nocc" `elem` directiveList
 
-     -- `extraRuntime=<path>` / `inlineRuntime=<code>`: splice C straight
-     -- into the generated output -- see rc2/doc/directives.md for the
-     -- mechanism, the `inlineRuntime` landmines, and the natural
-     -- `%foreign "C:funcName"` pairing.
-     extraRuntimeFiles <- getExtraRuntime directiveList
-     let inlineRuntime = getInlineRuntime directiveList
-     let injectedRuntime = extraRuntimeFiles ++ (if inlineRuntime == "" then "" else "\n" ++ inlineRuntime)
-
-     -- `externStruct=<name>`: suppress `header`'s own `typedef struct`
-     -- for a name already `typedef`'d by an included header -- see
-     -- rc2/doc/directives.md.
-     let externStructs = getExternStructs directiveList
+     (injectedRuntime, externStructs) <- runtimeInjection directiveList
 
      foreignLibs <- logTime 2 "rc2: C generation" $ generateCSourceFile defs exportedSigs noMain Nothing False injectedRuntime externStructs directiveList library outn
      let libFile = outputDir </> (if isPrefixOf "lib" outfile then outfile else "lib" ++ outfile) ++ (if sharedLib then ".so" else ".a")
@@ -1141,10 +1146,7 @@ incCompile c s sourceFile = do
              coreLift_ $ writeFile rcexprFile
                  ("-- " ++ directiveText directiveList ++ "\n" ++
                   prettyProgram (collectLazyCAFs ndefs) defs)
-         extraRuntimeFiles <- getExtraRuntime directiveList
-         let inlineRuntime = getInlineRuntime directiveList
-         let injectedRuntime = extraRuntimeFiles ++ (if inlineRuntime == "" then "" else "\n" ++ inlineRuntime)
-         let externStructs = getExternStructs directiveList
+         (injectedRuntime, externStructs) <- runtimeInjection directiveList
          outC <- getTTCFileName sourceFile "c"
          outO <- getTTCFileName sourceFile "o"
          objRel <- getObjFileName sourceFile "o"
