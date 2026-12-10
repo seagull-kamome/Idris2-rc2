@@ -186,7 +186,8 @@ produced its result (unlike section 2's stage disables, which
   `doc/reading-the-ir.md` for the full format reference and how to read
   one.
 - **`dumpnamed`** -- dumps the named case trees (`NamedDef`, upstream's
-  `--dumpcases` format) that `lowerProgram` is about to lambda-lift, after
+  `--dumpcases` format, its integer literals typed as in `reading-the-ir.md`,
+  "Literal types") that `lowerProgram` is about to lambda-lift, after
   inlining, dead-argument removal and arity raising, to a `.named` file
   (whole-program compiles only). Combine with `noinline` to see them
   before inlining.

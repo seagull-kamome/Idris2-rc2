@@ -102,7 +102,7 @@ mutual
       indent d ++ "case " ++ show sc ++ " of\n"
       ++ fastConcat (map (prettyConstAlt (d + 1)) alts)
       ++ maybe "" (\body => indent (d + 1) ++ "_ ->\n" ++ prettyExp (d + 2) body) mDef
-  prettyExp d (RPrimVal _ c) = indent d ++ show c ++ "\n"
+  prettyExp d (RPrimVal _ c) = indent d ++ dumpConst c ++ "\n"
   prettyExp d (RErased _) = indent d ++ "erased\n"
   prettyExp d (RCrash _ msg) = indent d ++ "crash " ++ show msg ++ "\n"
   prettyExp d (RDup _ v Z body) = indent d ++ "dup " ++ show v ++ "\n" ++ prettyExp d body
@@ -154,7 +154,7 @@ mutual
 
   prettyConstAlt : Nat -> RConstAlt -> String
   prettyConstAlt d (MkRConstAlt cs body) =
-      indent d ++ joinBy " | " (map (\c => immediateMark c ++ show c) (forget cs)) ++ " ->\n" ++ prettyExp (d + 1) body
+      indent d ++ joinBy " | " (map (\c => immediateMark c ++ dumpConst c) (forget cs)) ++ " ->\n" ++ prettyExp (d + 1) body
 
 ||| `lazyCAFs`: names of top-level definitions whose *upstream* CExp
 ||| body was exactly `Delay e` (`Compiler.RC2.RC2.compileExpr`'s own
@@ -187,3 +187,60 @@ prettyDef _ n (MkRCError err) =
 export
 prettyProgram : SortedSet Name -> List (Name, RCDef) -> String
 prettyProgram lazyCAFs defs = fastConcat (map (uncurry (prettyDef lazyCAFs)) defs)
+
+-------------------------------------------------------------------------------
+-- The named case trees (`dumpnamed`)
+-- Upstream's `Show NamedCExp`, with the constants as `dumpConst` prints them.
+
+mutual
+  covering
+  namedExp : NamedCExp -> String
+  namedExp (NmLocal _ x) = "!" ++ show x
+  namedExp (NmRef _ x) = show x
+  namedExp (NmLam _ x y) = "(%lam " ++ show x ++ " " ++ namedExp y ++ ")"
+  namedExp (NmLet _ x y z) = "(%let " ++ show x ++ " " ++ namedExp y ++ " " ++ namedExp z ++ ")"
+  namedExp (NmApp _ x xs) = "(" ++ namedExp x ++ " " ++ namedList xs ++ ")"
+  namedExp (NmCon _ x ci tag xs) = "(%con " ++ conFlag ci ++ show x ++ " " ++ show tag ++ " " ++ namedList xs ++ ")"
+  namedExp (NmOp _ op xs) = "(" ++ show op ++ " " ++ namedList (toList xs) ++ ")"
+  namedExp (NmExtPrim _ p xs) = "(%extern " ++ show p ++ " " ++ namedList xs ++ ")"
+  namedExp (NmForce _ lr x) = "(%force " ++ show lr ++ " " ++ namedExp x ++ ")"
+  namedExp (NmDelay _ lr x) = "(%delay " ++ show lr ++ " " ++ namedExp x ++ ")"
+  namedExp (NmConCase _ sc xs def) =
+      "(%case " ++ namedExp sc ++ " [" ++ joinBy ", " (map namedConAlt xs) ++ "] " ++ namedDefault def ++ ")"
+  namedExp (NmConstCase _ sc xs def) =
+      "(%case " ++ namedExp sc ++ " [" ++ joinBy ", " (map namedConstAlt xs) ++ "] " ++ namedDefault def ++ ")"
+  namedExp (NmPrimVal _ x) = dumpConst x
+  namedExp (NmErased _) = "___"
+  namedExp (NmCrash _ x) = "(CRASH " ++ show x ++ ")"
+
+  covering
+  namedList : List NamedCExp -> String
+  namedList xs = "[" ++ joinBy ", " (map namedExp xs) ++ "]"
+
+  covering
+  namedDefault : Maybe NamedCExp -> String
+  namedDefault Nothing = "Nothing"
+  namedDefault (Just e) = "Just " ++ namedExp e
+
+  covering
+  namedConAlt : NamedConAlt -> String
+  namedConAlt (MkNConAlt x ci tag args exp) =
+      "(%concase " ++ conFlag ci ++ show x ++ " " ++ show tag ++ " " ++ show args ++ " " ++ namedExp exp ++ ")"
+
+  covering
+  namedConstAlt : NamedConstAlt -> String
+  namedConstAlt (MkNConstAlt x exp) = "(%constcase " ++ dumpConst x ++ " " ++ namedExp exp ++ ")"
+
+  conFlag : ConInfo -> String
+  conFlag DATACON = ""
+  conFlag f = show f ++ " "
+
+||| One top-level definition as `dumpnamed` prints it (upstream's `Show NamedDef`).
+export covering
+namedDef : NamedDef -> String
+namedDef (MkNmFun args exp) = show args ++ ": " ++ namedExp exp
+namedDef d = show d
+
+export covering
+dumpNamedExp : NamedCExp -> String
+dumpNamedExp = namedExp

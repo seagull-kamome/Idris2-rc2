@@ -126,7 +126,7 @@ and it's worth memorizing since it's everywhere:
 | `[__]` | `RCNull` | A literal C `NULL`. Two distinct sources: a nullary-constructor value (`Nil`/`Nothing`/`Z`/`MkUnit` -- these need no heap allocation at all, matched by NULL-vs-non-NULL); or `Compiler.RC2.MutualLoop`'s own arity-padding for a smaller-arity group member's unused trailing slot. |
 | `[erased]` | `RCErased` | A value the program never looks at (an erased argument or field). Emitted as C `NULL`; its own constructor so a pass can tell it from `[__]`. |
 | `[world]` | `RCWorld` | The `%World` token threaded through IO-primitive calls. Emitted as C `NULL`. |
-| `#0`, `#"hello"`, `#'x'`, ... | `RCConst c` | A native-eligible-or-cheap literal inlined directly, no `var_N`, no let-binding, no dup/drop -- see `doc/native-type-inference.md`'s "`RCLocal.RCConst`" section for exactly which constants qualify. |
+| `#0`, `#1:B8`, `#"hello"`, `#'x'`, ... | `RCConst c` | A native-eligible-or-cheap literal inlined directly (see "Literal types" below for the `:B8` suffix), no `var_N`, no let-binding, no dup/drop -- see `doc/native-type-inference.md`'s "`RCLocal.RCConst`" section for exactly which constants qualify. |
 | `#Main.NoShape@1`, `#Prelude.Show.Open@0`, ... | `RCEmptyCon n ci tag` | A zero-argument *tagged* data constructor other than the four `RCNull` ones above (e.g. `f Red` for a multi-constructor enum) -- `Name@tag`, inlined as a tagged-pointer constant, no allocation. |
 
 ## 4. Representation (`Rep`)
@@ -165,7 +165,7 @@ always-populated field (`RDelay`/`RForce`'s own `lr`), not this one.
 | `cmp PrimFn [v0, v1] postDrop=[...]`<br>`then`<br>`  <T>`<br>`else`<br>`  <F>` | `RCmpCase` | A native comparison (`LT`/`GT`/`EQ`/`LTE`/`GTE`) fused *directly* into a two-way branch -- the Boolean result never materializes as a value at all, not even natively. Only ever produced when a comparison is the sole, immediate scrutinee of a two-way match on Idris2's own `Bool` (`False=0`/`True=1`) encoding. See section 9's worked example. |
 | `case v0 of`<br>`  Name ConInfo tag=Just 1 args=[v1, v2] ->`<br>`    <body>`<br>`  _ ->`<br>`    <default>` | `RConCase` | Dispatch on scrutinee `v0`'s constructor tag. `args=[...]` are the fields this alt destructures *directly out of* `v0`'s own storage (pointer aliasing, not independently refcounted -- see how they get `dup`'d before `v0` potentially dies, in section 9). `_ ->` is the optional default (absent entirely if coverage is already exhaustive without one). |
 | `case v0 of`<br>`  0 ->`<br>`    <body>`<br>`  _ ->`<br>`    <default>` | `RConstCase` | Dispatch on scrutinee `v0`'s *value* against literal constants (an integer switch, or a `String`/`Double` equality chain) rather than a constructor tag. |
-| `0`, `"hi"`, `'x'` (bare) | `RPrimVal` | A literal value in its own right (as opposed to `#c`/`RCConst`, which is specifically an *operand* reference with no let/allocation -- `RPrimVal` is what a synthetic `let` binds when a literal *does* need its own boxed identity, e.g. staged into a file-scope constant). |
+| `0`, `1:B8`, `"hi"`, `'x'` (bare) | `RPrimVal` | A literal value in its own right (as opposed to `#c`/`RCConst`, which is specifically an *operand* reference with no let/allocation -- `RPrimVal` is what a synthetic `let` binds when a literal *does* need its own boxed identity, e.g. staged into a file-scope constant). |
 | `erased` | `RErased` | A value Idris2's own multiplicity analysis proved is never inspected -- nothing to compute, nothing to represent. |
 | `crash "msg"` | `RCrash` | An unreachable path (e.g. a `case` Idris2 proved exhaustive some other way) or an explicit runtime panic. Lowers to `idris2rc2_crashC("msg")`, which prints `ERROR: msg` and exits. |
 | `dup v0`<br>`<body>` | `RDup` | Increment `v0`'s refcount ("add a reference"), then continue -- what a borrowed use lowers to. |
@@ -185,9 +185,17 @@ Alt syntax (used inside `case`, one line + indented body per alt):
 | Syntax | Meaning |
 |---|---|
 | `Name ConInfo tag=Just 1 args=[v1, v2] ->` | An `RConAlt` -- matches `RConCase`'s scrutinee against this constructor, binding its fields to the listed fresh ids. |
-| `<constant> ->` | An `RConstAlt` -- matches `RConstCase`'s scrutinee against this literal value. |
+| `<constant> ->` | An `RConstAlt` -- matches `RConstCase`'s scrutinee against this literal value. A `u:` before the constant (`u: 1:B8 ->`) marks a type that is never boxed (`B8`, `Char`, ...), the evidence `RC.typedConstScrutinees` acts on. |
 | `<constant> \| <constant> ->` | An `RConstAlt` for several constants with the same body: matches any of them. |
 | `_ ->` | The optional default/fallthrough for either case kind (one extra indent level, since it's not itself an "alt"). |
+
+### Literal types
+
+An integer literal of a type other than `Int` carries its type after a colon, as
+`Compiler.RC2.RCExp.dumpConst` prints it: `0:BI` (`Integer`), `1:B8` (`Bits8`, and so `Bool`),
+`-1:I32`, `7:B64`. A bare integer is an `Int`. Upstream's `show` prints every integer type
+alike, so without the suffix an `Int` 0/1 and a `Bits8` 0/1 read the same. The named dump
+(`dumpnamed`) prints its constants the same way.
 
 ## 6. Reading ownership at a glance
 

@@ -253,6 +253,21 @@ dumpName = show . distinct
     distinct (WithBlock outer i) = WithBlock (outer ++ ":" ++ show i) i
     distinct n = n
 
+||| A constant as the dumps print it. Upstream's `show` prints every integer
+||| type alike, so one of a type other than `Int` carries it (`1:B8`, `0:BI`).
+export
+dumpConst : Constant -> String
+dumpConst (I8 x) = show x ++ ":I8"
+dumpConst (I16 x) = show x ++ ":I16"
+dumpConst (I32 x) = show x ++ ":I32"
+dumpConst (I64 x) = show x ++ ":I64"
+dumpConst (BI x) = show x ++ ":BI"
+dumpConst (B8 x) = show x ++ ":B8"
+dumpConst (B16 x) = show x ++ ":B16"
+dumpConst (B32 x) = show x ++ ":B32"
+dumpConst (B64 x) = show x ++ ":B64"
+dumpConst c = show c
+
 export
 covering
 Show RCLocal where
@@ -260,7 +275,7 @@ Show RCLocal where
   show RCNull = "[__]"
   show RCErased = "[erased]"
   show RCWorld = "[world]"
-  show (RCConst c) = "#" ++ show c
+  show (RCConst c) = "#" ++ dumpConst c
   show (RCEmptyCon n _ t) = "#" ++ dumpName n ++ "@" ++ show t
   show (RCConstCon n _ t args) = "#" ++ dumpName n ++ "@" ++ show t ++ "(" ++ show args ++ ")"
   show (RCConstPartial n m caps) = "#" ++ dumpName n ++ "/" ++ show m ++ "~closure" ++ (if null caps then "" else "(" ++ show caps ++ ")")

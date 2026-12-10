@@ -75,7 +75,7 @@ fi
 # consuming `*Integer` must survive, or the check could pass by
 # cancelling too much (a use-after-free the valgrind run would catch
 # only on this input).
-if grep -B1 -E '^ *op \*Integer \[v[0-9]+, #3\]' "$TMP/${name}_rc2.rcexpr" | grep -qE '^ *dup v[0-9]+$'; then
+if grep -B1 -E '^ *op \*Integer \[v[0-9]+, #3:BI\]' "$TMP/${name}_rc2.rcexpr" | grep -qE '^ *dup v[0-9]+$'; then
     pass "DupMerge keeps the dup ahead of a reuse-consuming Integer op"
 else
     fail "DupMerge dropped the dup ahead of the consuming *Integer in $TMP/${name}_rc2.rcexpr"

@@ -858,8 +858,8 @@ compileExprWhole c s _ outputDir tm outfile =
      when ("dumpnamed" `elem` directiveList) $
          coreLift_ $ writeFile (outputDir </> outfile ++ ".named")
              ("-- " ++ directiveText directiveList ++ "\n" ++
-              concatMap (\(n, _, d) => show n ++ " = " ++ show d ++ "\n") namedR ++
-              maybe "" (\m => "__mainExpression = " ++ show m ++ "\n") mainR)
+              concatMap (\(n, _, d) => show n ++ " = " ++ namedDef d ++ "\n") namedR ++
+              maybe "" (\m => "__mainExpression = " ++ dumpNamedExp m ++ "\n") mainR)
      exportedSigs <- traverse (validateExport (SortedMap.fromList (map (\(n, _, d) => (n, d)) namedR))) (exported cdata)
      -- `exported cdata`'s own Name is `Resolved` (Compiler.Common's
      -- `getExports` calls `resolved`, not `toFullNames`), but every

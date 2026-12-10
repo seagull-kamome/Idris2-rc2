@@ -121,7 +121,7 @@ fi
 # comparison.
 armdrops() {
     awk '/case v[0-9]+ of/ { match($0, /v[0-9]+/); sv = substr($0, RSTART, RLENGTH); first = 1; next }
-         /^ *u: -?[0-9]+ ->/ { if (first) { first = 0; want = 1 } next }
+         /^ *u: -?[0-9]+(:[A-Z0-9]+)? ->/ { if (first) { first = 0; want = 1 } next }
          want == 1 { want = 0; if ($0 ~ /^ *drop \[/ && index($0, sv)) n++ }
          END { print n + 0 }' "$1"
 }
