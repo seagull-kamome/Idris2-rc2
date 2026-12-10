@@ -12,7 +12,7 @@ fail() { echo "FAIL  $name ($1)"; }
 dump="$TMP/${name}_rc2.rcexpr"
 
 total="$(grep -cE '^ *op (%|/)(Int|Int32|Bits8) \[' "$dump" || true)"
-boxed="$(grep -B1 -E '^ *op (%|/)(Int|Int32|Bits8) \[[^]]*, #[0-9]+\]' "$dump" | grep -cE ': Boxed =$' || true)"
+boxed="$(grep -B1 -E '^ *op (%|/)(Int|Int32|Bits8) \[[^]]*, #-?[0-9]+(:[A-Z0-9]+)?\]' "$dump" | grep -cE ': Boxed =$' || true)"
 if [ "$total" -ge 4 ] && [ "$boxed" = "0" ]; then
     pass "mod/div by a constant: $total op(s), none bound by a Boxed let"
 else
