@@ -48,7 +48,11 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           plugin_marketplaces: 'https://github.com/anthropics/claude-code.git'
           plugins: 'code-review@claude-code-plugins'
-          prompt: '/code-review:code-review ${{ github.repository }}/pull/${{ github.event.pull_request.number }} --comment'
+          # Left to judge, the review may read a small diff alone instead of running the steps' agents.
+          prompt: '/code-review:code-review ${{ github.repository }}/pull/${{ github.event.pull_request.number }} --comment Follow every step as written, launching each agent it names, however small the change looks.'
+          # The action starts the inline comment server (step 9) only when the tool is allowed.
+          claude_args: |
+            --allowedTools "mcp__github_inline_comment__create_inline_comment,Task"
           # Temporary: the log shows the session, to see where the review stops. The repository
           # is public, so remove this once that is known.
           show_full_output: true
