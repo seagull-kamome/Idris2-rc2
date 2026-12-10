@@ -1571,11 +1571,11 @@ A function is in the plan when all of the following hold:
    *producer* or a saturated, non-lazy `RAppName` to another `MkRCFun`
    def. A producer is what `tailValueReps` already accepted for
    `Bits8`: a `B8` literal, a native `Bits8` local or parameter, a
-   `Bits8` op. A comparison primitive is not a tail on its own: the
-   front end writes `a < b` as `case prim__lt a b of 0 => False; _ =>
-   True`, so after normalization the tails are `B8` literals (an
-   `RCmpCase` for native operands, a Boxed comparison `let` then `case`
-   for `Integer`/`String`) and need no new rule.
+   `Bits8` op, a comparison included (`doc/native-type-inference.md`'s
+   "A comparison's result as a value"). The front end writes `a < b` as
+   `case prim__lt a b of 0 => False; _ => True`, whose tails are `B8`
+   literals; a bare comparison tail comes from upstream's natHack (`==`
+   on `Nat`).
 2. The set is a greatest fixpoint: assume every function whose tails fit
    (1) is in, remove any with a call to a function outside, repeat
    (`shrink`, shared with `structReturnPlan`).

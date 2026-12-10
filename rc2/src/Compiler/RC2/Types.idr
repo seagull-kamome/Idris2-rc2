@@ -155,19 +155,40 @@ cfTypeNativeTy ty = TPrim <$> cfTypeNative ty
 
 ||| The PrimType a specific operand of `op` needs, given the op's own
 ||| result type `ty`: every operand shares `ty` except Cast's single
-||| argument, whose *source* type is the op's own `i`, not `ty`. Shared
+||| argument, whose *source* type is the op's own `i`, and a comparison's,
+||| whose type is the compared one (its result is a `Bits8`). Shared
 ||| by RC.idr (deciding which Boxed operands are alwaysUnboxed) and
 ||| Emit.idr (rendering/unboxing each operand) so there's one definition
 ||| of this correspondence, not two kept in sync by hand.
 export
 opArgTyFor : PrimType -> PrimFn arity -> PrimType
 opArgTyFor _ (Cast i _) = i
+opArgTyFor _ (LT i) = i
+opArgTyFor _ (LTE i) = i
+opArgTyFor _ (EQ i) = i
+opArgTyFor _ (GTE i) = i
+opArgTyFor _ (GT i) = i
 opArgTyFor ty _         = ty
 
-||| The Rep a PrimFn's result would have, if native-eligible. Comparisons
-||| are deliberately absent (always Boxed Bool in this increment).
+||| `opArgTyFor`, when the operand is read natively: an `Integer` or
+||| `String` comparison reads its operands Boxed.
+export
+nativeOpArgTy : PrimType -> PrimFn arity -> Maybe PrimType
+nativeOpArgTy ty op = ifNative (opArgTyFor ty op)
+
+cmpResult : PrimType -> Maybe PrimType
+cmpResult ty = if nativeEligible ty || boxedCmpEligible ty then Just Bits8Type else Nothing
+
+||| The Rep a PrimFn's result would have, if native-eligible. A comparison
+||| over a native-eligible type, `Integer` or `String` is a `Bits8` 0 or 1
+||| (`doc/native-type-inference.md`).
 export
 opResultRep : PrimFn arity -> Maybe PrimType
+opResultRep (LT ty) = cmpResult ty
+opResultRep (LTE ty) = cmpResult ty
+opResultRep (EQ ty) = cmpResult ty
+opResultRep (GTE ty) = cmpResult ty
+opResultRep (GT ty) = cmpResult ty
 opResultRep (Add ty) = ifNative ty
 opResultRep (Sub ty) = ifNative ty
 opResultRep (Mul ty) = ifNative ty

@@ -90,13 +90,15 @@ singleTypeFrom m p = case lookup p m of
 ||| to `nativeArgTypes` at every position it fills.
 opNativeUses : (p : LocalId) -> PrimType -> PrimFn arity -> Vect arity RCLocal -> SortedSet PrimType
 opNativeUses p ty op args =
-    fromList $ mapMaybe (\a => if a == RCLoc p then Just (opArgTyFor ty op) else Nothing) (toList args)
+    fromList $ mapMaybe (\a => if a == RCLoc p then nativeOpArgTy ty op else Nothing) (toList args)
 
 ||| Multi-id version of `opNativeUses`: every one of `tracked`'s own
 ||| contribution to the native-operand-type map, from this one `op`'s
 ||| own argument positions, in one pass instead of one call per id.
 opNativeUsesAll : SortedSet LocalId -> PrimType -> PrimFn arity -> Vect arity RCLocal -> SortedMap LocalId (SortedSet PrimType)
-opNativeUsesAll tracked ty op args = foldr (\a, acc => addTracked tracked a (opArgTyFor ty op) acc) empty (toList args)
+opNativeUsesAll tracked ty op args = case nativeOpArgTy ty op of
+    Just aty => foldr (\a, acc => addTracked tracked a aty acc) empty (toList args)
+    Nothing => empty
 
 ||| `p`'s native-operand contribution at native type `ty` (an `RLet`'s decided
 ||| `Rep`) if `value` is the `ROp` bound by that let, seeing through leading

@@ -547,6 +547,19 @@ mutual
             pure (S k) ) 0 args
         branchBody sink body tailPosition
 
+    ||| A comparison bound as a native `Bits8`: the condition `emitCmpCaseInto`
+    ||| branches on, as a value. Operands and their drops as there.
+    nativeCmpValue : EmitDeps (FC -> PrimFn 2 -> Vect 2 RCLocal -> List LocalId -> Core (String, List String))
+    nativeCmpValue fc op args postDrop = do
+        let ty = opArgTyFor Bits8Type op
+            boxedCmp = boxedCmpEligible ty
+        argsWithPending : Vect 2 (String, List String) <- if boxedCmp
+                              then traverseVect (boxOpArg fc) args
+                              else traverseVect (rcVarToNativeC (TPrim ty)) args
+        let argStrs = map fst argsWithPending
+            cond = if boxedCmp then boxedCmpExpr op argStrs else nativeCmpExpr op argStrs
+        pure ("(" ++ cond ++ ")", map idName postDrop ++ concatMap snd (toList argsWithPending))
+
     ||| Lower a fused comparison branch (see RCExp.idr's own doc comment
     ||| on RCmpCase and `nativeCmpExpr`): the comparison is a raw C `int`
     ||| condition (no heap allocation for the Bool it would otherwise be),
@@ -903,6 +916,11 @@ mutual
                                     (_, CFChar) => nativeCharRetExpr rawExpr
                                     _      => rawExpr
                  in pure (retExpr, map idName postDrop ++ boxedArgDrop)
+    emitNativeValue _ (ROp fc _ op@(LT _) args postDrop) = nativeCmpValue fc op args postDrop
+    emitNativeValue _ (ROp fc _ op@(LTE _) args postDrop) = nativeCmpValue fc op args postDrop
+    emitNativeValue _ (ROp fc _ op@(EQ _) args postDrop) = nativeCmpValue fc op args postDrop
+    emitNativeValue _ (ROp fc _ op@(GTE _) args postDrop) = nativeCmpValue fc op args postDrop
+    emitNativeValue _ (ROp fc _ op@(GT _) args postDrop) = nativeCmpValue fc op args postDrop
     emitNativeValue (TPrim ty) (ROp fc _ op args postDrop) = do
         argsWithPending <- traverseVect (\v => rcVarToNativeC (TPrim (opArgTyFor ty op)) v) args
         -- `postDrop` (same meaning as emitRC's boxed-ROp case, see its

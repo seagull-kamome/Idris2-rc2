@@ -427,9 +427,8 @@ structReturnPlan mergedToo defs =
 
 ||| How one tail of `body` bears on returning a native `Bits8` Bool:
 ||| `TailProducer` for a tail that is one by its own constant kind (a
-||| `B8` literal, a native `Bits8` local, a `Bits8` op; a comparison is
-||| never a bare tail, the front end wraps it in a `case` yielding the
-||| `B8` literals, doc/dual-abi.md); `TailCall g` for a saturated, non-lazy call to a function
+||| `B8` literal, a native `Bits8` local, a `Bits8` op, a comparison
+||| included); `TailCall g` for a saturated, non-lazy call to a function
 ||| of `arities`; `TailOther` for everything else, including an `Int`
 ||| literal, a crash, a Boxed local, and any call this table cannot
 ||| see saturated. Nothing is ever inferred from a consumer.
@@ -986,7 +985,7 @@ bareTailNativeReads var e =
     case ultimateTail e of
          ROp _ _ op args _ =>
              if vectElemRCLoc var args
-                then maybe empty (\rty => SortedSet.fromList [opArgTyFor rty op]) (opResultRep op)
+                then maybe empty (\aty => SortedSet.fromList [aty]) (opResultRep op >>= \rty => nativeOpArgTy rty op)
                 else empty
          _ => empty
   where

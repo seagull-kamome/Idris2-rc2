@@ -51,9 +51,10 @@ back up; it is not where the decision is made.
   Notably *not* `Integer`/`String`.
 - `opResultRep : PrimFn arity -> Maybe PrimType` -- the Rep a `PrimFn`'s
   result would have if native-eligible. Every arithmetic/bitwise op and
-  every `Double*` math function is covered; comparisons (`LT`/`GT`/
-  `EQ`/`LTE`/`GTE`) are **deliberately absent** here (see
-  "Comparisons are a separate mechanism" below).
+  every `Double*` math function is covered. A comparison (`LT`/`GT`/
+  `EQ`/`LTE`/`GTE`) is a `Bits8` 0 or 1 when its operand type is
+  native-eligible or `Integer`/`String` (see "A comparison's result as
+  a value" below); its operands keep their own type (`opArgTyFor`).
   `Cast i o` is the one case needing both types: the result is native
   only if *both* `i` and `o` are native-eligible (`nativeEligible i &&
   ifNative o`) -- casting *from* a non-native-eligible source (GMP
@@ -99,8 +100,8 @@ back up; it is not where the decision is made.
   "The `natives` set" below).
 - `cmpOpTy : CmpOp -> PrimType` (`RCExp.idr`) -- added alongside
   comparison/branch fusion (see below); the shared operand type of
-  `LT`/`GT`/`EQ`/`LTE`/`GTE`, which have no `opResultRep` entry of their
-  own. `CmpOp` pairs the op with an erased `IsCmp` proof, so `RCmpCase`
+  `LT`/`GT`/`EQ`/`LTE`/`GTE`, whose `opResultRep` is their result's
+  type (`Bits8`), not their operands'. `CmpOp` pairs the op with an erased `IsCmp` proof, so `RCmpCase`
   can only ever hold one of those five.
 
 ### `RCLocal.RCConst` -- literals skip `RLet` entirely
@@ -238,9 +239,9 @@ Two cases fill it:
 
 ## Bool-producing comparison results are `alwaysUnboxed`-equivalent
 
-A comparison that is *not* fused into an `RCmpCase` (operands of type
-`Integer`/`String`, or an unfusable shape) still produces a `Boxed`
-`Bool`: `idris2rc2_{lt,gt,eq,lte,gte}_<T>` in
+A comparison that is neither fused into an `RCmpCase` nor bound as a
+native `Bits8` (see "A comparison's result as a value" below) still
+produces a `Boxed` `Bool`: `idris2rc2_{lt,gt,eq,lte,gte}_<T>` in
 `support/rc2/idris2rc2_numeric.h` all end in `idris2rc2_mkBool(..)`, an
 `Int8`-tagged immediate (`mkBool = mkInt8`). `dup`/`drop`/`free` on it are
 no-ops, yet every `case` over the result used to start with a `drop`.
@@ -301,8 +302,7 @@ result as a native `Bits8` and the `case` on it needs no `drop`. On
 idris2-lsp the arm-start drops of `0`/`1` scrutinees went from 3,381 to
 2,633 and the native `Bits8` workers from 362 to 594. Evidence is still
 only from the producer: an `Int` `0` literal is not a `Bool`. A comparison
-primitive never needs a rule of its own as a tail, since the front end
-turns it into a `case` over the `B8` literals.
+primitive is a producer, a `Bits8` op (`opResultRep`).
 
 ### Typed-constant case scrutinees
 
@@ -462,6 +462,27 @@ operands are plain Boxed locals. The differences from the native case:
 The shape condition is still the one above (the comparison itself is the
 scrutinee of the two-way match); a `case` on a variable that was
 `let`-bound to the comparison earlier is not fused.
+
+### A comparison's result as a value
+
+A comparison that is not a `case` scrutinee is still a `Bits8` 0 or 1:
+`opResultRep` gives `Bits8` for one over a native-eligible type or
+`Integer`/`String` (`Types.cmpResult`). So a `let` bound to it is a native
+`Bits8` local, and a function whose tail is one returns a `Bits8`
+(`boolReturnPlan`, `doc/dual-abi.md`). Upstream's natHack produces these
+shapes: it makes `==` on `Nat` a bare `Integer` comparison, with no `case`
+around it.
+
+`Emit.nativeCmpValue` renders the value as `emitCmpCaseInto` renders the
+condition: `nativeCmpExpr` over native operands, `boxedCmpExpr`
+(`idris2rc2_<op>_<ty>_raw`) over Boxed `Integer`/`String` ones, whose
+`postDrop` runs after the statement that reads them. The operands keep
+their own type: `opArgTyFor` gives a comparison's operand type, and
+`nativeOpArgTy` is `Nothing` for an `Integer`/`String` one, so
+`NativeUse`, `DualABI.bareTailNativeReads` and Emit never read those
+natively. Upstream types the comparison `Int`; a native `Bits8` 0 or 1 read
+where an `Int` is expected has the same value, boxed or not
+(`doc/immediate-ints.md`). `Test205NativeCmpResult`.
 
 ### Merging nested comparisons (`Compiler.RC2.CmpMerge`)
 
