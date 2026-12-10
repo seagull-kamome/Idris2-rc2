@@ -49,7 +49,8 @@ jobs:
           plugin_marketplaces: 'https://github.com/anthropics/claude-code.git'
           plugins: 'code-review@claude-code-plugins'
           # Left to judge, the review may read a small diff alone instead of running the steps' agents.
-          prompt: '/code-review:code-review ${{ github.repository }}/pull/${{ github.event.pull_request.number }} --comment Follow every step as written, launching each agent it names, however small the change looks.'
+          # The session ends when its turn does, so an agent left running in the background never reports back.
+          prompt: '/code-review:code-review ${{ github.repository }}/pull/${{ github.event.pull_request.number }} --comment Follow every step as written, launching each agent it names, however small the change looks. Launch every agent in the foreground (never run_in_background) and wait for its result before going on to the next step.'
           # The action starts the inline comment server (step 9) only when the tool is allowed.
           claude_args: |
             --allowedTools "mcp__github_inline_comment__create_inline_comment,Task"
