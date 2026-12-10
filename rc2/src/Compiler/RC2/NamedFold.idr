@@ -48,17 +48,28 @@ foldConst op cs = if hugeShift op cs then Nothing else constFoldOp op cs >>= \c 
 
 ||| The branch a `case` on `c` takes, when it can be known: never when an
 ||| alternative is of another type than `c` (the representations disagree, and
-||| taking the default would be wrong).
+||| taking the default would be wrong), except an `Int` 0/1 on `Bool`
+||| alternatives (rc2/doc/named-fold.md, "An `Int` 0/1 as a `Bool`").
 export
 constAlt : Constant -> List NamedConstAlt -> Maybe NamedCExp -> Maybe NamedCExp
 constAlt WorldVal _ _ = Nothing
 constAlt c alts def =
-    if all (\(MkNConstAlt k _) => sameType c k) alts
-       then case find (\(MkNConstAlt k _) => k == c) alts of
+    let c' = asBool c in
+    if all (\(MkNConstAlt k _) => sameType c' k) alts
+       then case find (\(MkNConstAlt k _) => k == c') alts of
                  Just (MkNConstAlt _ b) => Just b
                  Nothing => def
        else Nothing
   where
+    isB8 : NamedConstAlt -> Bool
+    isB8 (MkNConstAlt (B8 _) _) = True
+    isB8 _ = False
+
+    asBool : Constant -> Constant
+    asBool (I 0) = if not (null alts) && all isB8 alts then B8 0 else I 0
+    asBool (I 1) = if not (null alts) && all isB8 alts then B8 1 else I 1
+    asBool k = k
+
     sameType : Constant -> Constant -> Bool
     sameType (I _) (I _) = True
     sameType (I8 _) (I8 _) = True

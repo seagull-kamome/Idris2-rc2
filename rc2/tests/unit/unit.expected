@@ -181,6 +181,8 @@ a case on a literal: 11
 no alternative: the default: 12
 no alternative and no default stays: (%case 5 [(%constcase 0 10)] Nothing)
 alternatives of another type stay: (%case 1 [(%constcase 1 11)] Just 12)
+an Int 0/1 on Bool alternatives: 11
+another Int on Bool alternatives stays: (%case 2 [(%constcase 1 11)] Just 12)
 the world is not substituted: (%let x %MkWorld (f [!x]))
 a string stays bound, an operation on it folds: (%let x "ab" (f [!x, "abab"]))
 a Double operation stays: (*Double [1.5, 2.0])
