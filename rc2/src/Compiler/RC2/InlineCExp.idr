@@ -11,6 +11,7 @@
 ||| This module was licensed by BSD3. see LICENSE file for detail.
 module Compiler.RC2.InlineCExp
 
+import Compiler.RC2.ArityRaiseCExp
 import Compiler.RC2.ConstFold
 import Compiler.RC2.MutualLoop
 import Compiler.RC2.NamedFold
@@ -62,17 +63,23 @@ record Eligible where
   constructor MkEligible
   params : List Name
   body : NamedCExp
+  ||| `Nothing`: every saturated call is inlined. `Just t`: only a call whose
+  ||| constructor arguments bring the body within `t` (`knownConBody`).
+  limit : Maybe Nat
 
 -- The bound for a body that became call-free only through its own
 -- Criterion A rewrite; `inlining.md`, "Eligibility: Criterion A".
 delegatingThreshold : Nat
 delegatingThreshold = 20
 
+callFreeThreshold : NamedCExp -> Nat
+callFreeThreshold orig = if isCallFree orig then smallBodyThreshold else delegatingThreshold
+
 -- `orig` is the body before, `b` the body after the callee's own rewrite.
 -- A function on a call cycle keeps a call to a cycle member, never in the
 -- map, so `b` is not call-free.
 smallCallFree : NamedCExp -> NamedCExp -> Bool
-smallCallFree orig b = isCallFree b && sizeOf b <= (if isCallFree orig then smallBodyThreshold else delegatingThreshold)
+smallCallFree orig b = isCallFree b && sizeOf b <= callFreeThreshold orig
 
 -- All-literal arguments with a `Double` among them would reach gcc as a
 -- constant expression it can reject under `-Werror=overflow`
@@ -162,8 +169,8 @@ copy _ e = pure e
 
 -- A non-atomic argument is bound by a `let` first, so it is evaluated
 -- once, before the body, as the call evaluated it.
-splice : {auto f : Ref Fresh Int} -> FC -> Eligible -> List NamedCExp -> Core NamedCExp
-splice fc (MkEligible ps b) args = go (zip ps args) empty
+spliceBound : {auto f : Ref Fresh Int} -> FC -> List (Name, NamedCExp) -> NamedCExp -> Core NamedCExp
+spliceBound fc binds b = go binds empty
   where
     atomic : NamedCExp -> Bool
     atomic (NmLocal _ _) = True
@@ -179,6 +186,41 @@ splice fc (MkEligible ps b) args = go (zip ps args) empty
            else do
              x <- fresh "rc2inlArg"
              NmLet fc x a <$> go rest (insert p (NmLocal fc x) env)
+
+splice : {auto f : Ref Fresh Int} -> FC -> Eligible -> List NamedCExp -> Core NamedCExp
+splice fc e args = spliceBound fc (zip e.params args) e.body
+
+||| What a call takes of `body` when its constructor arguments decide the
+||| leading `case`s on parameters: that alternative's body, its fields bound
+||| to the constructor's arguments, the parameters so decided, and the size of
+||| the constructors the call no longer builds (`inlining.md`, "Constructor
+||| arguments").
+record KnownCon where
+  constructor MkKnownCon
+  taken : NamedCExp
+  fields : List (Name, NamedCExp)
+  decided : List Name
+  saved : Nat
+
+knownConBody : SortedMap Name NamedCExp -> NamedCExp -> KnownCon
+knownConBody args e@(NmConCase _ (NmLocal _ p) alts _) = case lookup p args of
+    Just (NmCon _ n _ _ fs) =>
+        case find (\(MkNConAlt n' _ _ as _) => n' == n && length as == length fs) alts of
+             Just (MkNConAlt _ _ _ as b) =>
+                 let k = knownConBody args b
+                 in MkKnownCon k.taken (zip as fs ++ k.fields) (p :: k.decided) (1 + length fs + k.saved)
+             Nothing => MkKnownCon e [] [] 0
+    _ => MkKnownCon e [] [] 0
+knownConBody _ e = MkKnownCon e [] [] 0
+
+-- A decided parameter the taken alternative still reads would need its
+-- constructor built after all, its fields then evaluated twice.
+spliceKnown : {auto f : Ref Fresh Int} -> FC -> Nat -> Eligible -> List NamedCExp -> Maybe (Core NamedCExp)
+spliceKnown fc t e args =
+    let k = knownConBody (fromList (zip e.params args)) e.body
+    in if k.saved > 0 && sizeOf k.taken <= t + k.saved && all (\p => uses p k.taken == 0) k.decided
+          then Just (spliceBound fc (filter (\(p, _) => not (elem p k.decided)) (zip e.params args) ++ k.fields) k.taken)
+          else Nothing
 
 -------------------------------------------------------------------------------
 -- The rewrite
@@ -213,7 +255,9 @@ mutual
   callTo : {auto f : Ref Fresh Int} -> SortedMap Name Eligible -> FC -> Name -> List NamedCExp -> NamedCExp -> Core NamedCExp
   callTo elig fc n args orig = case lookup n elig of
       Just e => if length (params e) == length args && not (allLiteralArgs args)
-                   then splice fc e args
+                   then case limit e of
+                             Nothing => splice fc e args
+                             Just t => fromMaybe (pure orig) (spliceKnown fc t e args)
                    else pure orig
       Nothing => pure orig
 
@@ -481,6 +525,9 @@ inlineCExp limit constFold keep main defs = do
             d' <- rewriteDef elig d
             let elig' = case d' of
                              MkNmFun args b => if smallCallFree (origBody d) b || contains n single || smallWithCalls limit cyclic n args b
-                                                  then insert n (MkEligible args b) elig else elig
+                                                  then insert n (MkEligible args b Nothing) elig
+                                                  else if isCallFree b
+                                                          then insert n (MkEligible args b (Just (callFreeThreshold (origBody d)))) elig
+                                                          else elig
                              _ => elig
             rewriteAll limit cyclic defOf single elig' (insert n d' done) ns

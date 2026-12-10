@@ -141,6 +141,7 @@ raiseTails _ _ _ e = e
 mutual
   ||| Occurrences of the local `x` in `e` (not minding shadowing; a
   ||| rebinding of `x` makes `moveInto` give up anyway).
+  export
   uses : Name -> NamedCExp -> Nat
   uses x (NmLocal _ y) = if x == y then 1 else 0
   uses x (NmLam _ _ b) = uses x b

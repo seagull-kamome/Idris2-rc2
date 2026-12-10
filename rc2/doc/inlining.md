@@ -171,6 +171,44 @@ to 5.28 s (-1.7%), `base` 68.5 s to 67.4 s (-1.5%), more than the instructions, 
 `bigCalls`, over the bound, stays a call; `pick` (forces its `Lazy` default) is spliced and two
 of its callers' `delay`s go; the output is the same with `noinlinecalls`.
 
+## Constructor arguments (2026-12-10)
+
+Criterion A judges a callee once, for all its calls. A function that takes its argument apart
+(`inBounds (MkCoord x y) = x >= 0 && x < 80 && y >= 0 && y < 22`) and is a little over the bound
+stayed a call even where the caller passes a constructor (`inBounds (MkCoord x y)`), although
+there the `case` goes and so does the constructor the caller builds only to pass it. lambda-rogue's
+`inBounds` is 23 after its own rewrite, over the `delegatingThreshold` of 20 (its `>=` and `<` were
+calls before), and has six callers, so Criterion B does not take it either.
+
+A call-free callee over its bound now enters the map with that bound (`Eligible.limit`), and each
+call to it is judged where it is (`spliceKnown`). `knownConBody` follows the callee's leading
+`case`s on parameters whose argument is a constructor with a matching alternative, through the
+alternative taken, so both arguments of `within (MkCoord x y) (MkCoord w h)` count. The call is
+inlined when at least one `case` is decided this way and the taken body is within the bound plus
+what the call no longer builds: one per constructor and one per field (GHC's argument discount,
+measured here in the same nodes as `sizeOf`). `inBounds` at a constructor call is 21 - 3 = 18.
+
+Only the taken alternative is spliced: its fields are bound to the constructor's arguments (by a
+`let` when not atomic, so each is still evaluated once, as `splice` binds an argument), and the
+decided parameter is not bound at all, so no constructor is built. If the taken alternative still
+reads the decided parameter (`orOrigin c@(MkCoord x y)`), the constructor would have to be built
+after all, with its fields evaluated a second time, so such a call is left to the bound alone.
+A call that passes a variable is left as it is.
+
+lambda-rogue: three of `inBounds`'s six calls pass a constructor and are inlined, the other three
+pass a variable (`target`, `c`); the final IR goes from 89,367 to 89,415 lines.
+`rc2-norepl` has no such call: its final IR (566,483 lines, 11,775 definitions) and its
+compile time do not change. lambda-rogue's `PerfTest`, mean of five runs:
+
+| | before | after | |
+|---|---|---|---|
+| `step` | 369,162 ns | 351,611 ns | -4.8% |
+| `step (generated, survivable)` | 437,595 ns | 410,952 ns | -6.1% |
+| `step+render (initial FOV)` | 1,676,839 ns | 1,606,368 ns | -4.2% |
+| `generate level (depth 10)` | 1,781,988 ns | 1,715,140 ns | -3.8% |
+
+The rendering-only lines move within 1%. `Test206InlineConArg`.
+
 ## The `allLiteralArgs` guard
 
 A call whose arguments are *all* bare `NmPrimVal` literals, at least one
