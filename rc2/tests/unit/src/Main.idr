@@ -8,9 +8,12 @@ module Main
 -- over its result has no use for an alternative with more fields: `structCase` leaves it out, and
 -- `structSites` (`DualABI`, the pass that rewrites such a `case`) builds its case with it. `namedFold` is given the
 -- shapes the inlining does not make: a name hidden by a lambda, a `let` or an alternative, and constants it
--- must not fold. Run by `run.sh`; the output is compared with `unit.expected`.
+-- must not fold. `contextSites` (`ClosureCtx`) is given a wrapper, which no body reaching it has today: its
+-- rewrite walks every child, so a self call under one must make the function ineligible. Run by `run.sh`;
+-- the output is compared with `unit.expected`.
 
 import Refs
+import Compiler.RC2.ClosureCtx
 import Compiler.RC2.CmpMerge
 import Compiler.RC2.DualABI
 import Compiler.RC2.NamedFold
@@ -191,3 +194,13 @@ main = do
   fold "a Double operation stays" (NmOp fc (Mul DoubleType) [NmPrimVal fc (Db 1.5), NmPrimVal fc (Db 2.0)])
   fold "past 2^256 stays" (NmOp fc (Mul IntegerType) [NmPrimVal fc (BI 1606938044258990275541962092341162602522202993782792835301376), NmPrimVal fc (BI 1606938044258990275541962092341162602522202993782792835301376)])
   fold "a shift past 256 bits stays" (NmOp fc (ShiftL IntegerType) [NmPrimVal fc (BI 1), NmPrimVal fc (BI 300)])
+
+  putStrLn "-- contextSites: parameter 1 of f is the context"
+  let f = UN (Basic "f")
+      self = \x => RAppName EmptyFC Nothing f [local 0, local x]
+      ctx : String -> RCExp -> IO ()
+      ctx = \name, e => putStrLn (name ++ ": " ++ maybe "ineligible" (\s => "eligible, " ++ show (length (SortedMap.toList s)) ++ " site(s)") (contextSites f 1 (MkLocalId 1) empty e))
+  ctx "a self call passing the context" (self 1)
+  ctx "a self call passing another local" (self 2)
+  ctx "a self call passing the context, under a drop" (RDrop EmptyFC [MkLocalId 3] (self 1))
+  ctx "a self call passing another local, under a drop" (RDrop EmptyFC [MkLocalId 3] (self 2))

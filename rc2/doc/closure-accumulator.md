@@ -132,6 +132,14 @@ The pass runs right after TRMC, still before RC. It needs:
 - self tail calls not yet turned into loops (Loop conversion runs after
   RC).
 
+So no wrapper node (`RDrop`, `RLoop`, `RJoin`, ...) is in a body yet. The
+check (`contextSites`) walks only `let`, the three kinds of `case` and
+nodes with no children, and finds `f` ineligible at any other node with
+children; the rewrite (`rewriteBody`) walks every child
+(`traverseChildren`). Were the pass moved after RC, a function with a
+wrapper in its body is then left as it is, instead of rewritten where
+nothing checked it.
+
 ## Folding `apply id [res]`
 
 For `sortBy`, `k` is the constant closure `id`. The design expected

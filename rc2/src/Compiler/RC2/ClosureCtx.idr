@@ -74,6 +74,11 @@ mentions c = mentionsLocal (RCLoc c)
 ||| extended at self tail calls, passed unchanged at self tail calls,
 ||| applied at most once per path and never after that. Returns the
 ||| extension sites (their let-bound partials) on success.
+|||
+||| A node with children it does not walk (a wrapper such as `RDrop`)
+||| makes `f` ineligible: `rewriteBody` walks every child, and would
+||| otherwise rewrite a self call no check here has seen.
+export
 contextSites : Name -> Nat -> LocalId -> SortedMap Name Extender -> RCExp -> Maybe (SortedMap LocalId (Name, List RCLocal))
 contextSites f j c exts body = go empty body
   where
@@ -121,7 +126,7 @@ contextSites f j c exts body = go empty body
         if sc == RCLoc c then Nothing
         else foldl (\acc, (MkRConstAlt _ b) => mergeLeft <$> acc <*> go pending b)
                    (maybe (pure empty) (go pending) mDef) alts
-    go _ e = if mentions c e then Nothing else pure empty
+    go _ e = if null (children e) && not (mentions c e) then pure empty else Nothing
 
 -------------------------------------------------------------------------------
 -- Rewriting
@@ -176,14 +181,8 @@ rewriteBody f f' j c k exts sites mode = go
                                     fill fc last (RCLoc v) (RAppName fc Nothing f' (args' ++ [RCLoc res, RCLoc v]))
             _ => pure e
     go e@(RApp fc Nothing (RCLoc c') (a ::: [])) = if c' == c then applied fc a else pure e
-    go (RCmpCase fc op args pd t e) = RCmpCase fc op args pd <$> go t <*> go e
-    go (RConCase {ne} fc sc alts mDef) =
-        (\(alts' ** d' ** ne') => RConCase {ne = ne'} fc sc alts' d')
-          <$> traverseCase @{Applicative.CORE} (\(MkRConAlt n ci tag as b) => MkRConAlt n ci tag as <$> go b) go alts mDef ne
-    go (RConstCase {ne} fc sc alts mDef) =
-        (\(alts' ** d' ** ne') => RConstCase {ne = ne'} fc sc alts' d')
-          <$> traverseCase @{Applicative.CORE} (\(MkRConstAlt cv b) => MkRConstAlt cv <$> go b) go alts mDef ne
-    go e = pure e
+    -- `contextSites` has walked every node with children in an eligible body.
+    go e = traverseChildren @{Applicative.CORE} go e
 
 -------------------------------------------------------------------------------
 -- Whole program

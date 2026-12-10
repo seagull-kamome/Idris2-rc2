@@ -188,3 +188,8 @@ a string stays bound, an operation on it folds: (%let x "ab" (f [!x, "abab"]))
 a Double operation stays: (*Double [1.5, 2.0])
 past 2^256 stays: (*Integer [1606938044258990275541962092341162602522202993782792835301376, 1606938044258990275541962092341162602522202993782792835301376])
 a shift past 256 bits stays: (shl Integer [1, 300])
+-- contextSites: parameter 1 of f is the context
+a self call passing the context: eligible, 0 site(s)
+a self call passing another local: ineligible
+a self call passing the context, under a drop: ineligible
+a self call passing another local, under a drop: ineligible
