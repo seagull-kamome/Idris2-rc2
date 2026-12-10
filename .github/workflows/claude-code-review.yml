@@ -54,9 +54,6 @@ jobs:
           # The action starts the inline comment server (step 9) only when the tool is allowed.
           claude_args: |
             --allowedTools "mcp__github_inline_comment__create_inline_comment,Task"
-          # Temporary: the log shows the session, to see where the review stops. The repository
-          # is public, so remove this once that is known.
-          show_full_output: true
           # See https://github.com/anthropics/claude-code-action/blob/main/docs/usage.md
           # or https://code.claude.com/docs/en/cli-reference for available options
 
