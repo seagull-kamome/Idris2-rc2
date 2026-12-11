@@ -89,6 +89,7 @@ fine-grained per-function/per-node control.
 | `nofwdalias` | `Compiler.RC2.FwdAlias`: a function that only calls another with its own parameters, in order, stays, and so does every closure that names it. See `fwd-alias.md`. |
 | `noconstalias` | `Compiler.RC2.DeadVars`'s removal of `let x = <constant>` and of the `dup`/`drop` of `x` (the constant is read in its place). See `dead-vars.md`, "Constant aliases". |
 | `noreusenested` | `Compiler.RC2.Reuse`'s search for a same-name constructor inside the *value* of a `let` (a `case`/`let` tree) when the body claims nothing; with it the reuse pass behaves as before (`doc/reuse-analysis.md`, "Nested let values"). |
+| `nodropspec` | `Compiler.RC2.Reuse`'s offer on a scrutinee whose fields all move out of an alternative that builds no constructor of the same name; with it such a scrutinee is taken apart with a `dup` of each field and a `drop` of the cell, as before (`doc/reuse-analysis.md`, "Unpacking a unique scrutinee"). |
 | `noreuserecheck` | `Compiler.RC2.Reuse.recheckReuse`, the pass after `DualABI` that gives a dead offer (released up front because an inner offer once claimed its constructor) a claim again when `DualABI`'s struct return removed the inner claim; with it the reuse result stays as `Reuse` left it (`doc/reuse-analysis.md`, "Re-checking dead offers after DualABI"). |
 
 Directives that look like they belong on this list but don't:

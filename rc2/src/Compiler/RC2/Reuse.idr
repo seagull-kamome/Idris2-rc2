@@ -120,19 +120,19 @@ tryConsume nested target sc e =
 ||| treatment, with no scrutinee of their own to offer). See
 ||| `doc/reuse-analysis.md`'s "Algorithm" for the full protocol.
 export
-resolveReuse : (nested : Bool) -> (imm : SortedSet RCLocal) -> RCExp -> RCExp
-resolveReuse nested imm (RLet fc var rep value body) =
-    RLet fc var rep (resolveReuse nested imm value) (resolveReuse nested imm body)
-resolveReuse nested imm (RDup fc v extra body) = RDup fc v extra (resolveReuse nested imm body)
-resolveReuse nested imm (RDrop fc vs body) = RDrop fc vs (resolveReuse nested imm body)
-resolveReuse nested imm (RFree fc v body) = RFree fc v (resolveReuse nested imm body)
-resolveReuse nested imm (RReleaseReuse fc v body) = RReleaseReuse fc v (resolveReuse nested imm body)
+resolveReuse : (nested : Bool) -> (unpack : Bool) -> (imm : SortedSet RCLocal) -> RCExp -> RCExp
+resolveReuse nested unpack imm (RLet fc var rep value body) =
+    RLet fc var rep (resolveReuse nested unpack imm value) (resolveReuse nested unpack imm body)
+resolveReuse nested unpack imm (RDup fc v extra body) = RDup fc v extra (resolveReuse nested unpack imm body)
+resolveReuse nested unpack imm (RDrop fc vs body) = RDrop fc vs (resolveReuse nested unpack imm body)
+resolveReuse nested unpack imm (RFree fc v body) = RFree fc v (resolveReuse nested unpack imm body)
+resolveReuse nested unpack imm (RReleaseReuse fc v body) = RReleaseReuse fc v (resolveReuse nested unpack imm body)
 -- Without this, a memoized CAF body keeps `annotate`'s drops with none
 -- of the field dups this pass owes them (doc/caf-memoization.md,
 -- "Limitations").
-resolveReuse nested imm (RMemoize fc n rep body) = RMemoize fc n rep (resolveReuse nested imm body)
-resolveReuse nested imm (RConCase {ne} fc sc alts mDef) =
-    RConCase {ne = nonEmptyMap ne} fc sc (map (resolveAlt sc) alts) (map (resolveReuse nested imm) mDef)
+resolveReuse nested unpack imm (RMemoize fc n rep body) = RMemoize fc n rep (resolveReuse nested unpack imm body)
+resolveReuse nested unpack imm (RConCase {ne} fc sc alts mDef) =
+    RConCase {ne = nonEmptyMap ne} fc sc (map (resolveAlt sc) alts) (map (resolveReuse nested unpack imm) mDef)
   where
     ||| Eligible when `sc` dies in its own peeled drop list, its shape
     ||| isn't erased (NIL/NOTHING/ZERO/UNIT), and the body goes on to
@@ -141,7 +141,7 @@ resolveReuse nested imm (RConCase {ne} fc sc alts mDef) =
     ||| dropOnUnique".
     resolveAlt : RCLocal -> RConAlt -> RConAlt
     resolveAlt sc (MkRConAlt name ci tag args body) =
-        let body1 = resolveReuse nested imm body
+        let body1 = resolveReuse nested unpack imm body
             -- A field-less alternative has no cell worth reusing, and its
             -- scrutinee may not be a cell at all: a folded constant
             -- holds such a constructor as a tagged pointer (RCEmptyCon).
@@ -172,16 +172,27 @@ resolveReuse nested imm (RConCase {ne} fc sc alts mDef) =
                        conArgsRC = filter (\i => not (contains (RCLoc i) imm)) args
                        dupOnSurvive = conArgsRC \\ dropped
                        outerDrop = dropped \\ args
-                   in MkRConAlt name ci tag args
-                        (foldr (\v, acc => RDup emptyFC v 0 acc) (rewrapDrop outerDrop inner) dupOnSurvive)
-resolveReuse nested imm (RConstCase {ne} fc sc alts mDef) =
-    RConstCase {ne = nonEmptyMap ne} fc sc (map resolveConstAlt alts) (map (resolveReuse nested imm) mDef)
+                       plain = MkRConAlt name ci tag args
+                                 (foldr (\v, acc => RDup emptyFC v 0 acc) (rewrapDrop outerDrop inner) dupOnSurvive)
+                       -- Only when every field moves out: a field dropped here would
+                       -- need its own drop on the unique path. #307 offered that case
+                       -- too and lost (doc/reuse-analysis.md, "Unpacking a unique
+                       -- scrutinee").
+                       moves = unpack && not erased && not (null conArgsRC) && dupOnSurvive == conArgsRC
+                   in case (moves, idOf sc >>= \i => if elem i dropped then Just i else Nothing) of
+                           (True, Just scId) =>
+                               MkRConAlt name ci tag args
+                                 (rewrapDrop (outerDrop \\ [scId])
+                                    (RReuseOffer emptyFC scId dupOnSurvive [] (RReleaseReuse emptyFC scId inner)))
+                           _ => plain
+resolveReuse nested unpack imm (RConstCase {ne} fc sc alts mDef) =
+    RConstCase {ne = nonEmptyMap ne} fc sc (map resolveConstAlt alts) (map (resolveReuse nested unpack imm) mDef)
   where
     resolveConstAlt : RConstAlt -> RConstAlt
-    resolveConstAlt (MkRConstAlt c body) = MkRConstAlt c (resolveReuse nested imm body)
-resolveReuse nested imm (RCmpCase fc op args pd t f) =
-    RCmpCase fc op args pd (resolveReuse nested imm t) (resolveReuse nested imm f)
-resolveReuse _ _ e = e
+    resolveConstAlt (MkRConstAlt c body) = MkRConstAlt c (resolveReuse nested unpack imm body)
+resolveReuse nested unpack imm (RCmpCase fc op args pd t f) =
+    RCmpCase fc op args pd (resolveReuse nested unpack imm t) (resolveReuse nested unpack imm f)
+resolveReuse _ _ _ e = e
 
 ||| Re-resolve offers that `resolveReuse` released up front because an
 ||| inner offer had already claimed the only same-name constructor, and

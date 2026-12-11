@@ -443,9 +443,49 @@ mutual
           stWithArgs = foldl bind st alt.args
       in walk dn stWithArgs alt.altBody
 
+||| The params of every `join` and the args of every `jump` in `e`, by label.
+joinsAndJumps : RCExp -> (List (String, List Int), List (String, List RCLocal))
+                -> (List (String, List Int), List (String, List RCLocal))
+joinsAndJumps (RLetIn _ _ value body) acc = joinsAndJumps body (joinsAndJumps value acc)
+joinsAndJumps (RCmp _ _ _ t f) acc = joinsAndJumps f (joinsAndJumps t acc)
+joinsAndJumps (RConCaseNode _ alts mDef) acc =
+    let acc' = foldl (\a, alt => joinsAndJumps alt.altBody a) acc alts
+    in maybe acc' (\d => joinsAndJumps d acc') mDef
+joinsAndJumps (RConstCaseNode _ alts mDef) acc =
+    let acc' = foldl (\a, alt => joinsAndJumps alt.altBody a) acc alts
+    in maybe acc' (\d => joinsAndJumps d acc') mDef
+joinsAndJumps (RDupNode _ _ b) acc = joinsAndJumps b acc
+joinsAndJumps (RDropNode _ b) acc = joinsAndJumps b acc
+joinsAndJumps (RFreeNode _ b) acc = joinsAndJumps b acc
+joinsAndJumps (RReleaseReuseNode _ b) acc = joinsAndJumps b acc
+joinsAndJumps (RReuseOfferNode _ _ _ b) acc = joinsAndJumps b acc
+joinsAndJumps (RLoopNode _ _ _ b) acc = joinsAndJumps b acc
+joinsAndJumps (RJoinNode l ps s b) acc =
+    let (joins, jumps) = joinsAndJumps b (joinsAndJumps s acc)
+    in ((l, map fst ps) :: joins, jumps)
+joinsAndJumps (RJumpNode l args) (joins, jumps) = (joins, (l, args) :: jumps)
+joinsAndJumps (RMemoizeNode _ _ b) acc = joinsAndJumps b acc
+joinsAndJumps _ acc = acc
+
+||| `u` and the locals a `jump` passes in the place of a `join` param in it:
+||| the jump only copies the immediate, so it is one too even where nothing
+||| but that param is ever scrutinised.
+throughJumps : List (String, List Int) -> List (String, List RCLocal) -> SortedSet Int -> SortedSet Int
+throughJumps joins jumps u =
+    let u' = foldl add u jumps in if u' == u then u else throughJumps joins jumps u'
+  where
+    add : SortedSet Int -> (String, List RCLocal) -> SortedSet Int
+    add s (l, args) = case lookup l joins of
+        Nothing => s
+        Just ps => foldl (\s', (p, a) => case a of
+                                              RVar v => if contains p s' then insert v s' else s'
+                                              _ => s') s (zip ps args)
+
 seedImmediates : RCExp -> OwnState -> OwnState
 seedImmediates body st =
-    foldl (\s, i => insert i (owning immediateRefs) s) st (Prelude.toList (uCaseLocals empty body))
+    let (joins, jumps) = joinsAndJumps body ([], [])
+        u = throughJumps joins jumps (uCaseLocals empty body)
+    in foldl (\s, i => insert i (owning immediateRefs) s) st (Prelude.toList u)
 
 ||| One `def`'s own anomalies, starting from its own `args=[...]`
 ||| (`Boxed` args get an initial live count of 1; a `RCErrorDef`/

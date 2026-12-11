@@ -522,6 +522,95 @@ inside a case on the same-name parent (`chain (chain acc)`, 30,000,000
 rounds, single-threaded, 5 alternating runs): 2.03 s -> 1.58 s (-22%),
 same output.
 
+## Unpacking a unique scrutinee
+
+An alternative that takes its scrutinee apart without building a
+constructor of the same name used to get no offer. Its fields were
+`dup`'d and the scrutinee was dropped. When the scrutinee is unique, that
+`drop` runs `teardown`, which gives back each field's reference one by
+one. The fields were only just `dup`'d, so none of them is freed.
+
+`resolveAlt` now also offers such a scrutinee, as a dead offer
+(`reuseOffer sc dupOnShared=fields` with `releaseReuse sc` right after),
+when three things hold:
+
+- the scrutinee dies in the alternative's own drop list;
+- the alternative has fields that are not always-unboxed (`conArgsRC`);
+- every one of those fields survives.
+
+On the unique path, the fields take the cell's references and only the
+shell is freed. On the shared path, it is the `dup`s and the `drop` of
+before. `nodropspec` turns it off.
+
+The third condition keeps it small: where every field survives, the
+unique path has nothing to drop. Two earlier attempts lost:
+
+- **#307 (2026-11-11).** Offered every alternative with a surviving
+  field. A field dropped in the alternative then needs a `dropOnUnique`
+  on the unique path. The compiler grew 19% and prelude's build took
+  2.7% longer, for 0.6% fewer instructions.
+- **#323 (2026-11-14).** Lowered each offer to a call into the runtime
+  (`idris2rc2_unpackDrop`). Instructions went up 16%.
+
+Why #307 lost was not isolated. The compiler has changed much since
+then, and #307 also paid the out-of-line `NULL` call of `releaseReuse`
+on every shared path, which this change measured to be large (below).
+Here the shared path pays one load, compare and branch more than before.
+
+Whether a scrutinee is unique was found to be close to a property of the
+place, not of the run. This was counted with a hand-edited C that
+counted each place's unique and shared outcomes:
+
+- **lambda-rogue, 300 turns.** The places split into always-unique ones
+  (the cells and `Coord`s of the lists the field-of-view code builds and
+  consumes) and always-shared ones (`Data.Vect.index` walking the map).
+- **prelude's build.** 15% of the outcomes were unique. Of the 1,871
+  places reached, 506 were always unique (3.3 M outcomes), 1,267 always
+  shared (29.8 M) and 98 mixed (9.2 M).
+
+So the places could be chosen statically, leaving out the always-shared
+ones. These are what still costs: `BenchConstConFold` below, and most of
+the growth of the executable. Not done yet (`TODO.md`).
+
+Measured with the branch's compiler, off (`nodropspec`) vs. on:
+
+| | off | on |
+| --- | ---: | ---: |
+| lambda-rogue `step` 300 turns, instructions | 937.5 M | 818.5 M (-12.7%) |
+| prelude built by rc2-norepl, instructions | 26.46 G | 25.33 G (-4.3%) |
+| prelude, best of 5 | 4.393 s | 4.198 s (-4.4%) |
+| base, best of 5 | 56.01 s | 53.37 s (-4.7%) |
+| rc2-norepl executable | 17.13 MB | 17.94 MB (+4.7%) |
+| rc2-norepl build (one run) | 401 s | 424 s |
+
+The TTC of prelude and base are the same with either compiler, and
+lambda-rogue's output and maximum resident size are unchanged.
+
+These figures include the `NULL` test of `releaseReuse` (the addendum
+"`releaseReuse` frees the shell directly" below). Without it, the
+shared path of every offer called the allocator with `NULL`. That left
+prelude's build at -1.5% instructions and its time unchanged.
+
+Of the benchmarks (`rc2/tests/bench`, best of 3, same output), the list
+ones gain:
+
+- `BenchListAppend` -6.9%
+- `BenchListChurn` -4.2%
+- `BenchListFuse` -8.5%
+
+One loses: `BenchConstConFold` +14.6% (185 ms to 212 ms). It walks an
+immortal static list of ten cells three million times. Every one of the
+thirty million cells is shared, so all it gets is the test. The others
+are within the noise.
+
+`rcexpr-lint` needed one fix for this. An always-unboxed field read
+after the shell is released is fine, but the lint knew such a field only
+when a `u:` case scrutinised it directly. In `Data.String.ltrim`'s with
+block, the field instead reaches that case as a `jump` argument. That is
+because the offer changed what `JoinPoints` shares. The lint now carries
+the mark from a `join` parameter back to the `jump` arguments in its
+place.
+
 ## Files
 
 - `rc2/src/Compiler/RC2/Reuse.idr` -- the pass itself (new module).
@@ -559,9 +648,13 @@ same output.
 `RReleaseReuse` used to lower to `idris2rc2_dropReuseConstructor`, which
 went through `idris2rc2_rc_release` (an atomic `fetch_sub` once the
 program is multi-threaded) before the `free`. It now lowers to the
-`static inline idris2rc2_releaseReuse` in `idris2rc2_rt.h`, which is just
-`free(c)` (`free(NULL)` is a defined no-op, so the common shared path
-pays no call and no branch). The old out-of-line
+`static inline idris2rc2_releaseReuse` in `idris2rc2_rt.h`, which gives
+the shell back to the allocator (`idris2rc2_cellFree`) when it is not
+NULL. The test is in the inline part: `idris2rc2_cellFree` is out of
+line, and calling it with NULL on the shared path cost
+`BenchConstConFold`, whose list is an immortal static and so always
+shared, 234 ms against 211 ms once the offers of "Unpacking a unique
+scrutinee" reached it. The old out-of-line
 `idris2rc2_dropReuseConstructor` symbol was removed (the compiler is under
 development; generated C is not kept binary-compatible).
 

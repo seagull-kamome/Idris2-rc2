@@ -115,11 +115,11 @@ immOf on body = if on then typedConstScrutinees body else empty
 ||| annotate are both fully done (it relies on `annotate`'s own RDrop
 ||| lists -- see its own module note), on each definition's body
 ||| independently -- reuse offers never cross a function boundary.
-applyReuse : (nested : Bool) -> (fieldCase : Bool) -> RCDef -> RCDef
-applyReuse nested fc (MkRCFun args retRep isWorker body) = MkRCFun args retRep isWorker (resolveReuse nested (immOf fc body) body)
-applyReuse nested fc (MkRCError body) = MkRCError (resolveReuse nested (immOf fc body) body)
-applyReuse _ _ d@(MkRCCon _ _ _) = d
-applyReuse _ _ d@(MkRCForeign _ _ _) = d
+applyReuse : (nested : Bool) -> (unpack : Bool) -> (fieldCase : Bool) -> RCDef -> RCDef
+applyReuse nested unpack fc (MkRCFun args retRep isWorker body) = MkRCFun args retRep isWorker (resolveReuse nested unpack (immOf fc body) body)
+applyReuse nested unpack fc (MkRCError body) = MkRCError (resolveReuse nested unpack (immOf fc body) body)
+applyReuse _ _ _ d@(MkRCCon _ _ _) = d
+applyReuse _ _ _ d@(MkRCForeign _ _ _) = d
 
 ||| Callees of at most this many `RCExp` nodes are spliced at every call site
 ||| in the early inline (`--directive notinyinline` turns it off).
@@ -385,7 +385,7 @@ toRCDefs strict directives incremental roots thunks preFolded = do
                 traverse (\(n, d) => do
                   d1 <- toRCDefPostFold (not (stageOff NoBoolCase directives)) d
                   let fieldCase = not (stageOff NoBoolCase directives) && not (stageOff NoBoolField directives) && not (maybe False closed strict)
-                  let d2 = applyReuse (not (stageOff NoReuseNested directives)) fieldCase d1
+                  let d2 = applyReuse (not (stageOff NoReuseNested directives)) (not (stageOff NoDropSpec directives)) fieldCase d1
                   d3 <- if stageOff NoConAltNative directives then pure d2 else applyConAltNative strict fieldCase d2
                   pure (n, d3)) memoized
     (merged, noPromotes, strictML) <- if stageOff NoMutualLoop directives then pure (reused, SortedMap.empty, strict) else logTime 2 "rc2: Mutual loop" $ applyMutualLoop strict reused
