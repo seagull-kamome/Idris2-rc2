@@ -47,8 +47,10 @@ static inline void idris2rc2_releaseReuse(IDRIS2RC2_Constructor *c) {
     IDRIS2RC2_VERIFY(c->header.rc == 1, "reuse shell refCount %d",
                      (int)c->header.rc);
 #endif
-  // idris2rc2_cellFree accepts NULL, so there is no NULL branch on the shared path.
-  idris2rc2_cellFree(c);
+  // Tested here although idris2rc2_cellFree accepts NULL: it is out of
+  // line, and the shared path of every offer would pay the call.
+  if (c)
+    idris2rc2_cellFree(c);
 }
 
 IDRIS2RC2_Value *idris2rc2_applyClosure(IDRIS2RC2_Value *closure, IDRIS2RC2_Value *arg);
