@@ -157,6 +157,16 @@ normalisation, or to compare tails up to the order of their refcount
 operations. Neither was tried: the gain it could win back is the -0.67% of
 text of #389 at most, which later passes already made smaller.
 
+The second was bounded on 2026-12-11 (rc2-norepl, master 05669611, the rule
+above unchanged). Of the 40,495 join point candidates left after the current
+grouping, each regrouped with every `dup`/`drop` run and `postDrop` list
+sorted by where its locals first appear elsewhere, 9 more copies join (483
+to 492, one copy at each of 9 places). With every `dup`/`drop` and `postDrop`
+ignored, 86 more join (569): most tails that differ only in refcount
+operations differ in which locals, how many `dup`s, or on which side of a node
+they sit, which no reordering makes equal. Not pursued (`TODO.md` has the
+method).
+
 ## Common dups
 
 In the same sweep, a `dup` of a local bound outside a `case` that opens
