@@ -552,10 +552,18 @@ unique path has nothing to drop. Two earlier attempts lost:
 - **#323 (2026-11-14).** Lowered each offer to a call into the runtime
   (`idris2rc2_unpackDrop`). Instructions went up 16%.
 
-Why #307 lost was not isolated. The compiler has changed much since
-then, and #307 also paid the out-of-line `NULL` call of `releaseReuse`
-on every shared path, which this change measured to be large (below).
-Here the shared path pays one load, compare and branch more than before.
+#307 also paid the out-of-line `NULL` call of `releaseReuse` on every
+shared path, which this change measured to be large (below). Here the
+shared path pays one load, compare and branch more than before.
+
+That call was not all of why #307 lost. #366 measured #307's rule again
+on 2026-12-12, with the `NULL` test, against this change: the executable
+grew 6.3%, prelude's build took 2.5% longer and base's 1.9%, and
+lambda-rogue ran 6.8% more instructions. Most of lambda-rogue's growth is
+`Data.Vect.index`: its `::` alternative drops the head, so it gets an
+offer, and the map's `Vect` it walks is always shared. Widening the rule
+mostly adds places that are always shared, and leaving those out
+statically was looked into and given up (`TODO.md`).
 
 Whether a scrutinee is unique was found to be close to a property of the
 place, not of the run. This was counted with a hand-edited C that
