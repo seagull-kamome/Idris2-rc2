@@ -464,7 +464,7 @@ IDRIS2RC2_Value *idris2rc2_cast_Integer_to_string(IDRIS2RC2_Value *x) {
   IDRIS2RC2_String *r = IDRIS2RC2_NEW(IDRIS2RC2_String);
   r->header.tag = IDRIS2RC2_TAG_STRING;
   r->str = mpz_get_str(NULL, 10, ((IDRIS2RC2_Integer *)x)->v);
-  r->len = idris2rc2_checkedStrLen(strlen(r->str));
+  r->len = (uint32_t)idris2rc2_checkedStrLen(strlen(r->str));
   return (IDRIS2RC2_Value *)r;
 }
 

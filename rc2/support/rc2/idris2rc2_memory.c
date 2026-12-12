@@ -131,7 +131,7 @@ IDRIS2RC2_Value *idris2rc2_mkIntegerFromMpz(mpz_srcptr src) {
 // A String and its `len + 1` content bytes in one allocation
 // (rc2/doc/constructor-layout.md, "Strings"). The caller fills the content.
 static IDRIS2RC2_String *idris2rc2_allocString(size_t len) {
-  uint32_t const checked = idris2rc2_checkedStrLen(len);
+  uint32_t const checked = (uint32_t)idris2rc2_checkedStrLen(len);
   IDRIS2RC2_String *v = (IDRIS2RC2_String *)idris2rc2_alloc(sizeof(IDRIS2RC2_String) + len + 1);
   v->header.tag = IDRIS2RC2_TAG_STRING;
   v->header.reserved = IDRIS2RC2_HDR_FLAG;

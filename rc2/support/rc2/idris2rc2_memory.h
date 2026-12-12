@@ -340,13 +340,15 @@ static inline IDRIS2RC2_Value *idris2rc2_mkInt64(int64_t i) {
   return idris2rc2_mkInt64Boxed(i);
 }
 
-// Aborts if `n` can't fit `len`'s own uint32_t (datatypes.h) -- shared by
-// every String constructor/concatenation that sums or measures a byte
-// count, so an oversized result fails loudly instead of silently
-// wrapping into a corrupt, too-short `len`.
-static inline uint32_t idris2rc2_checkedStrLen(size_t n) {
+// Aborts if `n` can't fit the descriptor's own uint32_t length field
+// (datatypes.h) -- shared by every String constructor/concatenation that
+// sums or measures a byte count, so an oversized result fails loudly
+// instead of silently wrapping into a corrupt, too-short `len`. Returns
+// `size_t`, not `uint32_t`: a caller adding the NUL terminator at this
+// width keeps the full payload range instead of wrapping at UINT32_MAX.
+static inline size_t idris2rc2_checkedStrLen(size_t n) {
   IDRIS2RC2_VERIFY(n <= UINT32_MAX, "string too large (%zu bytes)", n);
-  return (uint32_t)n;
+  return n;
 }
 
 // bufLen includes the NUL. Sets len = bufLen - 1: the caller must fill
