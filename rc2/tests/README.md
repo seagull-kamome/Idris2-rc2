@@ -80,6 +80,7 @@ program's generated C.
 | `Test173DataRep/EmptyCon` | nullary constructors as operands need no binding (`RCNull`/`RCEmptyCon`) | saved |
 | `Test169Strings/StringNul` | a `String` holding a NUL byte survives the C emission and the FFI | saved valgrind |
 | `Test169Strings/Utf8Invalid` | each invalid UTF-8 sequence decodes to one U+FFFD | saved valgrind |
+| `Test169Strings/StrBufLen` | a payload of `UINT32_MAX` bytes asks for a buffer of 2^32 bytes, NUL included (checked in C, no such String built) | saved valgrind |
 | `Test122LiftOrigin` | lambda lifting records where each lifted definition came from: parent, lambda or `Lazy`/`Inf` delay (`doc/lambda-lifting.md`) | refc valgrind check.sh |
 
 ## Numbers
