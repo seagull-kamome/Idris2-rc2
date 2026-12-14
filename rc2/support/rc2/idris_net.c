@@ -212,9 +212,15 @@ int idrnet_send_buf(int sockfd, void *data, int len) {
 void *idrnet_recv(int sockfd, int len) {
   idrnet_recv_result *res_struct = malloc(sizeof(idrnet_recv_result));
   IDRIS2RC2_VERIFY(res_struct, "malloc failed");
-  char *buf = malloc(len + 1);
+  if (len < 0) {
+    errno = EINVAL;
+    res_struct->result = -1;
+    res_struct->payload = NULL;
+    return res_struct;
+  }
+  char *buf = malloc((size_t)len + 1);
   IDRIS2RC2_VERIFY(buf, "malloc failed");
-  memset(buf, 0, len + 1);
+  memset(buf, 0, (size_t)len + 1);
 
   int recv_res = (int)recv(sockfd, buf, len, 0);
   res_struct->result = recv_res;
@@ -284,15 +290,20 @@ int idrnet_sendto_buf(int sockfd, void *buf, int buf_len, char *host, int port,
 }
 
 void *idrnet_recvfrom(int sockfd, int len) {
-  struct sockaddr_storage *remote_addr = malloc(sizeof(struct sockaddr_storage));
-  IDRIS2RC2_VERIFY(remote_addr, "malloc failed");
-  char *buf = malloc(len + 1);
-  IDRIS2RC2_VERIFY(buf, "malloc failed");
   idrnet_recvfrom_result *ret = malloc(sizeof(idrnet_recvfrom_result));
   IDRIS2RC2_VERIFY(ret, "malloc failed");
-  memset(remote_addr, 0, sizeof(struct sockaddr_storage));
-  memset(buf, 0, len + 1);
   memset(ret, 0, sizeof(idrnet_recvfrom_result));
+  if (len < 0) {
+    errno = EINVAL;
+    ret->result = -1;
+    return ret;
+  }
+  struct sockaddr_storage *remote_addr = malloc(sizeof(struct sockaddr_storage));
+  IDRIS2RC2_VERIFY(remote_addr, "malloc failed");
+  char *buf = malloc((size_t)len + 1);
+  IDRIS2RC2_VERIFY(buf, "malloc failed");
+  memset(remote_addr, 0, sizeof(struct sockaddr_storage));
+  memset(buf, 0, (size_t)len + 1);
   socklen_t fromlen = sizeof(struct sockaddr_storage);
 
   int recv_res = (int)recvfrom(sockfd, buf, len, 0, (struct sockaddr *)remote_addr,

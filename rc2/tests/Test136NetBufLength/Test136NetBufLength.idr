@@ -9,6 +9,9 @@ module Main
 -- to 9, the bytes that were sent are the bytes that arrive, and valgrind (this test
 -- is in LEAK_SENSITIVE_TESTS) sees no read or write past the buffer.
 --
+-- `recv` and `recvFrom` (idrnet_recv / idrnet_recvfrom) given a negative length fail
+-- with EINVAL (22) and leave the pending byte for the next `recv`.
+--
 -- Single process over 127.0.0.1, as in Test35NetworkLoopback (which also says why
 -- the port is fixed).
 
@@ -47,6 +50,13 @@ main = do
   for_ [1 .. 9] $ \len => do
     r <- roundTrip clientSock acceptedSock len
     putStrLn ("length " ++ show len ++ " -- " ++ r)
+  _ <- send clientSock "x"
+  r1 <- recv acceptedSock (-1)
+  putStrLn ("recv -1 -- " ++ either show (const "succeeded") r1)
+  r2 <- recvFrom acceptedSock (-1)
+  putStrLn ("recvFrom -1 -- " ++ either show (const "succeeded") r2)
+  r3 <- recv acceptedSock 1
+  putStrLn ("recv 1 -- " ++ either show (show . fst) r3)
   close clientSock
   close acceptedSock
   close serverSock
