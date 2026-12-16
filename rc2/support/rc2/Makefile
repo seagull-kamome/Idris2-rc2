@@ -38,6 +38,7 @@ HDRS = \
 	idris2rc2_caf_memoize.h \
 	idris2rc2_clock.h \
 	idris2rc2_datatypes.h \
+	idris2rc2_force_frame.h \
 	idris2rc2_ioprims.h \
 	idris2rc2_memory.h \
 	idris2rc2_numeric.h \
