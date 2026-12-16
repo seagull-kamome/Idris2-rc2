@@ -58,6 +58,23 @@ if gcc -I"$RT" -I"$H" "$HERE/host.c" -L"$H" -laddlib -ladd2lib $(cat "$H/addlib.
   "$OUT/host_shared" > "$OUT/host_shared.out" 2>&1; check "shared libraries in a C host" "$OUT/host.want" "$OUT/host_shared.out"
 else fail "shared libraries: link, see $OUT/host_shared.log"; fi
 
+# A host using the library's link flags observes and contributes active lazy cells.
+printf '%s\n' 'idris2rc2: a lazy value forces itself' > "$OUT/force-frames.want"
+for kind in static shared; do
+  probe="$OUT/force-frames-$kind"
+  if gcc -I"$RT" "$HERE/force-frames.c" $(cat "$OUT/$kind/build/exec/addlib.link") -o "$probe" 2> "$probe.log"; then
+    "$probe" > "$probe.out" 2>&1
+    code=$?
+    if [ "$code" -eq 1 ]; then
+      check "$kind runtime shares the active lazy cells" "$OUT/force-frames.want" "$probe.out"
+    else
+      fail "$kind active lazy cells: exit $code (expected 1), see $probe.out"
+    fi
+  else
+    fail "$kind active lazy cells: link, see $probe.log"
+  fi
+done
+
 # a host that loads a library when it runs
 printf '3\n' > "$OUT/dl.want"
 if gcc -I"$RT" "$HERE/dl.c" $(cat "$H/addlib.link") -ldl -o "$OUT/host_dl" 2> "$OUT/host_dl.log"; then
