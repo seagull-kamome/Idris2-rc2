@@ -13,6 +13,7 @@ module Main
 -- the output is compared with `unit.expected`.
 
 import Refs
+import Compiler.RC2.JoinCheck
 import Compiler.RC2.ClosureCtx
 import Compiler.RC2.CmpMerge
 import Compiler.RC2.DualABI
@@ -204,3 +205,19 @@ main = do
   ctx "a self call passing another local" (self 2)
   ctx "a self call passing the context, under a drop" (RDrop EmptyFC [MkLocalId 3] (self 1))
   ctx "a self call passing another local, under a drop" (RDrop EmptyFC [MkLocalId 3] (self 2))
+
+  let params = [(MkLocalId 3, RBoxed), (MkLocalId 4, RNative (TPrim IntType))]
+      inputs = [(MkLocalId 1, RBoxed), (MkLocalId 2, RNative (TPrim IntType))]
+      jump = RJump EmptyFC 7
+      leaf = RV EmptyFC RCNull
+      join = RJoin EmptyFC 7 params
+      report : String -> RCExp -> IO ()
+      report = \name, term => putStrLn ("join " ++ name ++ ": " ++ either id (const "ok") (checkJoinEdges inputs term))
+  report "mixed" (join (jump [local 1, local 2]) leaf)
+  report "short" (join (jump [local 1]) leaf)
+  report "long" (join (jump [local 1, local 2, local 1]) leaf)
+  report "representation" (join (jump [local 2, local 1]) leaf)
+  report "escaped label" (join leaf (jump [local 1, local 2]))
+  report "premature parameter" (join (jump [local 3, local 2]) leaf)
+  report "duplicate active label" (join (join leaf leaf) leaf)
+  report "disjoint labels" (join leaf (RJoin EmptyFC 7 [] leaf leaf))

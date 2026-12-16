@@ -497,7 +497,10 @@ toRCDefs strict directives incremental roots thunks preFolded = do
                   else logTime 2 "rc2: Stack constructors" $ pure (applyStackCon deduped)
     if stageOff NoJoinPoints directives
        then pure stacked
-       else logTime 2 "rc2: Join points" $ pure (map (\(n, d) => (n, applyJoinPoints d)) stacked)
+       else logTime 2 "rc2: Join points" $ for stacked $ \(n, d) =>
+            case checkedJoinPoints d of
+                 Left err => throw (InternalError ("[rc2] " ++ show n ++ ": " ++ err))
+                 Right joined => pure (n, joined)
 
 ||| `%cg rc2 inlineRuntime=<code>` companion to upstream's own
 ||| file-path-based `Compiler.Common.getExtraRuntime` -- splices the

@@ -8,6 +8,7 @@
 ||| This module was licensed by BSD3. see LICENSE file for detail.
 module Compiler.RC2.JoinPoints
 
+import Compiler.RC2.JoinCheck
 import Compiler.RC2.FunDedup
 import Compiler.RC2.LateInline
 import Compiler.RC2.Pretty
@@ -72,16 +73,16 @@ record Locals where
 data Place = Same | Region | Neither
 
 -- One function's body with its repeated tail subtrees made jumps.
-joinIn : List (LocalId, Rep) -> RCExp -> RCExp
+joinIn : List (LocalId, Rep) -> RCExp -> Maybe RCExp
 joinIn args body =
     let (_, cands) = collect [] Z [] Nothing body []
         bySize = foldl (\m, c => insertWith (++) c.size [c] m) (the (SortedMap Nat (List Cand)) empty) cands
         groups = filter (\g => length g >= 2) (map snd (reverse (SortedMap.toList bySize)))
     in case groups of
-            [] => body
+            [] => Nothing
             _ => let locals = localsOf args body
                      acc = foldl (doSize locals) (MkAcc empty empty empty Z (maxId args body + 1)) groups
-                 in if null acc.jumps then body else rebuild acc [] body
+                 in if null acc.jumps then Nothing else Just (rebuild acc [] body)
   where
     kidPlaces : RCExp -> List Place
     kidPlaces (RLet {}) = [Region, Same]
@@ -270,5 +271,15 @@ joinIn args body =
 ||| (rc2/doc/join-points.md).
 export
 applyJoinPoints : RCDef -> RCDef
-applyJoinPoints (MkRCFun args r w body) = MkRCFun args r w (joinIn args body)
+applyJoinPoints (MkRCFun args r w body) = MkRCFun args r w (fromMaybe body (joinIn args body))
 applyJoinPoints d = d
+
+||| Check only functions for which a jump was actually introduced.
+export
+checkedJoinPoints : RCDef -> Either String RCDef
+checkedJoinPoints d@(MkRCFun args r w body) = case joinIn args body of
+  Nothing => Right d
+  Just joined => do
+    checkJoinEdges args joined
+    Right (MkRCFun args r w joined)
+checkedJoinPoints d = Right d

@@ -193,3 +193,11 @@ a self call passing the context: eligible, 0 site(s)
 a self call passing another local: ineligible
 a self call passing the context, under a drop: ineligible
 a self call passing another local, under a drop: ineligible
+join mixed: ok
+join short: jump j7 has wrong arity at argument 2
+join long: jump j7 has wrong arity at argument 3
+join representation: jump j7 argument 1 expects Boxed, got Native Int
+join escaped label: jump to j7 outside its scope
+join premature parameter: jump j7 argument 1 uses unbound v3
+join duplicate active label: overlapping join j7
+join disjoint labels: ok
