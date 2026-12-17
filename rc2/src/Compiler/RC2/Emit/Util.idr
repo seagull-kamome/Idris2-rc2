@@ -676,6 +676,12 @@ data ConstDef
   | CDB64 String
   | CDDb  String
   | CDStr String
+  -- An out-of-range `BI` (a GMP `mpz_t`): the one kind whose staged
+  -- definition cannot be a static C initializer, so it stages as a
+  -- lazily-initialised accessor function instead (see `genConstant`'s
+  -- own `BI` case and `stageRef`). The payload is the cCleanString'd
+  -- decimal digits, as in the other cases.
+  | CDInt String
 
 ||| State for `RCConstCon` staging (`boxedConstConExpr`): a lookup from
 ||| already-staged value to its file-scope static's name (dedup, same
@@ -700,8 +706,22 @@ constantName = \case
   CDB64 x => go "Bits64" x
   CDDb x  => go "Double" x
   CDStr x => go "String" x
+  CDInt x => go "Integer" x
   where go : String -> String -> String
         go x y = "idris2rc2_constant_\{x}_\{y}"
+
+||| The reference form of a staged value, at every use site: the address
+||| of the file-scope static, or -- for the one kind whose staged
+||| definition is a function rather than a static initializer (`CDInt`,
+||| an out-of-range `BI`) -- a call to that accessor. Both yield a value
+||| the caller's own drop bookkeeping discharges: every staged value,
+||| static or accessor-made, is immortal (`IDRIS2RC2_REFCOUNT_MAX`), so
+||| the `dup`/`drop` pair the bookkeeping performs around it is a no-op
+||| -- the same discipline `boxedConstPartialExpr`'s own comment
+||| describes for the staged closures.
+stageRef : ConstDef -> String
+stageRef (CDInt x) = "\{constantName (CDInt x)}()"
+stageRef cdef = "((IDRIS2RC2_Value*)&\{constantName cdef})"
 
 genConstant : Constant -> ConstDef -> String
 genConstant c cdef = case c of
@@ -717,6 +737,35 @@ genConstant c cdef = case c of
   Str x => let lit = cStringQuoted x in
              "static IDRIS2RC2_String const \{constantName cdef}"
                ++ " = { IDRIS2RC2_STOCKVAL(IDRIS2RC2_TAG_STRING), sizeof(\{lit}) - 1, \{lit} };"
+  -- An out-of-range `BI`: its value's `mpz_t` needs a runtime call, so
+  -- the staged definition cannot be a static C initializer. It is an
+  -- accessor instead: one lazily-initialised immortal value per
+  -- distinct literal, shared by every use in the compilation unit
+  -- instead of a fresh `mpz_set_str` parse at each one. The value goes
+  -- immortal (`IDRIS2RC2_REFCOUNT_MAX`, the status the statics'
+  -- `STOCKVAL` gives them) before it is stored, so the memo's own
+  -- permanent `dup` and every use's `drop` are no-ops and nothing ever
+  -- frees it. Thread safety is `RMemoize`'s own machinery: the first
+  -- caller wins `claimed` and stores, every other caller waits for the
+  -- stored value; the `done` fast path keeps the common case to one
+  -- acquire load. The digits are the string `idris2rc2_mkIntegerLiteral`
+  -- would have taken; the name is `constantName`'s, over the same
+  -- `cCleanString` the other staged kinds use.
+  BI x => let nm   = constantName cdef
+              memo = "idris2rc2_memo_Integer_\{cCleanString (show x)}"
+              lit  = cStringQuoted (show x)
+          in "static idris2rc2_memo_boxed \{memo} = IDRIS2RC2_MEMO_BOXED_INIT;\n"
+          ++ "static IDRIS2RC2_Value *\{nm}(void) {\n"
+          ++ "  if (atomic_load_explicit(&\{memo}.done, memory_order_acquire))\n"
+          ++ "    return \{memo}.value;\n"
+          ++ "  if (idris2rc2_memo_boxed_claim(&\{memo})) {\n"
+          ++ "    IDRIS2RC2_Value *v = idris2rc2_mkIntegerLiteral(\{lit});\n"
+          ++ "    v->header.rc = IDRIS2RC2_REFCOUNT_MAX;\n"
+          ++ "    idris2rc2_memo_boxed_store(&\{memo}, v);\n"
+          ++ "    return v;\n"
+          ++ "  }\n"
+          ++ "  return idris2rc2_memo_boxed_wait(&\{memo}, \{lit});\n"
+          ++ "}"
   _ => "/* bad constant */"
   where go : ConstDef -> String -> String -> String -> String
         go cdef ty tag v =
@@ -900,19 +949,22 @@ constDefKey (I x) = I64 (cast x)
 constDefKey c      = c
 
 ||| The boxed C expression for constant `c`: a reference to an
-||| already-staged file-scope static (`ConstDef`, if this exact value
-||| has been staged before -- deduplicates across the *whole
-||| compilation unit*, not just one definition), or (`dyngen`) a
-||| C constant (an immediate), a fresh stage-and-reference (`orStagen`),
-||| or -- values with neither available -- a fresh allocation minted
-||| right here every time it's evaluated. Shared by `emitRC`'s own
-||| `RPrimVal` case (an ordinary let-bound literal) and
+||| already-staged value (`ConstDef`, if this exact value has been
+||| staged before -- deduplicates across the *whole compilation unit*,
+||| not just one definition; the reference form is `stageRef`'s), or
+||| (`dyngen`) a C constant (an immediate), a fresh stage (`orStagen`),
+||| or -- the small native scalars -- a fresh allocation minted right
+||| here every time it's evaluated. An out-of-range `BI` stages as
+||| `CDInt`: one lazily-initialised immortal accessor per distinct
+||| literal (`genConstant`'s own `BI` case), so a hot loop parses its
+||| decimal string once instead of once per use. Shared by `emitRC`'s
+||| own `RPrimVal` case (an ordinary let-bound literal) and
 ||| `inlineExprFor`'s `RCConst` case (a non-native-eligible literal
 ||| RC.idr's `bindOne` decided needs no let-binding at all -- currently
 ||| only `Str` and an in-range `BI`, both of which always land in the
-||| immediate/`orStagen` branches below, never the "fresh allocation
-||| every read" out-of-range `BI` one -- see `bindOne`'s own
-||| comment for why that one is deliberately excluded from RCConst).
+||| immediate/`orStagen` branches below; an out-of-range `BI` never
+||| reaches an `RCConst` at all -- see `bindOne`'s own comment for why
+||| that one is deliberately excluded from RCConst).
 export
 boxedConstExpr : {auto a : Ref ArgCounter Nat}
               -> {auto _ : Ref ConstDef (SortedMap Constant ConstDef)}
@@ -921,7 +973,7 @@ boxedConstExpr : {auto a : Ref ArgCounter Nat}
 boxedConstExpr c = do
     constdefs <- get ConstDef
     case lookup (constDefKey c) constdefs of
-         Just cdef => pure "((IDRIS2RC2_Value*)&\{constantName cdef})"
+         Just cdef => pure (stageRef cdef)
          Nothing => dyngen
   where
     orStagen : ConstDef -> Core String
@@ -929,7 +981,7 @@ boxedConstExpr c = do
         constdefs <- get ConstDef
         put ConstDef $ insert (constDefKey c) cdef constdefs
         update ConstConDef $ \(names, pending) => (names, pending ++ [genConstant c cdef])
-        pure "((IDRIS2RC2_Value*)&\{constantName cdef})"
+        pure (stageRef cdef)
     dyngen : Core String
     dyngen = case c of
         I x => if immInt64 (cast x)
@@ -943,7 +995,7 @@ boxedConstExpr c = do
             else orStagen $ CDI64 $ cCleanString $ show x
         BI x => if immInt64 x
             then pure "IDRIS2RC2_IMM_INT64(INT64_C(\{show x}))"
-            else pure "idris2rc2_mkIntegerLiteral(\"\{show x}\")"
+            else orStagen $ CDInt $ cCleanString $ show x
         B8 x  => pure "idris2rc2_mkBits8(UINT8_C(\{show x}))"
         B16 x => pure "idris2rc2_mkBits16(UINT16_C(\{show x}))"
         B32 x => pure "idris2rc2_mkBits32(UINT32_C(\{show x}))"

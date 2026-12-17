@@ -41,6 +41,7 @@ PROGRAMS=(
     "TestMVar|$REPO_DIR/libs/rc2base/tests/TestMVar/TestMVar.idr"
     "TestMultiThreadRC2|$REPO_DIR/libs/rc2base/tests/TestMultiThreadRC2/TestMultiThreadRC2.idr"
     "TestTask|$REPO_DIR/libs/control-async/tests/TestTask/TestTask.idr"
+    "Test209WideIntConst|$SCRIPT_DIR/Test209WideIntConst/Test209WideIntConst.idr"
 )
 
 fails=0

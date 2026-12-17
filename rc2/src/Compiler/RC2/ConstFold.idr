@@ -361,7 +361,8 @@ cmpWidened env op [a, b] =
 ||| callers can build `allConstLocal`'s own `All` proof. Excludes
 ||| `RCConst (BI _)`: every other `Constant` renders as a compile-time-
 ||| constant C expression, but `BI` (GMP's `mpz_t`) always needs a real
-||| function call (`idris2rc2_mkIntegerLiteral`). See
+||| function call -- the staged `CDInt` accessor's own
+||| `idris2rc2_mkIntegerLiteral`. See
 ||| `rc2/doc/const-con-fold.md`'s Bug #2 for why this exclusion is
 ||| independent of -- and must be kept alongside -- the `RLet` case's
 ||| own native-eligibility guard below.
