@@ -67,7 +67,7 @@ data Consumer
 public export
 data AnomalyKind = UseAfterFree | DoubleDrop
                  | Leak | TokenLeak | OverConsume | LoopImbalance | BranchImbalance
-                 | EmptyCase | RetWidth
+                 | EmptyCase | RetWidth | JoinEdge
                  | Unknown String
                  -- `Leak`'s walk reports what it saw as well as what it found, for
                  -- `Borrow`: a reference spent (and how many the local still owns
@@ -87,6 +87,7 @@ Show AnomalyKind where
   show BranchImbalance = "branch-imbalance"
   show EmptyCase = "empty-case"
   show RetWidth = "ret-width"
+  show JoinEdge = "join-edge"
   show (Unknown what) = "unknown " ++ what
   show (Spent _ _ _ _) = "spent"
   show (Duped _ _) = "duped"
@@ -186,6 +187,61 @@ retWidthWalk dn ws (RLoopNode _ _ _ b) = retWidthWalk dn ws b
 retWidthWalk dn ws (RJoinNode _ _ s b) = retWidthWalk dn ws s ++ retWidthWalk dn ws b
 retWidthWalk dn ws (RMemoizeNode _ _ b) = retWidthWalk dn ws b
 retWidthWalk _ _ _ = []
+
+||| Every `jump` targets a `join` it sits in the scope of, and passes one argument per parameter, Boxed
+||| for a Boxed one and native of the same type for a native one (`Compiler.RC2.Emit.emitJump` assigns
+||| them pairwise). `reps` is the locals in scope whose `Rep` the dump gives (a case field has none),
+||| `labels` the joins in scope.
+joinEdgeWalk : String -> SortedMap Int RRep -> SortedMap String (List (Int, RRep)) -> RCExp -> List Anomaly
+joinEdgeWalk dn reps labels (RLetIn v rep value body) =
+    joinEdgeWalk dn reps labels value ++ joinEdgeWalk dn (insert v rep reps) labels body
+joinEdgeWalk dn reps labels (RCmp _ _ _ t f) = joinEdgeWalk dn reps labels t ++ joinEdgeWalk dn reps labels f
+joinEdgeWalk dn reps labels (RConCaseNode _ alts mDef) =
+    concatMap (\a => joinEdgeWalk dn reps labels a.altBody) alts ++ maybe [] (joinEdgeWalk dn reps labels) mDef
+joinEdgeWalk dn reps labels (RConstCaseNode _ alts mDef) =
+    concatMap (\a => joinEdgeWalk dn reps labels a.altBody) alts ++ maybe [] (joinEdgeWalk dn reps labels) mDef
+joinEdgeWalk dn reps labels (RDupNode _ _ b) = joinEdgeWalk dn reps labels b
+joinEdgeWalk dn reps labels (RDropNode _ b) = joinEdgeWalk dn reps labels b
+joinEdgeWalk dn reps labels (RFreeNode _ b) = joinEdgeWalk dn reps labels b
+joinEdgeWalk dn reps labels (RReleaseReuseNode _ b) = joinEdgeWalk dn reps labels b
+joinEdgeWalk dn reps labels (RReuseOfferNode _ _ _ b) = joinEdgeWalk dn reps labels b
+joinEdgeWalk dn reps labels (RLoopNode ps _ _ b) = joinEdgeWalk dn (foldl (\m, (i, r) => insert i r m) reps ps) labels b
+joinEdgeWalk dn reps labels (RMemoizeNode _ _ b) = joinEdgeWalk dn reps labels b
+joinEdgeWalk dn reps labels (RJoinNode l ps s b) =
+    let shadows = if isJust (lookup l labels) then [MkAnomaly dn JoinEdge 0 ("join " ++ l ++ " inside a join with the same label")] else []
+    in shadows ++ joinEdgeWalk dn reps (insert l ps labels) s
+       ++ joinEdgeWalk dn (foldl (\m, (i, r) => insert i r m) reps ps) labels b
+joinEdgeWalk dn reps labels (RJumpNode l args) = case lookup l labels of
+    Nothing => [MkAnomaly dn JoinEdge (firstVar args) ("jump to " ++ l ++ " outside its join")]
+    Just ps =>
+        if length args /= length ps
+           then [MkAnomaly dn JoinEdge (firstVar args) ("jump " ++ l ++ " passes " ++ show (length args)
+                                                        ++ " argument(s) for " ++ show (length ps) ++ " parameter(s)")]
+           else concat (zipWith3 mismatch [1 .. length args] args ps)
+  where
+    firstVar : List RCLocal -> Int
+    firstVar (RVar i :: _) = i
+    firstVar (_ :: xs) = firstVar xs
+    firstVar [] = 0
+
+    -- A `let` may bind an `InlineNative` value that the jump reads as a native one.
+    slot : RRep -> RRep
+    slot (NativeRep r) = NativeRep (if isPrefixOf "Inline" r then substr 6 (length r) r else r)
+    slot Boxed = Boxed
+
+    sameSlot : RRep -> RRep -> Bool
+    sameSlot Boxed Boxed = True
+    sameSlot (NativeRep a) (NativeRep b) = a == b
+    sameSlot _ _ = False
+
+    mismatch : Nat -> RCLocal -> (Int, RRep) -> List Anomaly
+    mismatch k (RVar i) (_, want) = case lookup i reps of
+        Just got => if sameSlot (slot got) (slot want) then []
+                    else [MkAnomaly dn JoinEdge i ("jump " ++ l ++ " argument " ++ show k ++ " is " ++ show got
+                                                   ++ ", the parameter " ++ show want)]
+        Nothing => []
+    mismatch _ _ _ = []
+joinEdgeWalk _ _ _ _ = []
 
 checkReads : String -> String -> OwnState -> List RCLocal -> List Anomaly
 checkReads defName ctx st = concatMap (checkRead defName ctx st)
@@ -498,7 +554,9 @@ lintDef name (RCFun args _ _ body) =
     let initial = foldl (\s, (i, r) => if isBoxedRep r then insert i (owning 1) s else s) (the OwnState empty) args
         widths : SortedMap Int Nat := fromList (mapMaybe (\(i, r) => map (\n => (i, n)) (retWidth r)) args)
     in snd (walk name (seedImmediates body initial) body) ++ retWidthWalk name widths body
+       ++ joinEdgeWalk name (fromList args) empty body
 lintDef name (RCErrorDef body) = snd (walk name (seedImmediates body (the OwnState empty)) body) ++ retWidthWalk name empty body
+                                 ++ joinEdgeWalk name empty empty body
 lintDef _ (RCCon _ _ _) = []
 lintDef _ (RCForeign _) = []
 

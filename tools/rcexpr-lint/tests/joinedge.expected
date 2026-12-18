@@ -1,0 +1,29 @@
+joinedge.rcexpr: TooFew: v1 join-edge (jump j0 passes 1 argument(s) for 2 parameter(s))
+joinedge.rcexpr: TooMany: v1 join-edge (jump j0 passes 2 argument(s) for 1 parameter(s))
+joinedge.rcexpr: WrongRep: v2 join-edge (jump j0 argument 1 is Native Double, the parameter Native Int)
+joinedge.rcexpr: OutsideScope: v1 join-edge (jump to j1 outside its join)
+joinedge.rcexpr: OutsideScope: v10 join-edge (jump to j0 outside its join)
+joinedge.rcexpr: SameLabel: v0 join-edge (join j0 inside a join with the same label)
+rcexpr-lint: 6 anomalies found
+leak check: 1 cases not decided (unknown jump outside its join x1)
+metrics (places in the IR, not executions):
+  definitions        6  (functions 6, workers 0, constructors 0, foreign 0, error 0)
+  con                0  (fresh 0, reusing a cell 0)
+  retpack            0  (constructors returned by value, no cell)
+  stackcon           0  (constructors built in the frame, no count)
+  partial            0  (closures built)
+  apply              0  (closure calls)
+  call               0  (plain 0, callRep 0, FFI inline 0)
+  op                 3  (op 3, extprim 0)
+  let                1  (Boxed 0, native 1)
+  case               6  (constructor 0, constant 0, cmp 6)
+  dup                0  (increments, in 0 dup nodes)
+  drop               0  (decrements, in 0 drop nodes)
+  postDrop           0  (decrements attached to another node: postDrop, dropOnUnique, prologueDrop)
+  free               0
+  reuseOffer         0  (releaseReuse 0)
+  loop               0  (continue 0)
+  memoize            0
+  delay              0  (lazy cells built)
+  force              0
+  crash              0

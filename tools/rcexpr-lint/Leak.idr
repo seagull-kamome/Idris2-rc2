@@ -689,7 +689,9 @@ mutual
       -- is left back when the join's body falls through. An exempt param
       -- (an immediate) holds nothing, like its argument.
       Just (params, body) =>
-          let res = walk env m (foldl (handOver env) st (zip args params)) body
+          -- The body is outside its own join's scope; walking it with the
+          -- label still bound would recurse forever on a jump back to it.
+          let res = walk ({ joins $= delete label } env) m (foldl (handOver env) st (zip args params)) body
           in { out $= map (\s => foldl handBack s (zip args params)) } res
 
   handOver : Env -> St -> (RCLocal, (Int, RRep)) -> St

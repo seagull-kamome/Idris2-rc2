@@ -55,6 +55,12 @@ has decided every ownership already, and the copy that was there
 consumed what it read. Unlike a `continue`, a jump assigns its params
 directly, without temporaries: they are fresh, so no argument reads one.
 
+A jump passes one argument per param, of the param's representation. The
+type does not say so (the `RJoin` holding the params can be any depth
+above the `RJump`), so `rcexpr-lint`'s `join-edge` check reads it from
+every test's dump, and `emitJump` stops with an internal error on a
+count that differs rather than assign fewer params than the body reads.
+
 ## How
 
 The pass runs last in `toRCDefs`, after `StackCon`, so no pass that

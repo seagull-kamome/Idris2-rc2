@@ -818,6 +818,9 @@ mutual
     emitJump fc label args = do
         Just (cLabel, params) <- lookup label <$> get JoinParams
             | Nothing => throw $ InternalError "[rc2] RJump to j\{show label} outside its RJoin"
+        -- `zip` would silently drop the assignments past the shorter list.
+        when (length args /= length params) $
+            throw $ InternalError "[rc2] RJump to j\{show label} passes \{show (length args)} argument(s) for \{show (length params)} parameter(s)"
         traverse_ (\(v, (p, rep)) => do
             (valStr, pending) <- case rep of
                  RNative ty => rcVarToNativeC ty v
