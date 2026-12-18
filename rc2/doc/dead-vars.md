@@ -161,8 +161,9 @@ of them.
 
 - It takes every `RLet x _ (RV c)` whose `c` is NULL, erased, the world, an
   empty or constant constructor, a constant closure, a string, or an
-  integer, character or `Bits` literal that is an immediate. A `Double`, an
-  `Int64` or `Integer` outside [-2^62, 2^62) and a `Bits64` of 2^63 or more
+  integer, character or `Bits` literal that is an immediate, or an `Integer`
+  literal of any size (outside [-2^62, 2^62) an immortal static). A `Double`, an
+  `Int64` outside [-2^62, 2^62) and a `Bits64` of 2^63 or more
   are left: `rcVarToBoxedC` boxes such a native literal with a fresh
   allocation at every read, so a variable bound to one owns a cell and keeps
   its `dup`s and `drop`s (`safeConst`). A `let` that holds a pointer natively

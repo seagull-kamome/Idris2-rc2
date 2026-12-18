@@ -944,8 +944,8 @@ constDefKey c      = c
 ||| `RPrimVal` case (an ordinary let-bound literal) and
 ||| `inlineExprFor`'s `RCConst` case (a non-native-eligible literal
 ||| RC.idr's `bindOne` decided needs no let-binding at all -- currently
-||| only `Str` and an in-range `BI`; an out-of-range `BI` never reaches an
-||| `RCConst` -- see `bindOne`'s own comment).
+||| only `Str` and `BI`, both of which land in the immediate/`orStagen`
+||| branches below).
 export
 boxedConstExpr : {auto a : Ref ArgCounter Nat}
               -> {auto _ : Ref ConstDef (SortedMap Constant ConstDef)}

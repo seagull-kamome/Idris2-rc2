@@ -229,11 +229,8 @@ local that its alt had matched against `-2` with `0`. In `rc2-norepl`
 
 A `Double` that matched `0.0` may be `-0.0`, so a `0.0` alt adds
 nothing; no other two `Double`s compare equal, and NaN matches no alt.
-Nor does an `Integer` alt too big for the pointer word: it is no
-`RCConst` (`isConstLocalProof`), as a literal would be a fresh mpz at each
-use (`const-con-fold.md`, Bug #2, says why its `let` stays). Upstream's
-case tree already writes such an alt's constant for the scrutinee in the
-body, and the `bigLits` path folds what reads it.
+An `Integer` alt too big for the pointer word is a static
+(`staticConst`) and is substituted like any other.
 A `let` whose value then becomes a constant is one too (the
 `RV (RCConst c)` arm, for any `litRep` constant as for a `Str`).
 
@@ -368,8 +365,9 @@ same repro plus the full `rc2/tests/verify.sh` regression suite.
 
 A `Str` constant is an immortal static (`genConstant` in `Emit/Util.idr`:
 a file-scope `IDRIS2RC2_String` with `IDRIS2RC2_STOCKVAL`), so no ownership
-is tracked for it and `ConstFold` substitutes it like a native constant. Only
-`BI` keeps its `RCLoc` (`const-con-fold.md`, Bug #2). Three places:
+is tracked for it and `ConstFold` substitutes it like a native constant. So
+is a `BI` outside the immediate range, a read-only GMP static (`CDInt`), and
+it is substituted the same way (`staticConst`). Three places:
 
 - A `let` bound to a string literal, or to a bare `RCConst (Str _)`, is
   recorded in `Env.consts`; uses are replaced and the `let` goes if nothing

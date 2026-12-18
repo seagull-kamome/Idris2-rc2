@@ -272,10 +272,7 @@ data Matched : Type where
 ||| the local the constructor was built from, and `knownCons` the
 ||| constructors themselves -- only non-escaping ones, and only when
 ||| `uses` is there at all. `knownPartials` is the same for a
-||| partial application (`RUnderApp`) that is only ever applied. `bigLits`
-||| holds the `Integer` literals too large for `RCConst` (`RC.idr`'s
-||| `bindOne`): they keep their `let`, for ownership, but an op can still
-||| read their value.
+||| partial application (`RUnderApp`) that is only ever applied.
 record Env where
   constructor MkEnv
   uses : Maybe UseInfo
@@ -283,14 +280,13 @@ record Env where
   aliases : SortedMap LocalId RCLocal
   knownCons : SortedMap LocalId KnownCon
   knownPartials : SortedMap LocalId (Name, Nat, List RCLocal)
-  bigLits : SortedMap LocalId Constant
   widened : SortedMap LocalId (PrimType, RCLocal)
   matched : SortedMap LocalId Matched
 
 ||| `knownCons`: whether to fold known constructors at all, which costs
 ||| a `useInfo` walk up front.
 emptyEnv : (knownCons : Bool) -> RCExp -> Env
-emptyEnv knownCons body = MkEnv (if knownCons then Just (useInfo body) else Nothing) empty empty empty empty empty empty empty
+emptyEnv knownCons body = MkEnv (if knownCons then Just (useInfo body) else Nothing) empty empty empty empty empty empty
 
 insertConst : LocalId -> Subset RCLocal IsAnyConstLocal -> Env -> Env
 insertConst i c = { consts $= insert i c }
@@ -323,7 +319,6 @@ resolveLocal _   l           = l
 resolveConst : Env -> RCLocal -> Maybe Constant
 resolveConst env l = case resolveLocal env l of
                            RCConst c => Just c
-                           RCLoc i   => lookup i env.bigLits
                            _         => Nothing
 
 ||| A comparison of `Integer`s, one of them `cast` from a narrower type (`widened`)
@@ -356,15 +351,21 @@ cmpWidened env op [a, b] =
                       in Just (Narrowed (retypeCmp ty op) (if castFirst then [x, k] else [k, x]))
              _ => Nothing
 
+||| A boxed literal whose every read is an immediate or an immortal static
+||| (`Emit.Util`'s `ConstDef`): a `Str`, or a `BI` (an immediate in range, a
+||| static outside it). Reading it neither allocates nor needs a `dup`.
+staticConst : Constant -> Bool
+staticConst (Str _) = True
+staticConst (BI _) = True
+staticConst _ = False
+
 ||| `l` is one of `RCLocal`'s constant forms *and* safe to stage as a
 ||| static C initializer -- kept at full (non-erased) multiplicity so
-||| callers can build `allConstLocal`'s own `All` proof. Excludes an
-||| `RCConst (BI _)` outside the immediate range, until `TODO.md`'s item
-||| on wide `Integer` fields in constant constructors is done; see
-||| `rc2/doc/const-con-fold.md`'s Bug #2.
+||| callers can build `allConstLocal`'s own `All` proof. Every `Constant`
+||| renders as one: a native literal as a C constant expression, a `Str`
+||| or a `BI` outside the immediate range as the address of its static.
 isConstLocalProof : (l : RCLocal) -> Maybe (IsAnyConstLocal l)
 isConstLocalProof (RCLoc _)        = Nothing
-isConstLocalProof (RCConst (BI x)) = if immInt64 x then Just ItIsConst2 else Nothing
 isConstLocalProof RCNull                 = Just ItIsNull2
 isConstLocalProof RCErased               = Just ItIsErased2
 isConstLocalProof RCWorld                = Just ItIsWorld2
@@ -437,35 +438,19 @@ foldConst : CafTable -> Env -> RCExp -> RCExp
 foldConst caf env (RLet fc var rep value body) =
     let value' = foldConst caf env value
     in case value' of
-            -- Only a native-eligible constant (`litRep`) is safe to
-            -- splice into `env`/other nodes' `args` in place of the
-            -- `RCLoc` -- a `BI` must keep its real `RCLoc` so `annotate`
-            -- keeps tracking its ownership. See rc2/doc/const-con-fold.md's
-            -- Bug #2: this guard is what fixes a confirmed `BI` memory leak.
-            -- A `Str` literal is an immortal static, so it splices like a
-            -- native one (rc2/doc/const-caf-fold.md, "String literals").
+            -- A constant splices into `env`/other nodes' `args` in place
+            -- of the `RCLoc` when reading it never allocates: a native
+            -- one (`litRep`), or a `staticConst` one
+            -- (rc2/doc/const-caf-fold.md, "String literals"). One
+            -- that allocated would leak there, as `annotate` drops no
+            -- `RCConst` (rc2/doc/const-con-fold.md's Bug #2).
             RPrimVal _ c =>
-                case litRep c of
-                     Just _ =>
-                         let body' = foldConst caf (insertConst var (Element (RCConst c) ItIsConst2) env) body
-                         in if mentionsLocal (RCLoc var) body'
-                               then RLet fc var rep value' body'
-                               else body'
-                     -- A large `Integer` literal keeps its `let` (see
-                     -- above) but lends its value to the ops reading it;
-                     -- once they have all folded, nothing needs it.
-                     Nothing => case c of
-                         BI _ =>
-                             let body' = foldConst caf ({ bigLits $= insert var c } env) body
-                             in if mentionsLocal (RCLoc var) body'
-                                   then RLet fc var rep value' body'
-                                   else body'
-                         Str _ =>
-                             let body' = foldConst caf (insertConst var (Element (RCConst c) ItIsConst2) env) body
-                             in if mentionsLocal (RCLoc var) body'
-                                   then RLet fc var rep value' body'
-                                   else body'
-                         _ => if c == WorldVal then foldNull var (Element RCWorld ItIsWorld2) else RLet fc var rep value' (foldConst caf env body)
+                if isJust (litRep c) || staticConst c
+                   then let body' = foldConst caf (insertConst var (Element (RCConst c) ItIsConst2) env) body
+                        in if mentionsLocal (RCLoc var) body'
+                              then RLet fc var rep value' body'
+                              else body'
+                   else if c == WorldVal then foldNull var (Element RCWorld ItIsWorld2) else RLet fc var rep value' (foldConst caf env body)
             RV _ cval@(RCConstCon {}) =>
                 let body' = foldConst caf (insertConst var (Element cval ItIsConstCon2) env) body
                 in if mentionsLocal (RCLoc var) body'
@@ -491,9 +476,9 @@ foldConst caf env (RLet fc var rep value body) =
             -- The same for a string a CAF substitution (`cafValueOf`) or an
             -- inlined CAF left as a bare `RCConst`, and for a native-eligible
             -- constant a local became, such as a constant-case scrutinee in
-            -- its alt (`RPrimVal` above says why not a `BI`).
+            -- its alt.
             RV _ (RCConst c) =>
-                if isJust (litRep c) || (case c of { Str _ => True; _ => False })
+                if isJust (litRep c) || staticConst c
                    then let body' = foldConst caf (insertConst var (Element (RCConst c) ItIsConst2) env) body
                         in if mentionsLocal (RCLoc var) body'
                               then RLet fc var rep value' body'
@@ -519,7 +504,7 @@ foldConst caf env (RLet fc var rep value body) =
                    else RLet fc var rep value' (foldConst caf env body)
             _ => case splitLetChain value' of
                       (wrap, con@(RCon _ n _ tag args Nothing)) =>
-                          if maybe True (\u => contains (RCLoc var) u.escaping) env.uses || any isBigLiteral args
+                          if maybe True (\u => contains (RCLoc var) u.escaping) env.uses
                              then RLet fc var rep value' (foldConst caf env body)
                              else let boxPos = singleNative args
                                       body' = foldConst caf ({ knownCons $= insert var (MkKnownCon n tag args boxPos) } env) body
@@ -551,12 +536,6 @@ foldConst caf env (RLet fc var rep value body) =
     splitLetChain : RCExp -> (RCExp -> RCExp, RCExp)
     splitLetChain (RLet fc' v r e b) = let (wrap, t) = splitLetChain b in (RLet fc' v r e . wrap, t)
     splitLetChain e = (id, e)
-
-    -- A `BI` field must keep a real `RCLoc` for ownership
-    -- (rc2/doc/const-con-fold.md's Bug #2), so it can't be aliased.
-    isBigLiteral : RCLocal -> Bool
-    isBigLiteral (RCConst (BI x)) = not (immInt64 x)
-    isBigLiteral _ = False
 
     isNative : RCLocal -> Bool
     isNative (RCLoc j) = maybe False (\u => contains j u.natives) env.uses

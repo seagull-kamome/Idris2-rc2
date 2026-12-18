@@ -224,9 +224,7 @@ mutual
              Just _  => k (RCConst c)
              Nothing => case c of
                   Str _ => k (RCConst c)
-                  BI x  => if immInt64 x
-                              then k (RCConst c)
-                              else bindCompound fr e k
+                  BI _  => k (RCConst c)
                   _     => bindCompound fr e k
     bindOne fr e@(NmCon fc n ci tag []) k =
         if isNullCon ci

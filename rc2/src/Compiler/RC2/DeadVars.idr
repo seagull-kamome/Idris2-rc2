@@ -105,14 +105,13 @@ eraseDeadVars _ e = e
 
 ||| A constant whose every read is NULL, an immediate or an immortal static,
 ||| so reading it needs no `dup` and dropping it does nothing. A `Double`, an
-||| `Int64`/`Integer` outside the immediate range and a `Bits64` above 2^63 are
+||| `Int64` outside the immediate range and a `Bits64` above 2^63 are
 ||| native literals that `rcVarToBoxedC` boxes with a fresh allocation at every
 ||| read: a variable bound to one owns a cell and must keep its `dup`s and
 ||| `drop`s. See `rc2/doc/dead-vars.md`, "Constant aliases".
 safeConst : RCLocal -> Bool
 safeConst (RCLoc _) = False
 safeConst (RCConst c) = case c of
-    BI x => immInt64 x
     I x => immInt64 (cast x)
     I64 x => immInt64 (cast x)
     B64 x => x < 9223372036854775808

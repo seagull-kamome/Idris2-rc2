@@ -260,12 +260,14 @@ excluded by `intKind` alone.
 
 That alone didn't reach the common case: an `Int` literal is
 `fromInteger n`, i.e. `cast-Integer-Int` of an `Integer` literal, and a
-literal of 100 or more is let-bound by `RC.idr`'s `bindOne` instead of
-being an `RCConst`, so the cast had no constant to read. ConstFold now
-keeps such literals in `Env.bigLits`: the `let` stays for ownership
-(`const-con-fold.md`'s Bug #2), but an op reading it folds, and the `let`
-goes once nothing reads it. `Test91IntConstFold` checks each folded
-value against the same computation done at run time.
+literal that was not an immediate was let-bound by `RC.idr`'s `bindOne`
+instead of being an `RCConst`, so the cast had no constant to read.
+ConstFold then kept such literals in a separate table, `Env.bigLits`,
+whose `let` stayed for ownership (`const-con-fold.md`'s Bug #2). Such a
+literal is now a read-only GMP static, so `bindOne` makes it an
+`RCConst` like any other and the cast reads it directly.
+`Test91IntConstFold` checks each folded value against the same
+computation done at run time.
 
 `i + 1000` on `Int` in a loop used to build and cast the `Integer`
 `1000` on every iteration: `tests/bench/BenchStructReturnNative.idr` went from

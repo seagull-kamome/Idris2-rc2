@@ -1,5 +1,7 @@
 module Main
 
+import System
+
 data P = MkP String String | MkQ String
 
 glue : P -> Nat -> String
@@ -46,13 +48,16 @@ leaky n = glue (keepP (MkV (MkP (show n) "q") "r") 2) 0 ++ "@"
 kept : List P -> List P
 kept xs = MkQ "k" :: xs
 
+-- `k` is 0 when run without arguments; read at run time, so `show n` is
+-- not folded and each constructor keeps a field built at run time.
 main : IO ()
 main = do
-  putStrLn (twice 5)
-  putStrLn (once 7)
-  putStrLn (twoLets 3)
-  putStrLn (withDouble 4)
-  putStrLn (nested 6)
-  putStrLn (leaky 8)
+  k <- (\as => length as `minus` 1) <$> getArgs
+  putStrLn (twice (5 + k))
+  putStrLn (once (7 + k))
+  putStrLn (twoLets (3 + k))
+  putStrLn (withDouble (4 + k))
+  putStrLn (nested (6 + k))
+  putStrLn (leaky (8 + k))
   putStrLn (glue (MkQ "heap") 4)
   putStrLn (concat (map (\p => glue p 2) (kept [MkP "u" "v"])))

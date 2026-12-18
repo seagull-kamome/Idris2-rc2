@@ -18,3 +18,12 @@ if [ "$statics" = "3" ] && [ "$comments" = "3" ] && [ "$parses" = "0" ]; then
 else
     fail "$statics static Integer(s), $comments value comment(s) (want 3 each), $parses idris2rc2_mkIntegerLiteral call(s) (want 0) in $c"
 fi
+
+# The list of wide literals is a chain of constant constructors whose
+# fields point at the literals' statics.
+cons="$(grep 'IDRIS2RC2_STOCKVAL(IDRIS2RC2_TAG_CONSTRUCTOR)' "$c" | grep -c '&idris2rc2_constant_Integer_' || true)"
+if [ "$cons" -ge 3 ]; then
+    pass "$cons constant constructor(s) holding a wide literal"
+else
+    fail "$cons constant constructor(s) holding a wide literal (want at least 3) in $c"
+fi

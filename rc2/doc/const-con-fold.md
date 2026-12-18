@@ -177,22 +177,19 @@ now reach `annotate` as a bare `RCConst` operand, get classified as
 "never needs dropping", and the real heap allocation behind it
 (`idris2rc2_mkIntegerLiteral`'s `mpz_t`) leaked.
 
-**Fix**: `env` only ever gets an `RPrimVal`-folded entry when `litRep
-c` is `Just _` (native-eligible) -- a folded `BI`/`Str` constant keeps
-its `RLet` (and its `RCLoc` uses elsewhere), exactly as `bindOne`'s
-own invariant already required. `asConstLocal` (deciding whether a
-`RCon` field is "constant enough" to fold into a `RCConstCon`) has a
-second exclusion, `RCConst (BI _)` outside the immediate range. It was
-added because `BI`'s C rendering there was a call to
-`idris2rc2_mkIntegerLiteral`, which no static initializer can hold.
-Such a literal is now a static itself (`CDInt` in `Emit/Util.idr`, a
-read-only GMP value), so that reason is gone; the exclusion stays until
-`TODO.md`'s item on wide `Integer` fields in constant constructors is
-done.
+**Fix**: `env` only ever gets an `RPrimVal`-folded entry for a
+constant whose every read is free: a native one (`litRep c` is `Just
+_`), or a `staticConst` one, a `Str` or a `BI`. When this bug was
+found, a `BI` outside the immediate range rendered as a call to
+`idris2rc2_mkIntegerLiteral`, a fresh mpz at every read, so it had to
+keep its `RLet` and `RCLoc` for `annotate` to drop; `bindOne`,
+`asConstLocal` (whether a `RCon` field may fold into a `RCConstCon`)
+and `DeadVars.safeConst` excluded it for the same reason. Such a
+literal is now a read-only GMP static (`CDInt` in `Emit/Util.idr`),
+immortal like a `Str`, so all of them take it.
 
-The `env`-registration guard (above) still matters on its own: it
-protects `annotate`'s ownership tracking, and removing it would
-reintroduce the leak.
+The guard still matters for any other constant that allocates when
+read: splicing one would reintroduce the leak.
 
 Caught by: a from-scratch valgrind run on the extended regression
 test flagged a leak that had no business existing; bisected via `git
