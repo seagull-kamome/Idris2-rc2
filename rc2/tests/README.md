@@ -226,6 +226,7 @@ program's generated C.
 | `Test102MultiThreadSwitch` | refcounts switch to atomic when the first thread starts (`doc/hybrid-refcount.md`) | refc valgrind tsan |
 | `Test104ThreadStress` | values crossing eight threads | refc valgrind tsan |
 | `Test193ThreadStack` | the stack of a `fork` and of a `forkJoin` thread: the stack limit, 16 MB when it is unlimited, `IDRIS2RC2_THREAD_STACK` (`doc/concurrency.md`) | saved valgrind check.sh C |
+| `Test209LazyForceFrames` | a lazy cell forcing itself is found through any nesting depth: chains of 1, 64, 65 and 1,024 cells evaluate each thunk once, a cycle of 257 stops the program (cells built in C, `doc/lazy-memoization.md`) | saved |
 
 ## Benchmarks
 

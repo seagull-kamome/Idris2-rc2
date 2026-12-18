@@ -818,47 +818,21 @@ IDRIS2RC2_Value *idris2rc2_mkLazy(IDRIS2RC2_Value *thunk) {
   return (IDRIS2RC2_Value *)c;
 }
 
-// The cells this thread is evaluating, innermost last: a cell found here
-// is forcing itself. A fixed thread-local array first; a deeper nesting
-// moves to the heap, freed again once the stack is empty, so a thread
-// that exits leaves nothing behind.
-#define IDRIS2RC2_FORCING_INLINE 64
-static _Thread_local IDRIS2RC2_IORef *tl_forcingInline[IDRIS2RC2_FORCING_INLINE];
-static _Thread_local IDRIS2RC2_IORef **tl_forcing = NULL;
-static _Thread_local size_t tl_forcingLen = 0;
-static _Thread_local size_t tl_forcingCap = 0;
+// The cells this thread is evaluating, innermost first: a cell found here
+// is forcing itself. Each frame lives in the idris2rc2_force call that
+// evaluates its cell, so no nesting depth allocates.
+typedef struct IDRIS2RC2_ForceFrame {
+  IDRIS2RC2_IORef *cell;
+  struct IDRIS2RC2_ForceFrame *previous;
+} IDRIS2RC2_ForceFrame;
+
+static _Thread_local IDRIS2RC2_ForceFrame *tl_forcing = NULL;
 
 static bool forcingHere(IDRIS2RC2_IORef *c) {
-  for (size_t i = tl_forcingLen; i > 0; --i)
-    if (tl_forcing[i - 1] == c)
+  for (IDRIS2RC2_ForceFrame *f = tl_forcing; f; f = f->previous)
+    if (f->cell == c)
       return true;
   return false;
-}
-
-static void pushForcing(IDRIS2RC2_IORef *c) {
-  if (!tl_forcing) {
-    tl_forcing = tl_forcingInline;
-    tl_forcingCap = IDRIS2RC2_FORCING_INLINE;
-  }
-  if (tl_forcingLen == tl_forcingCap) {
-    size_t cap = tl_forcingCap * 2;
-    IDRIS2RC2_IORef **p = malloc(cap * sizeof *p);
-    IDRIS2RC2_VERIFY(p, "out of memory");
-    memcpy(p, tl_forcing, tl_forcingLen * sizeof *p);
-    if (tl_forcing != tl_forcingInline)
-      free(tl_forcing);
-    tl_forcing = p;
-    tl_forcingCap = cap;
-  }
-  tl_forcing[tl_forcingLen++] = c;
-}
-
-static void popForcing(void) {
-  if (--tl_forcingLen == 0 && tl_forcing != tl_forcingInline) {
-    free(tl_forcing);
-    tl_forcing = tl_forcingInline;
-    tl_forcingCap = IDRIS2RC2_FORCING_INLINE;
-  }
 }
 
 IDRIS2RC2_Value *idris2rc2_force(IDRIS2RC2_Value *v) {
@@ -889,12 +863,13 @@ IDRIS2RC2_Value *idris2rc2_force(IDRIS2RC2_Value *v) {
   idris2rc2_dup(x);
   idris2rc2_spin_unlock(&c->lock);
 
-  pushForcing(c);
+  IDRIS2RC2_ForceFrame frame = {c, tl_forcing};
+  tl_forcing = &frame;
   IDRIS2RC2_Closure *k = (IDRIS2RC2_Closure *)x;
   for (int i = 0; i < k->filled; ++i)
     idris2rc2_dup(k->args[i]);
   IDRIS2RC2_Value *r = idris2rc2_trampoline(idris2rc2_dispatchFn(k->fn, k->arity, k->args));
-  popForcing();
+  tl_forcing = frame.previous;
 
   idris2rc2_spin_lock(&c->lock);
   if (!(c->header.reserved & IDRIS2RC2_HDR_FLAG)) {
