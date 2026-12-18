@@ -1,5 +1,5 @@
 -- rc2 throws an error while generating C: %export does not take a List.
-module UnsupportedExport
+module Main
 
 %export "C:idris2rc2_test_unsupported_export"
 count : List Int -> Int
