@@ -40,25 +40,20 @@ Sizeof Int32 where sizeof_ = 4
 public export %inline
 Sizeof Int64 where sizeof_ = 8
 
-%foreign "CExpr:(sizeof(int))"
-sizeOfInt : Bits32
-
+-- `Int` is an `int64_t`. Literals rather than a `sizeof` `CExpr` here and
+-- below: `newCArray`'s size proof has to reduce at compile time.
 public export %inline
-Sizeof Int where sizeof_ = sizeOfInt
+Sizeof Int where sizeof_ = 8
 
 public export %inline
 Sizeof Double where sizeof_ = 8
-
-
-%foreign "CExpr:(sizeof(void*))"
-sizeOfPtr : Bits32
 
 -- rc2 targets 64-bit hosts only (x86-64/aarch64) -- see also
 -- System.FFI.C.Ptr's own AnyPtr fetch/store, which makes the same
 -- assumption.
 public export %inline
-Sizeof AnyPtr where sizeof_ = sizeOfPtr
+Sizeof AnyPtr where sizeof_ = 8
 
 public export %inline
-Sizeof (Ptr ty) where sizeof_ = sizeOfPtr
+Sizeof (Ptr ty) where sizeof_ = 8
 
