@@ -105,8 +105,9 @@ value out of range. Every operation normalizes its result
 - equality with an immediate is one word comparison, and an immediate
   never equals a boxed value;
 - an `RConstCase` alt on an in-range `Integer` constant is a word
-  comparison (`integerAltCond`). Out-of-range constants compare through
-  GMP (`idris2rc2_integerEqualsLiteral`);
+  comparison (`integerAltCond`). An out-of-range constant compares
+  through GMP with the constant's read-only static
+  (`idris2rc2_eq_Integer_raw`);
 - an in-range literal is a C constant, so it needs no `let`
   (`bindOne`) and can sit in a folded constant constructor
   (`isConstLocalProof`).

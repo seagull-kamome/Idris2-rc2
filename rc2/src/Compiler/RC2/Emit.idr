@@ -687,7 +687,7 @@ mutual
                         -- computed count.
                         Str x => let lit = cStringQuoted x in
                                    pure ("(((IDRIS2RC2_String *)\{sc'})->len == sizeof(\{lit}) - 1 && ! memcmp(\{lit}, ((IDRIS2RC2_String *)\{sc'})->str, sizeof(\{lit}) - 1))", [])
-                        BI x => pure (integerAltCond sc' x, [])
+                        BI x => pure (!(integerAltCond sc' x), [])
                         Db  x => case scRep of
                                       RNative (TPrim DoubleType) => (\(e, p) => ("\{e} == \{cDouble x}", p)) <$> rcVarToNativeC (TPrim DoubleType) sc
                                       RInlineNative (TPrim DoubleType) => (\(e, p) => ("\{e} == \{cDouble x}", p)) <$> rcVarToNativeC (TPrim DoubleType) sc

@@ -1489,12 +1489,16 @@ extractIntExpr _ x = "idris2rc2_extractInt(\{x})"
 
 ||| The test an `RConstCase` alt on an `Integer` constant makes. An
 ||| Integer that fits is always immediate (doc/immediate-ints.md), so
-||| one word comparison decides such a constant.
+||| one word comparison decides such a constant; one that does not is
+||| compared with its staged static.
 export
-integerAltCond : String -> Integer -> String
+integerAltCond : {auto a : Ref ArgCounter Nat}
+              -> {auto _ : Ref ConstDef (SortedMap Constant ConstDef)}
+              -> {auto cc : Ref ConstConDef (SortedMap RCLocal String, List String)}
+              -> String -> Integer -> Core String
 integerAltCond sc x = if immInt64 x
-    then "\{sc} == IDRIS2RC2_IMM_INT64(INT64_C(\{show x}))"
-    else "idris2rc2_integerEqualsLiteral(\{sc}, \"\{show x}\")"
+    then pure "\{sc} == IDRIS2RC2_IMM_INT64(INT64_C(\{show x}))"
+    else pure "idris2rc2_eq_Integer_raw(\{sc}, \{!(boxedConstExpr (BI x))})"
 
 export
 const2Integer : Constant -> Integer -> String

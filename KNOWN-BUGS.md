@@ -222,6 +222,12 @@ If one of these stops reproducing, or a fix lands, remove the entry.
   this reason.
 
 
+- **Upstream RefC cannot compile a `case` on an `Integer` literal outside
+  the `Int64` range.** It writes the alternative as `tmp == 18446744073709551616`,
+  a C integer constant no C type holds, and the C compiler rejects it.
+  rc2 compares with the literal's static GMP value. `Test211IntegerLiteralAlts`
+  is in `NO_REFC_DIFF_TESTS` for this reason.
+
 - **Upstream RefC does not validate UTF-8 when it decodes a string.**
   `unpack` of the bytes `C0 AF` gives `/` (an overlong form), and
   surrogates and code points past U+10FFFF come through as such; Chez

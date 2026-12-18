@@ -367,6 +367,8 @@ IDRIS2RC2_Value *idris2rc2_integerBinopSlow(IDRIS2RC2_Value *x, IDRIS2RC2_Value 
 IDRIS2RC2_Value *idris2rc2_integerShiftSlow(IDRIS2RC2_Value *x, IDRIS2RC2_Value *y, int left);
 IDRIS2RC2_Value *idris2rc2_integerNegateSlow(IDRIS2RC2_Value *x);
 int idris2rc2_integerCmpSlow(IDRIS2RC2_Value *x, IDRIS2RC2_Value *y);
+// No longer emitted (a wide literal is compared with its static), kept for
+// a compiler built from older sources, such as rc2/bootstrap's seed.
 int idris2rc2_integerEqualsLiteral(IDRIS2RC2_Value *x, char const *digits);
 double idris2rc2_integerToDoubleSlow(IDRIS2RC2_Value *x);
 
