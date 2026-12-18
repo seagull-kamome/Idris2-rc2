@@ -67,12 +67,11 @@ commands above by hand in more than one place at once is not — prefer
 this block directly if concurrency is a possibility.
 
 This builds with whatever `idris2` `source env.sh` already put first
-on `PATH` — the self-built `install/bin/idris2` by default. If that's
-not set up yet, add `idris2` back to the `-p` list above (nixpkgs'
-`idris2` package is bootstrap-only per project policy, so only reach
-for this when you specifically lack a self-built compiler) — and in
-that case export `IDRIS2_PREFIX="$(pwd)/install"` first, since
-nixpkgs' `idris2` has no baked-in prefix of its own.
+on `PATH` — the self-built `install/bin/idris2` by default. Only when
+you lack a self-built compiler (nixpkgs' `idris2` package is
+bootstrap-only per project policy), run it inside `nix-shell -p idris2`,
+and export `IDRIS2_PREFIX="$(pwd)/install"` first, since nixpkgs'
+`idris2` has no baked-in prefix of its own.
 
 `--install` also builds and installs the runtime C library
 (`libidris2rc2.a` under `install/idris2-0.8.0/support/rc2`) via
@@ -85,8 +84,7 @@ any Idris2 program with `--cg rc2`.
 .claude/skills/run-idris2-rc-cg/smoke.sh
 ```
 
-(add `valgrind` too with `--full-tests`; add `idris2` only if you lack
-a self-built one yet and need `--build`'s bootstrap fallback.)
+(`--full-tests` also needs `valgrind` on `PATH`.)
 
 This builds rc2 if needed, compiles a tiny Idris2 program (prints a
 string, sums a mapped list) through `--cg rc2` into a native
@@ -130,9 +128,7 @@ and comes from whatever's already on `PATH` after sourcing `env.sh`
 (the self-built one); add `--skip-build` if `rc2/build/exec/idris2-rc2`
 is already built (this also skips the build lock entirely, since a
 `--skip-build` run only reads the binary, never writes it — safe to
-run any number of these concurrently), or add `idris2` to the `-p`
-list above only if you specifically lack a self-built compiler
-(nixpkgs' `idris2` is bootstrap-only per project policy).
+run any number of these concurrently).
 
 ## Gotchas
 

@@ -19,9 +19,9 @@ Run this skill when:
 - `install/bin/idris2` / `install/idris2-0.8.0/` is missing or broken
   and needs to be (re)built from scratch, or
 - diagnosing whether a bug is specific to the self-built compiler's
-  own dev-snapshot state (per `AGENT.md`'s documented `--nix-idris2`
-  escape hatch in `verify.sh`/`bench.sh`) and a fresh reference build
-  is needed to compare against.
+  own dev-snapshot state (`AGENT.md`'s "Policy" section: compile by hand
+  inside `nix-shell -p idris2`) and a fresh reference build is needed to
+  compare against.
 
 **Do not run this casually — it overwrites the shared, permanent
 `install/` toolchain that every other rc2 build/test/benchmark script

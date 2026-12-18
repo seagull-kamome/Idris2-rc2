@@ -36,8 +36,7 @@ cd "$W/lsp"
 - **`exit 1` is expected.** The build stops after the dump with
   `Error: [rc2] %foreign declaration
   Libraries.Utils.Scheme.unsafeVectorToList has no implementation rc2
-  can call` (a known upstream gap, not a regression; before 2026-10-14
-  it read `INTERNAL ERROR: [rc2] FFI not found for ...`). What matters is that `build/exec/idris2-lsp.rcexpr`
+  can call` (a known upstream gap, not a regression). What matters is that `build/exec/idris2-lsp.rcexpr`
   (about 44 MB, about 660,000 lines) exists. Any *other* error in
   `dump.log` is a real failure.
 - Start it with `run_in_background` and wait on the completion notice or
@@ -52,9 +51,9 @@ cd "$W/lsp"
   echo "exit $?" >> "$W/lint.out" )
 ```
 
-Exit 0 means no anomalies; 1 means at least one `use-after-free` or
-`double-drop` (one report line per anomaly, `<def>: v<N> <anomaly>
-(<context>)`). The first lines are the verdict, the `leak check` line and
+Exit 0 means no anomalies; 1 means at least one (one report line per
+anomaly, `<def>: v<N> <anomaly> (<context>)`; the kinds are listed in
+`tools/rcexpr-lint/README.md`). The first lines are the verdict, the `leak check` line and
 the static metrics (`tools/rcexpr-lint/README.md`, "Metrics").
 
 ## 4. Report
