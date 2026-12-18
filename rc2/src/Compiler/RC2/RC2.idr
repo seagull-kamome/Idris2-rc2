@@ -91,6 +91,7 @@ import Core.Env
 import Core.Value
 
 import Data.DPair
+import Data.IORef
 import Data.SortedMap
 import Data.SortedSet
 import Data.String as String
@@ -1082,6 +1083,14 @@ compileExprInc c s tmpDir outputDir tm outfile = do
     logTime 2 "rc2: incremental link" $
         compileCFile (mainObjs' ++ [outar]) outexec (nub libs) ("sharedruntime" `elem` directiveList) dumpCC
 
+||| Set once `compileExpr` fails. The driver drops `compileExp`'s result
+||| (upstream's `Idris.SetOptions.postOptions`), and an error it throws ends
+||| in exit status 0 too, so each `main` turns this flag into the status.
+export
+%noinline
+compileFailed : IORef Bool
+compileFailed = unsafePerformIO (newIORef False)
+
 export
 compileExpr : Ref Ctxt Defs
            -> Ref Syn SyntaxInfo
@@ -1091,13 +1100,22 @@ compileExpr : Ref Ctxt Defs
            -> (outfile : String)
            -> Core (Maybe String)
 compileExpr c s tmpDir outputDir tm outfile = do
-    sesh <- getSession
-    -- A library is built from the whole program: its symbols are made `static` in one file.
-    directiveList <- rc2Directives
-    let library = ("staticlib" `elem` directiveList) || ("sharedlib" `elem` directiveList)
-    if not library && not (wholeProgram sesh) && ((Other "rc2") `elem` incrementalCGs sesh)
-       then compileExprInc c s tmpDir outputDir tm outfile
-       else compileExprWhole c s tmpDir outputDir tm outfile
+    res <- catch compile (\err => failed *> throw err)
+    when (isNothing res) failed
+    pure res
+  where
+    failed : Core ()
+    failed = coreLift (writeIORef compileFailed True)
+
+    compile : Core (Maybe String)
+    compile = do
+        sesh <- getSession
+        -- A library is built from the whole program: its symbols are made `static` in one file.
+        directiveList <- rc2Directives
+        let library = ("staticlib" `elem` directiveList) || ("sharedlib" `elem` directiveList)
+        if not library && not (wholeProgram sesh) && ((Other "rc2") `elem` incrementalCGs sesh)
+           then compileExprInc c s tmpDir outputDir tm outfile
+           else compileExprWhole c s tmpDir outputDir tm outfile
 
 ||| `Compiler.Common.Codegen`'s own `incCompileFile` hook -- called
 ||| once per module by `Idris.ProcessIdr.process`, right after that

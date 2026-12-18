@@ -72,7 +72,9 @@ for p in "${PROGRAMS[@]}"; do
     work="$OUT/$name"
     mkdir -p "$work"
     cp "$src" "$work/"
-    if ! (cd "$work" && "$IDRIS2RC2" --cg rc2 -p control-async -p rc2base -p contrib "$(basename "$src")" -o "$name") > "$work/rc2.log" 2>&1; then
+    # rc2's own C build of the program: TestTask reaches `pipe2`, declared only
+    # under _GNU_SOURCE (rc2base's System.Linux.Pipe).
+    if ! (cd "$work" && IDRIS2_CFLAGS="${IDRIS2_CFLAGS:-} -D_GNU_SOURCE" "$IDRIS2RC2" --cg rc2 -p control-async -p rc2base -p contrib "$(basename "$src")" -o "$name") > "$work/rc2.log" 2>&1; then
         fail "$name (tsan)" "rc2 build failed, see $work/rc2.log"
         continue
     fi

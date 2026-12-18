@@ -104,6 +104,7 @@ program's generated C.
 | `Test91IntConstFold` | `Int` folded like `Int64`, large `Integer` literals read at compile time | refc valgrind check.sh |
 | `Test210StaticInteger` | an `Integer` literal outside the immediate range is a read-only GMP static (one, two and three limbs, negative), no operation writes into it, and a list of them is a constant constructor; `check.sh` asserts the commented statics, the constructors and no run-time parse | refc valgrind check.sh |
 | `Test211IntegerLiteralAlts` | a `case` alternative on a wide `Integer` literal compares the scrutinee with the literal's static; `check.sh` asserts the comparisons | saved valgrind check.sh |
+| `Test212CompileFailStatus` | `idris2-rc2` exits nonzero when code generation fails: `check.sh` compiles a program with an `%export` of an unsupported type (rc2 throws) and one calling an undeclared C function (the C compiler fails) | refc check.sh |
 
 ## Native representation and the dual ABI
 

@@ -7,8 +7,12 @@ module NoRepl.Main
 
 import Compiler.Common
 import Compiler.RC2.RC2
+import Data.IORef
 import NoRepl.Driver
 import NoRepl.SchemeStubs
+import System
 
 main : IO ()
-main = mainNoRepl [("rc2", codegenRC2)]
+main = do
+  mainNoRepl [("rc2", codegenRC2)]
+  when !(readIORef compileFailed) $ exitWith (ExitFailure 1)

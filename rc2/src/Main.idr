@@ -7,7 +7,11 @@ module Main
 
 import Compiler.Common
 import Compiler.RC2.RC2
+import Data.IORef
 import Idris.Driver
+import System
 
 main : IO ()
-main = mainWithCodegens [("rc2", codegenRC2)]
+main = do
+  mainWithCodegens [("rc2", codegenRC2)]
+  when !(readIORef compileFailed) $ exitWith (ExitFailure 1)
