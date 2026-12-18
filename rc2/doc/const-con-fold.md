@@ -182,17 +182,17 @@ c` is `Just _` (native-eligible) -- a folded `BI`/`Str` constant keeps
 its `RLet` (and its `RCLoc` uses elsewhere), exactly as `bindOne`'s
 own invariant already required. `asConstLocal` (deciding whether a
 `RCon` field is "constant enough" to fold into a `RCConstCon`) has a
-second, independent exclusion for the same underlying reason but a
-different mechanism -- `RCConst (BI _)` specifically, because `BI`'s
-own C rendering outside the immediate range (`idris2rc2_mkIntegerLiteral`)
-is a real function call, never a compile-time constant expression a
-static initializer could hold, even setting the leak aside.
+second exclusion, `RCConst (BI _)` outside the immediate range. It was
+added because `BI`'s C rendering there was a call to
+`idris2rc2_mkIntegerLiteral`, which no static initializer can hold.
+Such a literal is now a static itself (`CDInt` in `Emit/Util.idr`, a
+read-only GMP value), so that reason is gone; the exclusion stays until
+`TODO.md`'s item on wide `Integer` fields in constant constructors is
+done.
 
-Both exclusions matter independently: the `env`-registration guard
-(above) protects `annotate`'s ownership tracking; `asConstLocal`'s
-`BI` exclusion protects the C emission stage. Removing either one
-while keeping the other would reintroduce a real bug, not just an
-optimization regression.
+The `env`-registration guard (above) still matters on its own: it
+protects `annotate`'s ownership tracking, and removing it would
+reintroduce the leak.
 
 Caught by: a from-scratch valgrind run on the extended regression
 test flagged a leak that had no business existing; bisected via `git

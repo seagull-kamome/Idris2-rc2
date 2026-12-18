@@ -676,6 +676,7 @@ data ConstDef
   | CDB64 String
   | CDDb  String
   | CDStr String
+  | CDInt String
 
 ||| State for `RCConstCon` staging (`boxedConstConExpr`): a lookup from
 ||| already-staged value to its file-scope static's name (dedup, same
@@ -700,6 +701,7 @@ constantName = \case
   CDB64 x => go "Bits64" x
   CDDb x  => go "Double" x
   CDStr x => go "String" x
+  CDInt x => go "Integer" x
   where go : String -> String -> String
         go x y = "idris2rc2_constant_\{x}_\{y}"
 
@@ -717,11 +719,44 @@ genConstant c cdef = case c of
   Str x => let lit = cStringQuoted x in
              "static IDRIS2RC2_String const \{constantName cdef}"
                ++ " = { IDRIS2RC2_STOCKVAL(IDRIS2RC2_TAG_STRING), sizeof(\{lit}) - 1, \{lit} };"
+  -- An Integer outside the immediate range: GMP's read-only `mpz_t`
+  -- (`MPZ_ROINIT_N`) over a static limb array. The limb width is the C
+  -- compiler's, so both widths are written out. Being immortal, it is
+  -- never unique, so no operation reuses it in place and nothing frees it.
+  BI x => let nm = constantName cdef
+              limbArr = "idris2rc2_limbs_\{nm}"
+              sign = if x < 0 then "-" else ""
+          in unlines
+               [ "// Integer \{show x}"
+               , "static const mp_limb_t \{limbArr}[] = {"
+               , "#if GMP_LIMB_BITS == 64 && GMP_NAIL_BITS == 0"
+               , "  " ++ limbList 64 (abs x)
+               , "#elif GMP_LIMB_BITS == 32 && GMP_NAIL_BITS == 0"
+               , "  " ++ limbList 32 (abs x)
+               , "#else"
+               , "#error \"rc2 needs GMP limbs of 32 or 64 bits without nails\""
+               , "#endif"
+               , "};"
+               ]
+             ++ "static IDRIS2RC2_Integer const \{nm} = { IDRIS2RC2_STOCKVAL(IDRIS2RC2_TAG_INTEGER), "
+             ++ "MPZ_ROINIT_N((mp_limb_t *)\{limbArr}, \{sign}(mp_size_t)(sizeof \{limbArr} / sizeof \{limbArr}[0])) };"
   _ => "/* bad constant */"
   where go : ConstDef -> String -> String -> String -> String
         go cdef ty tag v =
           "static IDRIS2RC2_\{ty} const \{constantName cdef}"
             ++ " = { IDRIS2RC2_STOCKVAL(IDRIS2RC2_TAG_\{tag}), \{v} };"
+
+        -- Least significant limb first, as GMP stores them. `n` has fewer
+        -- limbs than decimal digits, so that many steps always finish.
+        limbList : Nat -> Integer -> String
+        limbList bits n = joinBy ", " (map (\l => "UINT\{show bits}_C(\{show l})")
+                                           (limbs (length (show n)) n))
+          where base : Integer
+                base = product (List.replicate bits 2)
+
+                limbs : Nat -> Integer -> List Integer
+                limbs (S k) m = if m == 0 then [] else m `mod` base :: limbs k (m `div` base)
+                limbs Z _ = []
 
 ------------------------------------------------------------------------
 
@@ -909,10 +944,8 @@ constDefKey c      = c
 ||| `RPrimVal` case (an ordinary let-bound literal) and
 ||| `inlineExprFor`'s `RCConst` case (a non-native-eligible literal
 ||| RC.idr's `bindOne` decided needs no let-binding at all -- currently
-||| only `Str` and an in-range `BI`, both of which always land in the
-||| immediate/`orStagen` branches below, never the "fresh allocation
-||| every read" out-of-range `BI` one -- see `bindOne`'s own
-||| comment for why that one is deliberately excluded from RCConst).
+||| only `Str` and an in-range `BI`; an out-of-range `BI` never reaches an
+||| `RCConst` -- see `bindOne`'s own comment).
 export
 boxedConstExpr : {auto a : Ref ArgCounter Nat}
               -> {auto _ : Ref ConstDef (SortedMap Constant ConstDef)}
@@ -943,7 +976,7 @@ boxedConstExpr c = do
             else orStagen $ CDI64 $ cCleanString $ show x
         BI x => if immInt64 x
             then pure "IDRIS2RC2_IMM_INT64(INT64_C(\{show x}))"
-            else pure "idris2rc2_mkIntegerLiteral(\"\{show x}\")"
+            else orStagen $ CDInt $ cCleanString $ show x
         B8 x  => pure "idris2rc2_mkBits8(UINT8_C(\{show x}))"
         B16 x => pure "idris2rc2_mkBits16(UINT16_C(\{show x}))"
         B32 x => pure "idris2rc2_mkBits32(UINT32_C(\{show x}))"

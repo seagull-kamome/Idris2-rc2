@@ -6,6 +6,20 @@ what's implemented -- see `rc2/tests/refc-suite/README.md` for bugs that
 were found and already fixed.
 
 
+## 即値に収まらない`Integer`定数の残り(2026-12-18)
+
+即値に収まらない`Integer`リテラルは、読み取り専用のGMP値(`MPZ_ROINIT_N`)の
+staticとして出す(`Emit/Util.idr`の`CDInt`)。次の2か所はまだそれを使っていない。
+
+- `case`の`Integer`定数の選択肢(`integerAltCond`)は、比較のたびに
+  `idris2rc2_integerEqualsLiteral`が10進数の文字列を`mpz_t`に読み込む。
+  staticと`mpz_cmp`で比べれば、読み込みが要らなくなる。
+- `RC.bindOne`は即値に収まらない`BI`を`RCConst`にせず`RCLoc`に束縛し、
+  `ConstFold.isConstLocalProof`も`RCConstCon`のフィールドから外している
+  (`rc2/doc/const-con-fold.md`のBug #2)。そのため、こうしたフィールドを持つ
+  コンストラクタは定数のstaticにならない。staticになった今、`Str`と同じ扱いに
+  できるかを、`annotate`の所有権の追跡と合わせて確かめる。
+
 ## `ShareSubtrees`の取りこぼし(2026-11-25)
 
 `rc2/doc/shared-subtrees.md`。`rc2-norepl`の最終IRで、同じ定義の中の繰り返しはまだ16.8%残る。

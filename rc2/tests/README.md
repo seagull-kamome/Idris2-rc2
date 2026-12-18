@@ -102,6 +102,7 @@ program's generated C.
 | `Test49IntegerOpReuse` | boxed `Integer` ops reusing a unique operand's `mpz_t` (`doc/rop-reuse.md`) | saved valgrind |
 | `Test168NumericEdge/DoubleString` | locale-independent `Double` <-> `String` | saved |
 | `Test91IntConstFold` | `Int` folded like `Int64`, large `Integer` literals read at compile time | refc valgrind check.sh |
+| `Test210StaticInteger` | an `Integer` literal outside the immediate range is a read-only GMP static (one, two and three limbs, negative), no operation writes into it; `check.sh` asserts the commented statics and no run-time parse | refc valgrind check.sh |
 
 ## Native representation and the dual ABI
 

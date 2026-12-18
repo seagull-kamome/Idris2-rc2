@@ -358,13 +358,10 @@ cmpWidened env op [a, b] =
 
 ||| `l` is one of `RCLocal`'s constant forms *and* safe to stage as a
 ||| static C initializer -- kept at full (non-erased) multiplicity so
-||| callers can build `allConstLocal`'s own `All` proof. Excludes
-||| `RCConst (BI _)`: every other `Constant` renders as a compile-time-
-||| constant C expression, but `BI` (GMP's `mpz_t`) always needs a real
-||| function call (`idris2rc2_mkIntegerLiteral`). See
-||| `rc2/doc/const-con-fold.md`'s Bug #2 for why this exclusion is
-||| independent of -- and must be kept alongside -- the `RLet` case's
-||| own native-eligibility guard below.
+||| callers can build `allConstLocal`'s own `All` proof. Excludes an
+||| `RCConst (BI _)` outside the immediate range, until `TODO.md`'s item
+||| on wide `Integer` fields in constant constructors is done; see
+||| `rc2/doc/const-con-fold.md`'s Bug #2.
 isConstLocalProof : (l : RCLocal) -> Maybe (IsAnyConstLocal l)
 isConstLocalProof (RCLoc _)        = Nothing
 isConstLocalProof (RCConst (BI x)) = if immInt64 x then Just ItIsConst2 else Nothing
