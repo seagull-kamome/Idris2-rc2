@@ -1,0 +1,8 @@
+ok   one byte
+ok   two bytes
+ok   three bytes
+ok   four bytes
+ok   the boundaries between lengths
+ok   order is kept
+ok   round trip
+ok   a long text

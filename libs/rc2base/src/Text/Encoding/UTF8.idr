@@ -69,7 +69,14 @@ encodeChar c =
 ||| Encode a codepoint list to its UTF-8 bytes.
 export
 encode : List Char -> List Bits8
-encode = concatMap encodeChar
+encode = go []
+  where
+    -- Not `concatMap encodeChar`: Prelude's list `foldMap` is a left fold
+    -- with `acc ++ ...`, quadratic in the length (termui encodes whole
+    -- frames through here).
+    go : List Bits8 -> List Char -> List Bits8
+    go acc [] = reverse acc
+    go acc (c :: cs) = go (reverseOnto acc (encodeChar c)) cs
 
 -- Decoder state: `Ground` between characters, or `Pending k acc lo`
 -- partway through a multi-byte sequence needing `k` more continuation

@@ -74,6 +74,7 @@ TESTS=(
     "TestIntegerGMP||Data.Integer.GMP's direct GMP bindings"
     "TestRegexPOSIX||Text.Regex.POSIX: libc <regex.h> bindings"
     "TestURL||Network.URL: parse/build + percent codec"
+    "TestUTF8||Text.Encoding.UTF8: every sequence length, round trip, a long text"
     "TestXterm||System.Console.Xterm: private modes, base64, OSC 52"
     "TestStringRC2||Data.String.RC2: unsafeStringByteSlice / byteLength"
     "TestMVar||Control.Concurrent.MVar: Mutex/Condition-backed MVar"
