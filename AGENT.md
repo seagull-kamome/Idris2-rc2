@@ -33,89 +33,14 @@ history, not there.
   (e.g. `tools/rcexpr-lint`, moved out of `rc2/tools/` for exactly
   this reason), and a support library a program compiled with rc2 can
   depend on lives under `libs/` (`rc2base`, `control-async`, `web`, `notcurses`,
-  `text-re2`).
-- `rc2/doc/` — implementation deep-dives for specific compiler passes,
-  meant to let a future session regain context without re-deriving the
-  design (currently: `reuse-analysis.md` for the constructor-reuse-in-
-  place pass, `native-type-inference.md` for native/unboxed Rep
-  inference, `loop-conversion.md` for self-/mutual-tail-call ->
-  `goto` conversion and native-shadow loop params, `reading-the-ir.md`
-  for how to dump and read the `RCExp` IR itself — a practical
-  reference, not a pass write-up, `dual-abi.md` for the dual (Boxed/
-  native) calling convention letting native representations cross
-  ordinary function-call boundaries — a living document, updated as
-  later stages land, `con-alt-native.md` for caching a repeatedly-
-  native-read constructor-destructured field into a fresh native
-  shadow, `reuse-monadic-bind-gap.md` for an investigated-but-not-
-  pursued gap: constructor reuse doesn't reach across a monadic-bind
-  continuation, `inlining.md` for the whole-program inlining (on the case
-  trees, before lifting) that lets an interface-dispatched comparison fuse into
-  `RCmpCase` through a call boundary, `branch-sinking.md` for the
-  loop-independent pass that moves a `let`-bound value into the one
-  branch arm that actually reads it, dropping it everywhere else
-  instead of computing it unconditionally, `pushdown.md` for the final-IR pass that moves the dup/drop run sitting right
-  before a `case` into every branch head and cancels them there, `ffi-cexpr.md` for the `"CExpr:(expression),lib,header"` `%foreign` tag (a C
-  expression or constant with `$1`/`$2` argument placeholders (and `$r` for an `Integer` result) instead of a
-  shim function) and its bracket-aware option parser, `cast-fold-scope.md` for an
-  investigated-but-not-pursued gap: why `Compiler.RC2.ConstFold`'s
-  constant folding excludes `Char`-/`Double`-to-`String` casts and any
-  `String`-sourced `Cast`, `const-con-fold.md` for folding a
-  constructor whose fields are all recursively constant into a single
-  immortal file-scope static (`RCConstCon`) instead of a fresh heap
-  allocation on every evaluation),
-  `speculative-closure-specialization.md` for cloning a callee per
-  distinct closure argument seen at its call sites, and
-  `constant-constructor-specialization.md` for its sibling that does
-  the same for a constant interface dictionary -- whose own "The
-  `where`-clause trap" section is worth reading before adding any
-  `where`-bound collection to a pass, `constructor-escape-analysis.md` for
-  dropping a constructor built and only `case`-matched in the same
-  function (`ConstFold`'s known-constructor fold and
-  `Compiler.RC2.PushCon`; the post-`LateInline` part is still design), `dead-code-elim.md` for the
-  whole-program mark-and-sweep pass that drops definitions rc2's own
-  optimizations (Inline, DualABI's Stage 3a wrapper split) leave with
-  zero remaining callers, run in `toRCDefs` after DualABI, `fun-dedup.md` for
-  merging functions whose bodies are equal up to the numbering of their locals,
-  `fwd-alias.md` for pointing every reference at the target of a function that only
-  forwards its parameters to another,
-  `batched-drops.md` for making a run of drops or dups in the generated C an out-of-line call per six,
-  `shared-subtrees.md` for making the repeated subtrees of a function one new function each copy calls,
-  `join-points.md` for making the repeated tail subtrees of a function one block each copy jumps to,
-  `stack-con.md` for building a constructor that never leaves its function in the C frame,
-  `concurrency.md` for the runtime's
-  multi-step move to thread-safety -- atomic reference count, then real
-  OS thread spawning (`refc_fork`) and Mutex/Condition, then the
-  remaining `System.Concurrency`-family primitives plus a joinable fork
-  and `Channel` -- a living document, updated as later stages land,
-  `directives.md` for the `--directive`/`%cg rc2 <directive>` mechanism
-  itself -- pipeline-stage disabling, debug dumps, and C code injection
-  -- rather than any one specific pass, `caf-memoization.md` for the
-  `RMemoize` IR node that memoizes a plain top-level `unsafePerformIO`
-  CAF (Boxed CAFs only; the doc explains why the native case turned
-  out unreachable), `struct-return.md` for returning a constructor
-  of at most eight fields as a by-value `{tag, f0, ...}` struct from a DualABI
-  worker, `world-arity-raising.md` for the pass that
-  passes the world to a function returning a closure waiting for it,
-  so its callers call instead of applying, `leaf-tail-calls.md` for
-  calling a known function directly from a tail position, instead of
-  through a closure, unless the call stays inside a cycle of tail calls, `library-output.md` for building the `%export`ed functions into a static or shared library, `trampoline-elision.md` for leaving out the
-  trampoline around a call whose callee never returns a pending closure, `static-closures.md` for closures over
-  constants only built once as file-scope statics, `list-divert.md` for replacing upstream's two-pass tail-recursive list functions by naive ones TRMC makes one loop, `dead-fields.md` for a copy of a function that does not make the fields of its result a caller does not read, `trmc.md` for tail recursion
-  modulo constructor, which turns `x :: f xs`-shaped recursion into a
-  loop that fills each cell's hole, `closure-accumulator.md` for
-  its sibling that keeps a `c . (y ::)` difference list as such a chain
-  of cells, `dead-args.md` for removing the unused arguments the
-  frontend gives `where` functions, `constructor-layout.md` for the
-  field layout of constructor and closure cells, and why they are that
-  size, `hybrid-refcount.md` for plain refcount operations until a
-  process-wide flag says the program went multi-threaded,
-  `immediate-ints.md` for keeping `Int`/`Int64`/`Bits64`/`Integer` in the pointer
-  word when they fit in 62 bits, `lambda-lifting.md` for rc2 lifting
-  lambdas itself instead of taking upstream's `Lifted` (and what lifting
-  loses), and `lazy-memoization.md` for memoizing a `Lazy`/`Inf` value
-  behind a lazy cell, `world-erased-marks.md` for the `[erased]`/`[world]` constants and
-  what was tried (and dropped) to mark the world on parameters. `null-params.md` for the parameters that can only hold the world or
-  an erased value, which get a native NULL type in the worker. `TODO.md` holds only open gaps, and history lives in the git
+  `text-re2`, `termui`).
+- `rc2/doc/` — implementation deep-dives, one file per pass or subsystem
+  (`ls rc2/doc/*.md`), meant to let a future session regain context
+  without re-deriving the design. `reading-the-ir.md` is the practical
+  reference for dumping and reading the `RCExp` IR. Before adding any
+  `where`-bound collection to a pass, read
+  `constant-constructor-specialization.md`'s "The `where`-clause trap"
+  section. `TODO.md` holds only open gaps, and history lives in the git
   log; `rc2/doc/` is where the *why* and the
   bugs-found-along-the-way for a specific subsystem live.
   `rc2/doc/ja/` holds Japanese translations of some files directly
@@ -133,10 +58,10 @@ self-built compiler ONLY -- never for building rc2, never for
 reference/comparison test runs, unless there's a specific genuine need
 (e.g. isolating whether a bug is specific to the self-built compiler's
 own dev-snapshot state). `rc2/tests/verify.sh` and `rc2/tests/bench.sh`
-use whatever `idris2` is first on `PATH` after they source `env.sh`,
-which puts the self-built `install/bin` first -- so neither script can
-switch to nixpkgs' `idris2` while the self-built one exists. For that
-specific-need case, run the compile by hand inside `nix-shell -p idris2`
+use whatever `idris2` is first on `PATH`: run them after `source env.sh`,
+which puts the self-built `install/bin` first (both stop with "no
+'idris2' on PATH" without one; bench.sh then sources `env.sh` again
+itself, verify.sh does not). For that specific-need case, run the compile by hand inside `nix-shell -p idris2`
 without sourcing `env.sh`. Do not regress back to nix-idris2-by-default.
 
 ## Building/running a single test by hand
@@ -173,7 +98,7 @@ See `rc2/tests/verify.sh`'s own header comment for the full version
 
 ## Build & test
 
-See `README.md`'s own "Building and running" and "Testing" sections for
+See `README.md`'s own "2. Building and Installing rc2" and "Testing and Quality Assurance" sections for
 the actual commands and flags (`idris2 --build rc2.ipkg`,
 `rc2/tests/verify.sh`, `rc2/tests/bench.sh`) — don't duplicate them
 here. CI (GitHub Actions: build, `verify.sh`, the pinned upstream Idris 2) is
@@ -185,7 +110,7 @@ described in `.github/ci/README.md`.
 - When changing codegen (`Compiler/RC2/Emit.idr`, `Emit/Util.idr`,
   `Emit/Foreign.idr`, `RC.idr`, `Types.idr`, `RCExp.idr`), verify the generated C against real RefC
   (`idris2 --cg refc`) for parity, and re-run the full refc-suite plus
-  the `rc2/tests/*.idr` smoke tests and benchmarks before considering
+  the `rc2/tests/Test*/` smoke tests (`verify.sh` runs both) and benchmarks before considering
   the change done.
 - Never modify git config. Set identity inline per-commit only:
   `git -c user.name="..." -c user.email="..." commit ...`.
