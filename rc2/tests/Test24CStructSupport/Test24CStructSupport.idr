@@ -1,7 +1,7 @@
 module Main
 
--- Copyright 2026, Hattori,Hiroki. All rights reserved.
--- This module was licensed by BSD3.
+-- Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+-- Licensed under the BSD 3-Clause License.
 
 -- Exercises System.FFI's getField/setField -- Compiler.RC2.RC's own
 -- dedicated RStructGet/RStructSet nodes (rc2/doc/c-struct-support.md)

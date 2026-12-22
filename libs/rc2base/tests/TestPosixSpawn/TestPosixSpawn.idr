@@ -1,7 +1,7 @@
 module Main
 
--- Copyright 2026, Hattori,Hiroki. All rights reserved.
--- This module was licensed by BSD3.
+-- Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+-- Licensed under the BSD 3-Clause License.
 
 -- Regression test for System.Posix.Spawn.spawnStdio: the child's stdin and
 -- stdout come out right when the caller's descriptors for them are 0 or 1

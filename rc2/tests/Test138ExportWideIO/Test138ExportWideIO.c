@@ -1,5 +1,5 @@
-// Copyright 2026, Hattori,Hiroki. All rights reserved.
-// This module was licensed by BSD3.
+// Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+// Licensed under the BSD 3-Clause License.
 
 // Companion C for Test138ExportWideIO.idr: calls the exported wrappers as plain
 // C functions with the arguments 1, 2, 3, ...

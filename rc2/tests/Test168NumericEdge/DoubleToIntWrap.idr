@@ -1,7 +1,7 @@
 module Test168NumericEdge.DoubleToIntWrap
 
--- Copyright 2026, Hattori,Hiroki. All rights reserved.
--- This module was licensed by BSD3.
+-- Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+-- Licensed under the BSD 3-Clause License.
 
 -- `cast` from a `Double` to a fixed-width integer truncates toward zero and
 -- wraps to the type's width, as Chez does; C leaves a value out of the type's

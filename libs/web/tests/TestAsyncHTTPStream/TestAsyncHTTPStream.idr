@@ -1,7 +1,7 @@
 module Main
 
--- Copyright 2026, Hattori,Hiroki. All rights reserved.
--- This module was licensed by BSD3.
+-- Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+-- Licensed under the BSD 3-Clause License.
 
 -- Network.Async.HTTP.Stream: the pure parts (line splitter, event parser) on their
 -- own, then a server task that sends an answer in pieces while the client task

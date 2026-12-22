@@ -10,8 +10,8 @@
 ||| the C file by `Compiler.RC2.Emit` instead, unless no call of it is left at all; `MkRCCon`/`MkRCError` simply aren't a currently-observed
 ||| source of dead code.
 |||
-||| Copyright 2026, Hattori,Hiroki. All rights reserved.
-||| This module was licensed by BSD3. see LICENSE file for detail.
+||| Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+||| Licensed under the BSD 3-Clause License.
 module Compiler.RC2.DeadCode
 
 import Compiler.RC2.RCExp

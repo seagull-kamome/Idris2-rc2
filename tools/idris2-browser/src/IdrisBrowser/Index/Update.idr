@@ -3,7 +3,8 @@
 ||| What is written, and the progress events of `--json`, are specified in
 ||| `doc/index-format.md`; the update rule is in `doc/design.md`, "Index".
 |||
-||| This module was licensed by BSD3. see LICENSE file for detail.
+||| Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+||| Licensed under the BSD 3-Clause License.
 module IdrisBrowser.Index.Update
 
 import Core.Binary

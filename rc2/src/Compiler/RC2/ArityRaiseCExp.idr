@@ -5,8 +5,8 @@
 ||| Design: `rc2/doc/world-arity-raising.md`. Disable with
 ||| `--directive noarityraise`.
 |||
-||| Copyright 2026, Hattori,Hiroki. All rights reserved.
-||| This module was licensed by BSD3. see LICENSE file for detail.
+||| Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+||| Licensed under the BSD 3-Clause License.
 module Compiler.RC2.ArityRaiseCExp
 
 import Compiler.RC2.Emit.Util

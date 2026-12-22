@@ -1,7 +1,7 @@
 module Main
 
--- Copyright 2026, Hattori,Hiroki. All rights reserved.
--- This module was licensed by BSD3.
+-- Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+-- Licensed under the BSD 3-Clause License.
 
 -- Network.Async.HTTP.Rewrite in front of a handler that says which path it was given:
 -- an internal rewrite with groups (an absent group is empty, `\0` is all of the path),

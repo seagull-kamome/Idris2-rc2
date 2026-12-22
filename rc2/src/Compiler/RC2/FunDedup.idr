@@ -4,8 +4,8 @@
 ||| functions: closures lifted from identical lambdas, specialisation
 ||| clones that ended up the same, DualABI workers of equal wrappers.
 |||
-||| Copyright 2026, Hattori,Hiroki. All rights reserved.
-||| This module was licensed by BSD3. see LICENSE file for detail.
+||| Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+||| Licensed under the BSD 3-Clause License.
 module Compiler.RC2.FunDedup
 
 import Compiler.RC2.ConstFold

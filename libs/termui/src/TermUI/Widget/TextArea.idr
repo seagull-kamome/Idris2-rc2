@@ -2,8 +2,8 @@
 ||| view that takes the keyboard focus. See libs/termui/doc/design.md
 ||| ("Widgets") for what it does and does not handle.
 |||
-||| Copyright 2026, Hattori,Hiroki. All rights reserved.
-||| This module was licensed by BSD3. see LICENSE file for detail.
+||| Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+||| Licensed under the BSD 3-Clause License.
 module TermUI.Widget.TextArea
 
 import Data.List

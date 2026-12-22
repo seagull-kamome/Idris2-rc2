@@ -3,8 +3,8 @@
 ||| or on a constructor of literals, and a `let` of a literal, so the inlining
 ||| sizes and copies a body without the branches these leave out.
 |||
-||| Copyright 2026, Hattori,Hiroki. All rights reserved.
-||| This module was licensed by BSD3. see LICENSE file for detail.
+||| Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+||| Licensed under the BSD 3-Clause License.
 module Compiler.RC2.NamedFold
 
 import Compiler.RC2.ConstFold

@@ -1,8 +1,8 @@
 ||| `--directive strictnative`: the native types each function's arguments and result may be held as,
 ||| from their declared types. See rc2/doc/native-type-inference.md's "The strict mode".
 |||
-||| Copyright 2026, Hattori,Hiroki. All rights reserved.
-||| This module was licensed by BSD3. see LICENSE file for detail.
+||| Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+||| Licensed under the BSD 3-Clause License.
 module Compiler.RC2.StrictNative
 
 import Compiler.RC2.ArityRaiseCExp

@@ -1,7 +1,7 @@
 module Network.HTTP.Client.WebAPI.Auth.OAuth2
 
--- Copyright 2026, Hattori,Hiroki. All rights reserved.
--- This module was licensed by BSD3.
+-- Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+-- Licensed under the BSD 3-Clause License.
 
 -- OAuth 2.0 for a command-line program: authorization code with PKCE
 -- (RFC 7636) and a loopback redirect (RFC 8252), token refresh, and a

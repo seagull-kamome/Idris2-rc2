@@ -4,8 +4,8 @@
 ||| become styles; a line broken at an indent keeps that indent when it is
 ||| wrapped further.
 |||
-||| Copyright 2026, Hattori,Hiroki. All rights reserved.
-||| This module was licensed by BSD3. see LICENSE file for detail.
+||| Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+||| Licensed under the BSD 3-Clause License.
 module TermUI.Widget.StyledText.Doc
 
 import Data.List

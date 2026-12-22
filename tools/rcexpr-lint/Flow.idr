@@ -19,7 +19,8 @@
 ||| One cell per local, parameter and result (never per allocation site);
 ||| the lattice has ten kinds, so the fixpoint is reached in a few rounds.
 |||
-||| This module was licensed by BSD3. see LICENSE file for detail.
+||| Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+||| Licensed under the BSD 3-Clause License.
 module Flow
 
 import Language.RCExpr.AST

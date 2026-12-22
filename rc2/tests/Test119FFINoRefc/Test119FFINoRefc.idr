@@ -1,7 +1,7 @@
 module Main
 
--- Copyright 2026, Hattori,Hiroki. All rights reserved.
--- This module was licensed by BSD3.
+-- Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+-- Licensed under the BSD 3-Clause License.
 
 -- %foreign calls real RefC cannot build: a String aliasing its GCAnyPtr argument, a const char * return, `CExpr:` priority over `C:`, `C__collect_safe:` read as `C:`.
 -- Each section is a formerly separate test kept verbatim as its own

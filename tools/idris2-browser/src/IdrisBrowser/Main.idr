@@ -4,7 +4,8 @@
 ||| `--dump W H [ACTION...]` draws the screen into text instead, after the
 ||| actions, for the tests; see `tests/verify.sh`.
 |||
-||| This module was licensed by BSD3. see LICENSE file for detail.
+||| Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+||| Licensed under the BSD 3-Clause License.
 module IdrisBrowser.Main
 
 import Data.List

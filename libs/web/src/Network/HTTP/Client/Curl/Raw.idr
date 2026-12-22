@@ -1,7 +1,7 @@
 module Network.HTTP.Client.Curl.Raw
 
--- Copyright 2026, Hattori,Hiroki. All rights reserved.
--- This module was licensed by BSD3.
+-- Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+-- Licensed under the BSD 3-Clause License.
 
 -- Direct libcurl FFI bindings: one `%foreign` per libcurl function,
 -- plus thin `HasIO` wrappers that turn NULL into `Maybe` and raw ints

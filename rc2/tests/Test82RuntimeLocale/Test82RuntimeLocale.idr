@@ -1,7 +1,7 @@
 module Main
 
--- Copyright 2026, Hattori,Hiroki. All rights reserved.
--- This module was licensed by BSD3.
+-- Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+-- Licensed under the BSD 3-Clause License.
 
 -- Smoke test for the runtime lifecycle hooks (support/rc2/runtime.c:
 -- idris2rc2_rtInit / idris2rc2_rtFinish), which Compiler.RC2.Emit's

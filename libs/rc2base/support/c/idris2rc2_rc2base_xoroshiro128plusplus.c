@@ -15,7 +15,7 @@ WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
 ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR
 IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE. */
 
-// 2026/08/28 rename functions by Hattori, Hiroki (idris2rc2_System_Random128_*
+// 2026/08/28 rename functions by HATTORI Hiroki (idris2rc2_System_Random128_*
 // prefix -- distinct from idris2rc2_rc2base_xoroshiro64starstar.c's idris2rc2_System_Random_*,
 // since both object files link into the same libidris2rc2base.a).
 

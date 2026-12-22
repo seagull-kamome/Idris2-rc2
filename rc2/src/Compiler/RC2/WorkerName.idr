@@ -2,8 +2,8 @@
 ||| merged function and the prefixes of the dual-ABI workers. The passes that
 ||| make the names and those that recognise them read the same constants.
 |||
-||| Copyright 2026, Hattori,Hiroki. All rights reserved.
-||| This module was licensed by BSD3. see LICENSE file for detail.
+||| Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+||| Licensed under the BSD 3-Clause License.
 module Compiler.RC2.WorkerName
 
 import Core.TT

@@ -1,7 +1,7 @@
 module Test168NumericEdge.IntMinDivMinusOne
 
--- Copyright 2026, Hattori,Hiroki. All rights reserved.
--- This module was licensed by BSD3.
+-- Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+-- Licensed under the BSD 3-Clause License.
 
 -- `minBound `div` (-1)` overflows: C traps it (SIGFPE) for the 32- and 64-bit
 -- types. Idris wraps, so the quotient is `minBound` again and the remainder 0.

@@ -1,7 +1,7 @@
 module Test168NumericEdge.IntToString
 
--- Copyright 2026, Hattori,Hiroki. All rights reserved.
--- This module was licensed by BSD3.
+-- Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+-- Licensed under the BSD 3-Clause License.
 
 -- `show` of every fixed-width integer type at its bounds, at zero and at -1:
 -- the runtime writes the digits itself (idris2rc2_decimalString, numeric.c),

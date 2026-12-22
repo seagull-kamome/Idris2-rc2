@@ -1,5 +1,5 @@
-// Copyright 2026, Hattori,Hiroki. All rights reserved.
-// This module was licensed by BSD3.
+// Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+// Licensed under the BSD 3-Clause License.
 
 // Companion C implementation for Test120CStruct/CgExternStruct.idr's own
 // %foreign declarations -- see Test84CgExternStruct.h's own comment

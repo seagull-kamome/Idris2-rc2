@@ -1,8 +1,8 @@
 ||| Invokes the system C compiler to build an executable from generated C code,
 ||| linking against the `rc2` runtime and upstream Idris2 support library.
 |||
-||| Copyright 2026, Hattori,Hiroki. All rights reserved.
-||| This module was licensed by BSD3. see LICENSE file for detail.
+||| Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+||| Licensed under the BSD 3-Clause License.
 module Compiler.RC2.CC
 
 import Core.Context.Log

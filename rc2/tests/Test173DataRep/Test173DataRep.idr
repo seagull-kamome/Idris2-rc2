@@ -1,7 +1,7 @@
 module Main
 
--- Copyright 2026, Hattori,Hiroki. All rights reserved.
--- This module was licensed by BSD3.
+-- Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+-- Licensed under the BSD 3-Clause License.
 
 -- Constructor representation: ADTs mixing native and boxed fields, and nullary constructors as operands.
 -- Each section is a formerly separate test kept verbatim as its own

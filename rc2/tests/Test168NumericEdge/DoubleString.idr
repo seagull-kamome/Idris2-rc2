@@ -1,7 +1,7 @@
 module Test168NumericEdge.DoubleString
 
--- Copyright 2026, Hattori,Hiroki. All rights reserved.
--- This module was licensed by BSD3.
+-- Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+-- Licensed under the BSD 3-Clause License.
 
 -- Regression test for rc2's locale-independent Double <-> String casts
 -- (support/rc2/numeric.c: idris2rc2_cast_Double_to_string /

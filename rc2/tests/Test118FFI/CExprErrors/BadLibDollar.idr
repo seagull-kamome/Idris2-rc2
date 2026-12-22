@@ -1,7 +1,7 @@
 module Main
 
--- Copyright 2026, Hattori,Hiroki. All rights reserved.
--- This module was licensed by BSD3.
+-- Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+-- Licensed under the BSD 3-Clause License.
 
 -- The shell syntax in the name is a no-op (`:`), so that nothing happens even if
 -- the name were ever to reach a shell. Must fail to compile with the message in BadLibDollar.err (checked by

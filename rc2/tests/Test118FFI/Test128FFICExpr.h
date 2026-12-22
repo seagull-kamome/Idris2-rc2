@@ -1,5 +1,5 @@
-// Copyright 2026, Hattori,Hiroki. All rights reserved.
-// This module was licensed by BSD3.
+// Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+// Licensed under the BSD 3-Clause License.
 
 // Header for Test118FFI/FFICExpr: a macro the `CExpr:` declarations
 // expand, and the `C:` twins (plain functions) of the other

@@ -1,7 +1,7 @@
 module Network.HTTP.Client
 
--- Copyright 2026, Hattori,Hiroki. All rights reserved.
--- This module was licensed by BSD3.
+-- Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+-- Licensed under the BSD 3-Clause License.
 
 -- A JS `fetch()`-shaped HTTP client interface: one synchronous request per
 -- call, plain records in and out. `Network.HTTP.Client.Curl` is the

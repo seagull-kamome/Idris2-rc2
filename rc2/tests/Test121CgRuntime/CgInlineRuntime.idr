@@ -1,7 +1,7 @@
 module Test121CgRuntime.CgInlineRuntime
 
--- Copyright 2026, Hattori,Hiroki. All rights reserved.
--- This module was licensed by BSD3.
+-- Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+-- Licensed under the BSD 3-Clause License.
 
 -- Regression test for `%cg rc2 inlineRuntime=<code>` (Compiler.RC2.RC2):
 -- like `%cg rc2 extraRuntime=<path>` (Test121CgRuntime/CgExtraRuntime.idr), but the C

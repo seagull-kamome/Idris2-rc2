@@ -1,5 +1,5 @@
-// Copyright 2026, Hattori,Hiroki. All rights reserved.
-// This module was licensed by BSD3.
+// Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+// Licensed under the BSD 3-Clause License.
 
 // idris2rc2_test26_read_str mimics upstream idris_support.c's own
 // idris2_getString(void *p) { return (char *)p; } -- a %foreign

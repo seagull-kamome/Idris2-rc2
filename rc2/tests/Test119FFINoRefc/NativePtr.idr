@@ -1,7 +1,7 @@
 module Test119FFINoRefc.NativePtr
 
--- Copyright 2026, Hattori,Hiroki. All rights reserved.
--- This module was licensed by BSD3.
+-- Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+-- Licensed under the BSD 3-Clause License.
 
 -- A pointer is an immediate boxed word unless its top bit is set
 -- (rc2/doc/native-pointer.md): every address must survive the round trip,

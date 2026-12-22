@@ -1,7 +1,7 @@
 module System.FFI.C.Ptr
 
--- Copyright 2026, Hattori,Hiroki. All rights reserved.
--- This module was licensed by BSD3.
+-- Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+-- Licensed under the BSD 3-Clause License.
 
 -- Raw, unchecked memory access into a `Ptr`/`GCPtr`-typed region
 -- (`System.FFI.malloc`'d memory, a C struct field, or any pointer a

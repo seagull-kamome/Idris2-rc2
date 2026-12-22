@@ -3,7 +3,8 @@
 ||| The options front ends rely on are specified in `doc/index-format.md`,
 ||| "Command line".
 |||
-||| This module was licensed by BSD3. see LICENSE file for detail.
+||| Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+||| Licensed under the BSD 3-Clause License.
 module IdrisBrowser.Index.Main
 
 import Data.String

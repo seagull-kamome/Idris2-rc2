@@ -1,7 +1,7 @@
 module Main
 
--- Copyright 2026, Hattori,Hiroki. All rights reserved.
--- This module was licensed by BSD3.
+-- Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+-- Licensed under the BSD 3-Clause License.
 
 -- `mod`/`div` on a fixed-width integer by a constant: `Prelude.Num.mod` is a
 -- `case y == 0 of ...` until inlining and ConstFold leave the bare op, which

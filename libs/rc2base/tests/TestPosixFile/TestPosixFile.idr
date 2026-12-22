@@ -1,7 +1,7 @@
 module Main
 
--- Copyright 2026, Hattori,Hiroki. All rights reserved.
--- This module was licensed by BSD3.
+-- Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+-- Licensed under the BSD 3-Clause License.
 
 -- System.Posix.File and System.Posix.FileDesc: every "CExpr:" binding
 -- that compiles under the default feature macros is called at least once. The open/AT_* flag values are compared (through

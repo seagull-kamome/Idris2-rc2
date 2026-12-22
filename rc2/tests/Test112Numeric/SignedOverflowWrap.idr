@@ -1,7 +1,7 @@
 module Test112Numeric.SignedOverflowWrap
 
--- Copyright 2026, Hattori,Hiroki. All rights reserved.
--- This module was licensed by BSD3.
+-- Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+-- Licensed under the BSD 3-Clause License.
 
 -- `+ - *` and `negate` on the signed fixed-width integers wrap at the type's
 -- width. Signed overflow is undefined in C, so rc2 computes these in unsigned

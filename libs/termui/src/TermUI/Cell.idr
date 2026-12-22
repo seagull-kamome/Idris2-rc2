@@ -2,8 +2,8 @@
 ||| `Buffer`, and the one way of storing a character into a grid of them.
 ||| The layout is in libs/termui/doc/design.md ("Frame layout").
 |||
-||| Copyright 2026, Hattori,Hiroki. All rights reserved.
-||| This module was licensed by BSD3. see LICENSE file for detail.
+||| Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+||| Licensed under the BSD 3-Clause License.
 module TermUI.Cell
 
 import Data.Bits

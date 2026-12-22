@@ -1,7 +1,7 @@
 module Network.HTTP.Client.WebAPI.AI.OpenAIStream
 
--- Copyright 2026, Hattori,Hiroki. All rights reserved.
--- This module was licensed by BSD3.
+-- Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+-- Licensed under the BSD 3-Clause License.
 
 -- The streaming form of OpenAI's chat completions API (`"stream": true`), which
 -- LM Studio, llama.cpp's llama-server, Ollama and the cloud services also serve:

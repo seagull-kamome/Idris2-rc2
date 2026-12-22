@@ -1,7 +1,7 @@
 module Main
 
--- Copyright 2026, Hattori,Hiroki. All rights reserved.
--- This module was licensed by BSD3.
+-- Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+-- Licensed under the BSD 3-Clause License.
 
 -- Numeric edge cases checked against a saved output: Euclidean mod with negative operands, minBound div -1, non-finite Double to Integer, Double to Int wrap, the Double/Char Cast matrix, locale-independent Double<->String and integer show at the bounds.
 -- Each section is a formerly separate test kept verbatim as its own

@@ -1,5 +1,5 @@
-// Copyright 2026, Hattori,Hiroki. All rights reserved.
-// This module was licensed by BSD3.
+// Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+// Licensed under the BSD 3-Clause License.
 
 // Spliced into the generated C by StrBufLen.idr's `%cg rc2 extraRuntime`, after
 // `#include <idris2rc2_runtime.h>`. Not named Test169Strings.c: verify.sh would

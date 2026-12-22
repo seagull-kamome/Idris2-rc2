@@ -7,8 +7,8 @@
 ||| `findFirst` are throwaway shorthands for one-off use.
 module Text.Regex.RE2
 
--- Copyright 2026, Hattori,Hiroki. All rights reserved.
--- This module was licensed by BSD3.
+-- Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+-- Licensed under the BSD 3-Clause License.
 
 import Data.List
 import Data.String.RC2

@@ -1,7 +1,7 @@
 module Main
 
--- Copyright 2026, Hattori,Hiroki. All rights reserved.
--- This module was licensed by BSD3.
+-- Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+-- Licensed under the BSD 3-Clause License.
 
 -- Network.Address: dotted decimal in and out, the socket address it makes.
 -- Network.RC2: String and Buffer IO over a socket pair, a read that would block.
