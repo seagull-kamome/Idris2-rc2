@@ -1,7 +1,7 @@
 module Main
 
--- Copyright 2026, Hattori,Hiroki. All rights reserved.
--- This module was licensed by BSD3.
+-- Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+-- Licensed under the BSD 3-Clause License.
 
 -- `compare` on `Integer` (what every `Nat` comparison is built on) is small
 -- once the case on a literal is reduced (rc2/doc/inlining.md, "Case of a

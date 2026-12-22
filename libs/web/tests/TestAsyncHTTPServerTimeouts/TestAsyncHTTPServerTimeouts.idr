@@ -1,7 +1,7 @@
 module Main
 
--- Copyright 2026, Hattori,Hiroki. All rights reserved.
--- This module was licensed by BSD3.
+-- Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+-- Licensed under the BSD 3-Clause License.
 
 -- Network.Async.HTTP.Server timeouts (idle 300 ms, request 400 ms, write 400 ms):
 --   * a connection that sends nothing is closed;

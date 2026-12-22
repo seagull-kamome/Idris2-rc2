@@ -1,8 +1,8 @@
 ||| Over-applying a locally built partial application, and the `let` that only
 ||| returns one. Spike for the tiny-callee inline.
 |||
-||| Copyright 2026, Hattori,Hiroki. All rights reserved.
-||| This module was licensed by BSD3. see LICENSE file for detail.
+||| Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+||| Licensed under the BSD 3-Clause License.
 module Compiler.RC2.KnownPartial
 
 import Compiler.RC2.RCExp

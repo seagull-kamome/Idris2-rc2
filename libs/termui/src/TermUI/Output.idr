@@ -3,8 +3,8 @@
 ||| Cursor moves and SGR sequences are emitted only when needed; the whole
 ||| update is one string, meant to be written with a single write(2).
 |||
-||| Copyright 2026, Hattori,Hiroki. All rights reserved.
-||| This module was licensed by BSD3. see LICENSE file for detail.
+||| Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+||| Licensed under the BSD 3-Clause License.
 module TermUI.Output
 
 import Control.ANSI.CSI

@@ -1,6 +1,7 @@
 module Test119FFINoRefc.CollectSafe
 
--- This module was licensed by BSD3.
+-- Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+-- Licensed under the BSD 3-Clause License.
 
 -- `C__collect_safe:` (Chez's tag for a C call that may block) is the same
 -- call as `C:` in rc2, which has no collector to let run

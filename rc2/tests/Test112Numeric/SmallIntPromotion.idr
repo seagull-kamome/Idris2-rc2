@@ -1,7 +1,7 @@
 module Test112Numeric.SmallIntPromotion
 
--- Copyright 2026, Hattori,Hiroki. All rights reserved.
--- This module was licensed by BSD3.
+-- Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+-- Licensed under the BSD 3-Clause License.
 
 -- Arithmetic on the integer types narrower than C's `int` (Int8, Int16, Bits8,
 -- Bits16) wraps at the type's width. C promotes the operands to `int`, so a

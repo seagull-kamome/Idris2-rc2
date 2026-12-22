@@ -1,7 +1,7 @@
 module Data.Text
 
--- Copyright 2026, Hattori,Hiroki. All rights reserved.
--- This module was licensed by BSD3.
+-- Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+-- Licensed under the BSD 3-Clause License.
 
 -- A rope over Data.TextBuffer chunks, backed by contrib's own 2-3
 -- finger tree (Hinze/Paterson): `Data.Seq.Unsized.Seq`. TextBuffer's

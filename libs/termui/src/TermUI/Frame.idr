@@ -5,8 +5,8 @@
 ||| The grid is one `Buffer` of 16-byte cells, so painting and diffing
 ||| allocate nothing per cell; see libs/termui/doc/design.md ("Frame layout").
 |||
-||| Copyright 2026, Hattori,Hiroki. All rights reserved.
-||| This module was licensed by BSD3. see LICENSE file for detail.
+||| Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+||| Licensed under the BSD 3-Clause License.
 module TermUI.Frame
 
 import Data.Bits

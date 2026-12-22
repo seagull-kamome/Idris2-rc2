@@ -1,7 +1,7 @@
 module Language.RCExpr.Parser
 
--- Copyright 2026, Hattori,Hiroki. All rights reserved.
--- This module was licensed by BSD3.
+-- Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+-- Licensed under the BSD 3-Clause License.
 
 -- Parser for `Compiler.RC2.Pretty`'s own dump format (`--directive
 -- dumprcexpr`) -- see `Language.RCExpr.AST`'s own module note for

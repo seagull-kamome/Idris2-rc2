@@ -4,8 +4,8 @@
 ||| The window is drawn as text; under a row with a mark in reverse a line
 ||| says `R`. The state is printed as (top, follow, lines).
 |||
-||| Copyright 2026, Hattori,Hiroki. All rights reserved.
-||| This module was licensed by BSD3. see LICENSE file for detail.
+||| Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+||| Licensed under the BSD 3-Clause License.
 module Main
 
 import Data.List

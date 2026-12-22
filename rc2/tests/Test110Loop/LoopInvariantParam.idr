@@ -1,7 +1,7 @@
 module Test110Loop.LoopInvariantParam
 
--- Copyright 2026, Hattori,Hiroki. All rights reserved.
--- This module was licensed by BSD3.
+-- Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+-- Licensed under the BSD 3-Clause License.
 
 -- Exercises Compiler.RC2.Loop's invariant-loop-param elision: `tag`
 -- (Boxed) and `limit` (native-shadow-eligible) are both threaded

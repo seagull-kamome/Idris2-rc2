@@ -1,7 +1,7 @@
 module Data.Integer.GMP
 
--- Copyright 2026, Hattori,Hiroki. All rights reserved.
--- This module was licensed by BSD3.
+-- Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+-- Licensed under the BSD 3-Clause License.
 
 -- Direct `%foreign` bindings onto real GMP `mpz_*` functions, made
 -- possible by `Compiler.RC2.Emit`'s own `Integer`-as-`%foreign`-

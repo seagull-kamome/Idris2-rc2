@@ -1,7 +1,7 @@
 module Test119FFINoRefc.ForeignScalar
 
--- Copyright 2026, Hattori,Hiroki. All rights reserved.
--- This module was licensed by BSD3.
+-- Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+-- Licensed under the BSD 3-Clause License.
 
 -- A parameter or loop variable that is only ever a %foreign scalar argument
 -- is native across the call (rc2/doc/native-pointer.md's neighbours: the

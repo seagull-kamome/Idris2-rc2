@@ -1,7 +1,7 @@
 module Main
 
--- Copyright 2026, Hattori,Hiroki. All rights reserved.
--- This module was licensed by BSD3.
+-- Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+-- Licensed under the BSD 3-Clause License.
 
 -- Regression test for the five Data.Buffer primitives that upstream tags
 -- for RefC (setInt8/getInt8/getInt16/setInt64/getInt64; rc2 resolves the

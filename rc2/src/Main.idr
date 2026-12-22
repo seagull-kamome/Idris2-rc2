@@ -1,8 +1,8 @@
 ||| Registers `Compiler.RC2.RC2.codegenRC2` as the `rc2` code generation
 ||| backend with Idris2's driver.
 |||
-||| Copyright 2026, Hattori,Hiroki. All rights reserved.
-||| This module was licensed by BSD3. see LICENSE file for detail.
+||| Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+||| Licensed under the BSD 3-Clause License.
 module Main
 
 import Compiler.Common

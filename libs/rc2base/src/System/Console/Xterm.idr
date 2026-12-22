@@ -8,8 +8,8 @@
 ||| emulators follow in part. Support varies: tmux and many terminals ask for
 ||| an option before they pass the clipboard on.
 |||
-||| Copyright 2026, Hattori,Hiroki. All rights reserved.
-||| This module was licensed by BSD3. see LICENSE file for detail.
+||| Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+||| Licensed under the BSD 3-Clause License.
 module System.Console.Xterm
 
 import Data.List

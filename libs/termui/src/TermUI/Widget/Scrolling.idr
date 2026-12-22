@@ -1,8 +1,8 @@
 ||| What the widgets that scroll under keys and the wheel share: the messages,
 ||| the arithmetic of the first visible line, and the keys.
 |||
-||| Copyright 2026, Hattori,Hiroki. All rights reserved.
-||| This module was licensed by BSD3. see LICENSE file for detail.
+||| Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+||| Licensed under the BSD 3-Clause License.
 module TermUI.Widget.Scrolling
 
 import TermUI.Input

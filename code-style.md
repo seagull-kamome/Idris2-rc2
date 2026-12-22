@@ -48,8 +48,8 @@
 ||| <モジュールの見出し>
 ||| モジュールの用途、役目、責任、なぜこのモジュールが必要かを説明する簡潔な文章
 |||
-||| Copyright 2026, Hattori,Hiroki. All rights reserved.
-||| This module was licensed by BSD3. see LICENSE file for detail.
+||| Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+||| Licensed under the BSD 3-Clause License.
 |||  ....
 module Path.To.Module.ModuleName
 ```

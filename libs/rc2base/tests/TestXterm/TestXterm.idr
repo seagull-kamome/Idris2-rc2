@@ -1,7 +1,7 @@
 module Main
 
--- Copyright 2026, Hattori,Hiroki. All rights reserved.
--- This module was licensed by BSD3.
+-- Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+-- Licensed under the BSD 3-Clause License.
 
 -- System.Console.Xterm: the private modes, the base64 of every padding
 -- length (RFC 4648 test vectors), and OSC 52 / OSC 0 with UTF-8 text.

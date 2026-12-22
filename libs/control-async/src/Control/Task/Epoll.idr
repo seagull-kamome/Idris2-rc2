@@ -3,8 +3,8 @@
 ||| waiters are one-shot: a descriptor ready for a waiter wakes it and takes it
 ||| out of the table, and the mask of the descriptor follows the waiters left.
 |||
-||| Copyright 2026, Hattori,Hiroki. All rights reserved.
-||| This module was licensed by BSD3. see LICENSE file for detail.
+||| Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+||| Licensed under the BSD 3-Clause License.
 module Control.Task.Epoll
 
 import Control.Task

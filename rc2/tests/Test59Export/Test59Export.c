@@ -1,5 +1,5 @@
-// Copyright 2026, Hattori,Hiroki. All rights reserved.
-// This module was licensed by BSD3.
+// Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+// Licensed under the BSD 3-Clause License.
 
 // Companion C for the merged %export suite Test59Export.idr. Each
 // driver below calls the rc2-generated %export wrappers directly as

@@ -8,8 +8,8 @@
 ||| thread inherits the mask. A signal sent to a thread (`raise`) is seen only by
 ||| a `signalfd` read on that thread; one sent to the process (`kill`) by any.
 |||
-||| Copyright 2026, Hattori,Hiroki. All rights reserved.
-||| This module was licensed by BSD3. see LICENSE file for detail.
+||| Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+||| Licensed under the BSD 3-Clause License.
 module Control.Task.Signal
 
 import Control.Task

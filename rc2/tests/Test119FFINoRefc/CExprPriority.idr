@@ -1,7 +1,7 @@
 module Test119FFINoRefc.CExprPriority
 
--- Copyright 2026, Hattori,Hiroki. All rights reserved.
--- This module was licensed by BSD3.
+-- Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+-- Licensed under the BSD 3-Clause License.
 
 -- `CExpr:` has top priority among rc2's FFI tags, whatever the order of
 -- the strings (rc2/doc/ffi-cexpr.md): the `C:` shim here would return

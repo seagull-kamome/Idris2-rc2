@@ -3,8 +3,8 @@ module Data.String.FFI
 import Data.Maybe
 import System.FFI
 
--- Copyright 2026, Hattori,Hiroki. All rights reserved.
--- This module was licensed by BSD3.
+-- Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+-- Licensed under the BSD 3-Clause License.
 
 -- Prelude's `prim__getString` is pure: a copy that is bound and used later may be
 -- made after the memory it reads has been freed or overwritten. Declared here

@@ -1,7 +1,7 @@
 module Network.HTTP.Client.WebAPI.Auth.PKCE
 
--- Copyright 2026, Hattori,Hiroki. All rights reserved.
--- This module was licensed by BSD3.
+-- Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+-- Licensed under the BSD 3-Clause License.
 
 -- RFC 7636's S256 code challenge: SHA-256 (FIPS 180-4) and unpadded
 -- base64url, written out here because base/contrib have neither and a

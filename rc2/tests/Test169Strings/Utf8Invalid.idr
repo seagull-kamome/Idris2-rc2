@@ -1,7 +1,7 @@
 module Test169Strings.Utf8Invalid
 
--- Copyright 2026, Hattori,Hiroki. All rights reserved.
--- This module was licensed by BSD3.
+-- Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+-- Licensed under the BSD 3-Clause License.
 
 -- A string read from bytes that are not valid UTF-8 decodes each invalid
 -- sequence to one U+FFFD: an overlong form (`C0 AF` is not `/`), a surrogate

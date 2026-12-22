@@ -1,7 +1,7 @@
 module RcexprLint
 
--- Copyright 2026, Hattori,Hiroki. All rights reserved.
--- This module was licensed by BSD3.
+-- Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+-- Licensed under the BSD 3-Clause License.
 
 -- CLI over `Language.RCExpr.Parser` (rc2base) and this tool's own
 -- `Lint`/`Leak`: reads a `--directive dumprcexpr`-produced `.rcexpr` file,

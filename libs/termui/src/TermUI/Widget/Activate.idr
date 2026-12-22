@@ -1,8 +1,8 @@
 ||| What presses a button-like widget: Enter, Space, or the left mouse button.
 ||| Shared by `Button` and `Checkbox`.
 |||
-||| Copyright 2026, Hattori,Hiroki. All rights reserved.
-||| This module was licensed by BSD3. see LICENSE file for detail.
+||| Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+||| Licensed under the BSD 3-Clause License.
 module TermUI.Widget.Activate
 
 import TermUI.Input

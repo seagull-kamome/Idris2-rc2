@@ -3,8 +3,8 @@
 ||| where it must not be moves back, so that the character before goes down
 ||| with it.
 |||
-||| Copyright 2026, Hattori,Hiroki. All rights reserved.
-||| This module was licensed by BSD3. see LICENSE file for detail.
+||| Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+||| Licensed under the BSD 3-Clause License.
 module TermUI.Kinsoku
 
 import Data.List

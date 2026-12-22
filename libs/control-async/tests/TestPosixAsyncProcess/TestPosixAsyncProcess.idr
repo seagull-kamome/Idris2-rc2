@@ -1,7 +1,7 @@
 module Main
 
--- Copyright 2026, Hattori,Hiroki. All rights reserved.
--- This module was licensed by BSD3.
+-- Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+-- Licensed under the BSD 3-Clause License.
 
 -- System.Posix.Async.Process: a program that reads its input and writes its
 -- output, an exit code, a kill by signal, a wait given up, two tasks waiting

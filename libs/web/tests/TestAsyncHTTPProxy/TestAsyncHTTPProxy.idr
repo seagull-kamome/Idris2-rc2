@@ -1,7 +1,7 @@
 module Main
 
--- Copyright 2026, Hattori,Hiroki. All rights reserved.
--- This module was licensed by BSD3.
+-- Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+-- Licensed under the BSD 3-Clause License.
 
 -- Network.Async.HTTP.Proxy: an upstream server and a proxy in front of it run as
 -- tasks of one scheduler; a blocking client on the pool asks the proxy. The path

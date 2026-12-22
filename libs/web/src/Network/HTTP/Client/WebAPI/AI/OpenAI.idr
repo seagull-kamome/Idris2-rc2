@@ -1,7 +1,7 @@
 module Network.HTTP.Client.WebAPI.AI.OpenAI
 
--- Copyright 2026, Hattori,Hiroki. All rights reserved.
--- This module was licensed by BSD3.
+-- Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+-- Licensed under the BSD 3-Clause License.
 
 -- Client for OpenAI's chat completions API, which Claude, Gemini and
 -- llama.cpp's llama-server also serve. Network.HTTP.Client.WebAPI.AI.Providers

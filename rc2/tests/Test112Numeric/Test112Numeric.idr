@@ -1,7 +1,7 @@
 module Main
 
--- Copyright 2026, Hattori,Hiroki. All rights reserved.
--- This module was licensed by BSD3.
+-- Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+-- Licensed under the BSD 3-Clause License.
 
 -- Fixed-width and immediate integers: native inference per width, immediates at their 63-bit boundaries, shifts by the full width, Integer around the immediate range, and Integer/String comparisons fused into `cmp` branches, and nested comparisons of the same operands merged, small-integer promotion and signed overflow wrap.
 -- Each section is a formerly separate test kept verbatim as its own

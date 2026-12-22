@@ -4,8 +4,8 @@
 ||| `defaultTheme` and change what is wanted. The marks are ASCII by default,
 ||| whose width is the same in every terminal.
 |||
-||| Copyright 2026, Hattori,Hiroki. All rights reserved.
-||| This module was licensed by BSD3. see LICENSE file for detail.
+||| Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+||| Licensed under the BSD 3-Clause License.
 module TermUI.Markdown.Theme
 
 import Data.List

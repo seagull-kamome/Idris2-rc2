@@ -1,8 +1,8 @@
 ||| What each callee reads natively per argument position, by callee name: the table that lets a caller decide a
 ||| native argument is safe to pass. See `rc2/doc/dual-abi.md`.
 |||
-||| Copyright 2026, Hattori,Hiroki. All rights reserved.
-||| This module was licensed by BSD3. see LICENSE file for detail.
+||| Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+||| Licensed under the BSD 3-Clause License.
 module Compiler.RC2.CalleeTable
 
 import Compiler.RC2.NativeUse

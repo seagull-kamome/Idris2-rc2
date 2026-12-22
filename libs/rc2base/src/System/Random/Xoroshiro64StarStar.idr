@@ -1,7 +1,7 @@
 module System.Random.Xoroshiro64StarStar
 
--- Copyright 2026, Hattori,Hiroki. All rights reserved.
--- This module was licensed by BSD3.
+-- Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+-- Licensed under the BSD 3-Clause License.
 
 -- xoroshiro64** (Blackman & Vigna, public domain), the 32-bit-output,
 -- 64-bit-state member of the xoshiro/xoroshiro family -- a different

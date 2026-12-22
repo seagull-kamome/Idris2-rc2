@@ -6,7 +6,8 @@
 ||| module has its own renderer, which keeps UTF-8 as it is, and a parser to
 ||| go with it. Both are linear in the size of the text.
 |||
-||| This module was licensed by BSD3. see LICENSE file for detail.
+||| Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+||| Licensed under the BSD 3-Clause License.
 module IdrisBrowser.JSON
 
 import public Language.JSON.Data

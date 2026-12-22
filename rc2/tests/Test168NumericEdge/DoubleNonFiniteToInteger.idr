@@ -1,7 +1,7 @@
 module Test168NumericEdge.DoubleNonFiniteToInteger
 
--- Copyright 2026, Hattori,Hiroki. All rights reserved.
--- This module was licensed by BSD3.
+-- Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+-- Licensed under the BSD 3-Clause License.
 
 -- `cast` from a `Double` that is NaN or infinite to `Integer` has no value to
 -- return. GMP's `mpz_set_d` raises SIGFPE on it (so does RefC); rc2 returns 0

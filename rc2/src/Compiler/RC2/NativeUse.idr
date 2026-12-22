@@ -1,8 +1,8 @@
 ||| Which locals an `RCExp` reads natively: the `PrimType` a parameter is consistently used at (`nativeArgType*`) and the supporting operand analysis.
 ||| Read-only; shared by `Loop`, `LateInline`, `DualABI` and `ConAltNative`.  See `rc2/doc/native-type-inference.md`.
 |||
-||| Copyright 2026, Hattori,Hiroki. All rights reserved.
-||| This module was licensed by BSD3. see LICENSE file for detail.
+||| Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+||| Licensed under the BSD 3-Clause License.
 module Compiler.RC2.NativeUse
 
 import Compiler.RC2.RCExp

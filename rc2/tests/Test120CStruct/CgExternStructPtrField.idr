@@ -1,7 +1,7 @@
 module Test120CStruct.CgExternStructPtrField
 
--- Copyright 2026, Hattori,Hiroki. All rights reserved.
--- This module was licensed by BSD3.
+-- Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+-- Licensed under the BSD 3-Clause License.
 
 -- Regression test for Emit.idr's RStructGet casts (rc2/doc/directives.md,
 -- section 5): unlike Test120CStruct/CgExternStruct.idr (Int/Double fields

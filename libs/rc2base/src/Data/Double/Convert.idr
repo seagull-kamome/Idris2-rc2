@@ -1,7 +1,7 @@
 module Data.Double.Convert
 
--- Copyright 2026, Hattori,Hiroki. All rights reserved.
--- This module was licensed by BSD3.
+-- Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+-- Licensed under the BSD 3-Clause License.
 
 -- An **opt-in** fast path for `Double`<->`String`, next to (never
 -- replacing) rc2's own `cast`, which always goes through

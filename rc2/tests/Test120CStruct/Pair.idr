@@ -1,7 +1,7 @@
 module Test120CStruct.Pair
 
--- Copyright 2026, Hattori,Hiroki. All rights reserved.
--- This module was licensed by BSD3.
+-- Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+-- Licensed under the BSD 3-Clause License.
 
 -- Test120CStruct/CgExternStruct.idr's imported module: its own `externStruct`
 -- directive has to reach the C file generated for Main as well.

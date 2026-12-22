@@ -15,7 +15,7 @@ WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
 ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR
 IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE. */
 
-// 2026/08/28 rename functions by Hattori, Hiroki
+// 2026/08/28 rename functions by HATTORI Hiroki
 
 #include <stdint.h>
 // Self-included so the _sys wrappers below (each calling its own

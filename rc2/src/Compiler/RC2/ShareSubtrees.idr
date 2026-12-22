@@ -4,8 +4,8 @@
 ||| treats the new function like any other. Disable with
 ||| `--directive nosharesubtrees`.
 |||
-||| Copyright 2026, Hattori,Hiroki. All rights reserved.
-||| This module was licensed by BSD3. see LICENSE file for detail.
+||| Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+||| Licensed under the BSD 3-Clause License.
 module Compiler.RC2.ShareSubtrees
 
 import Compiler.RC2.Emit.Util

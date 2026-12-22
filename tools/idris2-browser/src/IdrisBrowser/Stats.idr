@@ -4,7 +4,8 @@
 ||| into its `summary.json`, the browser adds summaries up for the whole
 ||| environment. The figures are defined in `doc/index-format.md`.
 |||
-||| This module was licensed by BSD3. see LICENSE file for detail.
+||| Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+||| Licensed under the BSD 3-Clause License.
 module IdrisBrowser.Stats
 
 import Data.List

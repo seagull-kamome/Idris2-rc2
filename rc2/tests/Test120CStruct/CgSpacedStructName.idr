@@ -1,7 +1,7 @@
 module Test120CStruct.CgSpacedStructName
 
--- Copyright 2026, Hattori,Hiroki. All rights reserved.
--- This module was licensed by BSD3.
+-- Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+-- Licensed under the BSD 3-Clause License.
 
 -- A struct that C only knows by its tag (`struct tm`, no typedef):
 -- the name has a space in it. `%cg rc2 externStruct=struct tm` and

@@ -3,8 +3,8 @@
 ||| shell, a shared one is dup'd and dropped as before
 ||| (rc2/doc/reuse-analysis.md, "Unpacking a unique scrutinee").
 |||
-||| Copyright 2026, Hattori,Hiroki. All rights reserved.
-||| This module was licensed by BSD3. see LICENSE file for detail.
+||| Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+||| Licensed under the BSD 3-Clause License.
 module Main
 
 import Data.List

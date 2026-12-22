@@ -1,7 +1,7 @@
 module Main
 
--- Copyright 2026, Hattori,Hiroki. All rights reserved.
--- This module was licensed by BSD3.
+-- Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+-- Licensed under the BSD 3-Clause License.
 
 -- Exercises Network.URL: percent codec (incl. UTF-8 bytes and a stray
 -- '%'), query parse/build and round-trip, `parse` on a full URL /

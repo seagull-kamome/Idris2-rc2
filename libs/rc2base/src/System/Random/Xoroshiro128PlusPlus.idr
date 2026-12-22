@@ -1,7 +1,7 @@
 module System.Random.Xoroshiro128PlusPlus
 
--- Copyright 2026, Hattori,Hiroki. All rights reserved.
--- This module was licensed by BSD3.
+-- Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+-- Licensed under the BSD 3-Clause License.
 
 -- xoroshiro128++ 1.0 (Blackman & Vigna, 2019, public domain), the
 -- 64-bit-output, 128-bit-state member of the xoshiro/xoroshiro family --

@@ -1,7 +1,7 @@
 module Network.HTTP.Client.WebAPI.AI.Providers
 
--- Copyright 2026, Hattori,Hiroki. All rights reserved.
--- This module was licensed by BSD3.
+-- Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+-- Licensed under the BSD 3-Clause License.
 
 -- An OpenAI-compatible `Endpoint` for each service. Getting a key or an
 -- OAuth client: doc/webapi-getting-started.md.

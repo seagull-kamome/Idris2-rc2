@@ -1,7 +1,7 @@
 module Main
 
--- Copyright 2026, Hattori,Hiroki. All rights reserved.
--- This module was licensed by BSD3.
+-- Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+-- Licensed under the BSD 3-Clause License.
 
 -- Recursion a million deep that must not overflow the C stack: TRMC (phases 1-3), difference lists, and teardown of long structures.
 -- Each section is a formerly separate test kept verbatim as its own

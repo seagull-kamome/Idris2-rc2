@@ -1,7 +1,7 @@
 module Test174OwnershipLeaks.ReuseOpInlineOperand
 
--- Copyright 2026, Hattori,Hiroki. All rights reserved.
--- This module was licensed by BSD3.
+-- Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+-- Licensed under the BSD 3-Clause License.
 
 -- A boxed `Int`/`Int64`/`Bits64` outside the immediate range (rc2/doc/immediate-
 -- ints.md) is read inline by `lo + 1` and then handed to a boxed `+ - * div mod`

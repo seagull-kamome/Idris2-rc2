@@ -5,8 +5,8 @@
 ||| that never offloads must not pay for it. With a limit of 0 the action runs at
 ||| once on the calling thread. Design: libs/control-async/doc/task.md ("N:M").
 |||
-||| Copyright 2026, Hattori,Hiroki. All rights reserved.
-||| This module was licensed by BSD3. see LICENSE file for detail.
+||| Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+||| Licensed under the BSD 3-Clause License.
 module Control.Task.Pool
 
 import Control.Task

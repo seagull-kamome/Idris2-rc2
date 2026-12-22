@@ -2,8 +2,8 @@
 ||| 1. `normalize`: lambda lifting and ANF-style conversion, with native type inference.
 ||| 2. `annotate`: Injects reference-counting primitives based on ownership.
 |||
-||| Copyright 2026, Hattori,Hiroki. All rights reserved.
-||| This module was licensed by BSD3. see LICENSE file for detail.
+||| Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+||| Licensed under the BSD 3-Clause License.
 module Compiler.RC2.RC
 
 import Compiler.RC2.ForeignDivert

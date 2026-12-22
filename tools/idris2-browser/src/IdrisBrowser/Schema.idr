@@ -3,7 +3,8 @@
 ||| The specification is `doc/index-format.md`; this module is its one
 ||| implementation, built by both the indexer and the browser.
 |||
-||| This module was licensed by BSD3. see LICENSE file for detail.
+||| Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+||| Licensed under the BSD 3-Clause License.
 module IdrisBrowser.Schema
 
 import Data.List

@@ -10,8 +10,8 @@
 ||| `dup`/`drop` and no `RLoop` is in the way. See `rc2/doc/inlining.md`,
 ||| "Pushing an apply into the tails". Disable with `--directive nopushapply`.
 |||
-||| Copyright 2026, Hattori,Hiroki. All rights reserved.
-||| This module was licensed by BSD3. see LICENSE file for detail.
+||| Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
+||| Licensed under the BSD 3-Clause License.
 module Compiler.RC2.PushApply
 
 import Compiler.RC2.RCExp
