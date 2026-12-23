@@ -255,7 +255,7 @@ rc2 consumes upstream case trees, transforms them through its proprietary ANF in
 ```
 rc2/
 ├── rc2.ipkg           Idris2 package configuration; builds idris2-rc2 executable
-├── rc2api.ipkg        The same modules without Main, as a library
+├── rc2api.ipkg        The same modules, no executable or runtime hooks: installs as a library
 ├── rc2-norepl.ipkg    Builds idris2-rc2-norepl, the driver without a REPL (src_norepl/)
 ├── src/Compiler/RC2/  The compiler; the passes, listed in pipeline order below, are in Opts/
 │   ├── RCExp.idr        IR definition: ANF-normalized expressions with ownership annotations

@@ -255,7 +255,7 @@ rc2は上流の構文木（case tree）を受け取り、独自のANF中間表�
 ```
 rc2/
 ├── rc2.ipkg           Idris2パッケージ設定。実行ファイル idris2-rc2 をビルド
-├── rc2api.ipkg        Main を除いた同じモジュールをライブラリとしてビルド
+├── rc2api.ipkg        同じモジュールを持つが、実行ファイルとランタイムのビルドフックがなく、ライブラリとしてインストールする
 ├── rc2-norepl.ipkg    REPL を持たないドライバ idris2-rc2-norepl をビルド（src_norepl/）
 ├── src/Compiler/RC2/  コンパイラ本体。最適化パス（下の「パイプラインの順序」に順番どおり並べる）は Opts/ にある
 │   ├── RCExp.idr        IR定義。ANF正規化され所有権注釈を持つ式構造
