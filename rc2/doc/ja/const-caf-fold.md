@@ -137,7 +137,7 @@ foldConst caf env (RConCase fc sc alts mDef) =
 
 ローカル変数に対する`case`のaltの中では、そのローカル変数はaltの定数であり、`foldConst`はaltの本体のために、これを`env`に入れる。そのため、その変数との比較や、その変数に対する再度の`case`も畳み込まれる。上流が作るcase treeは、各altにコピーする節の中で、値をもう一度テストする。`snf'`は、altがすでに`-2`と照合したローカル変数を、`0`と比較していた。`rc2-norepl`(2026-11-26)では、このようなローカル変数に対する比較が107件、`case`が117件あった。
 
-`0.0`に一致した`Double`は`-0.0`かもしれないので、`0.0`のaltは何も加えない。ほかの2つの`Double`が等しく比較されることはなく、NaNはどのaltにも一致しない。ポインタのワードに収まらない`Integer`のaltも加えない。それは`RCConst`ではなく(`isConstLocalProof`)、リテラルは使用のたびに新しいmpzになるからである(`let`が残る理由は`const-con-fold.md`のBug #2にある)。上流のcase treeは、そのようなaltの本体で、スクルーティニーの代わりにaltの定数をすでに書いており、それを読むものは`bigLits`の経路が畳み込む。値が定数になった`let`も、定数として扱う(`RV (RCConst c)`のケース。`Str`と同様、`litRep`の定数であれば何でもよい)。
+`0.0`に一致した`Double`は`-0.0`かもしれないので、`0.0`のaltは何も加えない。ほかの2つの`Double`が等しく比較されることはなく、NaNはどのaltにも一致しない。ポインタのワードに収まらない`Integer`のaltは静的データ(`staticConst`)であり、他と同じように置換する。値が定数になった`let`も、定数として扱う(`RV (RCConst c)`のケース。`Str`と同様、`litRep`の定数であれば何でもよい)。
 
 ローカル変数に対する`case`が教えるのは、定数だけではない。コンストラクタの`case`のaltの中では、そのローカル変数は、そのaltのコンストラクタであり、フィールドもそのaltのものである(`Matched`の`IsCon`)。デフォルトの中では、altのどのコンストラクタでもなく(`NotCons`)、定数`case`のデフォルトの中では、どの定数でもない(`NotConsts`)。したがって、そのローカル変数に対する再度の`case`は、そのコンストラクタのaltを取るか(フィールドは外側のaltのフィールドの別名になる)、到達できないaltを失う。それらの定数との`==`は偽になる。case treeは、レコード(インターフェースの辞書、`MkApplicative`)をもう一度分解するときや、デフォルトにコピーされた節の中で、このような`case`を繰り返す。`rc2-norepl`では、同じローカル変数に対する`case`のaltの中に1,269件、そのデフォルトの中に1,862件あり、実行されえないaltは577個あった。
 
@@ -199,10 +199,10 @@ annotate natives owned e@(RV _ RCNull) = pure e
 
 ## 文字列リテラル
 
-`Str`の定数は不死の静的データである(`Emit/Util.idr`の`genConstant`。`IDRIS2RC2_STOCKVAL`を持つファイルスコープの`IDRIS2RC2_String`)。そのため所有権を追跡せず、`ConstFold`はネイティブの定数と同じように置換する。`RCLoc`を保つのは`BI`だけである(`const-con-fold.md`のBug #2)。扱う箇所は3つある。
+`Str`の定数は不死の静的データである(`Emit/Util.idr`の`genConstant`。`IDRIS2RC2_STOCKVAL`を持つファイルスコープの`IDRIS2RC2_String`)。そのため所有権を追跡せず、`ConstFold`はネイティブの定数と同じように置換する。即値の範囲を超える`BI`も、読み取り専用のGMPの静的データ(`CDInt`)なので、同じように置換する(`staticConst`)。扱う箇所は3つある。
 
 - 文字列リテラル、または素の`RCConst (Str _)`に束縛された`let`は、`Env.consts`に記録される。使用箇所は置換され、何も読まなくなった`let`は消える。2回以上使われる文字列は、使用箇所ごとに1つの静的データになる。
-- 本体が文字列リテラルである0引数のCAF(`cafValueOf`)は`CafTable`に入り、呼び出し`c`はそのリテラルに置き換わる。これで`System.Info.codegen`(本体が文字列になるのは`prim__codegen`の畳み込みの後である)と、`target-os`による`prim__os`の畳み込みの結果を拾える。`Inline`はこれらを展開しない。`Inline`が走るのは、畳み込みがこれらを生み出すより前だからである。定義自体は残り、呼び出すものがなくなったときに`DeadCode`が取り除く。
+- 本体が文字列リテラルである0引数のCAF(`cafValueOf`)は`CafTable`に入り、呼び出し`c`はそのリテラルに置き換わる。これで、ここでの畳み込みの後にはじめて本体が文字列になるCAF(`"a" ++ "b"`など)を拾える。`Inline`はこれらを展開しない。`Inline`が走るのは、畳み込みがこれらを生み出すより前だからである。定義自体は残り、呼び出すものがなくなったときに`DeadCode`が取り除く(`System.Info.codegen`と`os`は、もうこの経路を通らない。`prim__codegen`と`prim__os`は、インライン化より前に名前付きのcase treeの上で畳み込まれる。directives.mdの9節)。
 - 両方のオペランドがリテラルになれば、既存の`ROp`/`RCmpCase`の畳み込みが`==String`と`++`を評価し、スクルーティニーが既知であれば`RConstCase`がaltを選ぶ。新しい規則は要らなかった。
 
 比較は、ランタイム自身と同じ意味で畳み込む。`==`と順序の演算子はバイトを比較し(`idris2rc2_strcmp3`。UTF-8ではコードポイント順)、ロケールは使わない。したがって、どの`LC_ALL`の下でも、コンパイル時の結果は実行時の結果と一致する。
@@ -211,7 +211,7 @@ annotate natives owned e@(RV _ RCNull) = pure e
 
 ## `noconstfold`ディレクティブ
 
-`--directive noconstfold` / `%cg rc2 noconstfold`は、`foldConstProgram`の不動点パス全体を無効にする。CAF境界をまたぐ畳み込みと`RConCase`のスクルーティニーの解決は、同じ`foldConst`の走査の中にあるため、これより細かい切り替えはない。命名は、`noinline`/`noconaltnative`/`nomutualloop`/`noloop`/ `nosink`/`nodualabi`/`nodeadcode`とまったく同じ`no<ステージ名>`の形式に従う(`RC2.idr:68-107`のモジュールドキュメントコメントに、これらがまとめて載っている)。定数の`ExtPrim`の畳み込み(`prim__codegen`、`foldConst`の`constExtPrimValue`。以前はフェーズ1の中にある独立した`Compiler.RC2.ConstExtPrim`パスだった)も、いまは同じ走査の中にある。そのため`noconstfold`で無効になる。
+`--directive noconstfold` / `%cg rc2 noconstfold`は、`foldConstProgram`の不動点パス全体を無効にする。CAF境界をまたぐ畳み込みと`RConCase`のスクルーティニーの解決は、同じ`foldConst`の走査の中にあるため、これより細かい切り替えはない。命名は、`noinline`/`noconaltnative`/`nomutualloop`/`noloop`/ `nosink`/`nodualabi`/`nodeadcode`とまったく同じ`no<ステージ名>`の形式に従う(`RC2.idr:68-107`のモジュールドキュメントコメントに、これらがまとめて載っている)。`prim__codegen`と`prim__os`の畳み込みは、この走査の中にはない(`Compiler.RC2.Opts.TargetOs.foldTargetPrims`。名前付きのcase treeの上で行う)が、`noconstfold`はこれも無効にする。
 
 ```idris2
 folded <- if stageOff NoConstFold disabled

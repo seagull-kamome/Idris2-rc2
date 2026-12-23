@@ -74,7 +74,7 @@ def <Name>  (<kind> ...)
 | `[__]` | `RCNull` | Cのリテラルの`NULL`。出どころは2つある。1つ目はnullaryコンストラクタの値(`Nil`/`Nothing`/`Z`/`MkUnit`。ヒープ割り当てがまったく不要で、NULLか非NULLかでマッチする)。2つ目は`Compiler.RC2.Opts.MutualLoop`が、アリティの小さいグループメンバーの未使用の末尾スロットを埋めるために入れるパディングである。 |
 | `[erased]` | `RCErased` | プログラムが一度も見ない値(消去された引数やフィールド)。Cの`NULL`として出力する。パスが`[__]`と区別できるように、独自のコンストラクタになっている。 |
 | `[world]` | `RCWorld` | IOプリミティブの呼び出しに通される`%World`トークン。Cの`NULL`として出力する。 |
-| `#0`、`#"hello"`、`#'x'`、... | `RConst c` | ネイティブにできる、または安価なリテラルを、そのままインライン化したもの。`var_N`もlet束縛もdup/dropもない。どの定数が該当するかは、`doc/native-type-inference.md`の「`RCLocal.RCConst`」の節を参照する。 |
+| `#0`、`#1:B8`、`#"hello"`、`#'x'`、... | `RCConst c` | ネイティブにできる、または安価なリテラルを、そのままインライン化したもの(接尾辞`:B8`は下の「リテラルの型」を参照)。`var_N`もlet束縛もdup/dropもない。どの定数が該当するかは、`doc/native-type-inference.md`の「`RCLocal.RCConst`」の節を参照する。 |
 | `#Main.NoShape@1`、`#Prelude.Show.Open@0`、... | `RCEmptyCon n ci tag` | 上の4つの`RCNull`以外の、引数なしの*タグ付き*データコンストラクタ(たとえば、複数コンストラクタのenumに対する`f Red`)。`Name@tag`の形で、タグ付きポインタの定数としてインライン化され、割り当てはない。 |
 
 ## 4. 表現(`Rep`)
@@ -104,7 +104,7 @@ def <Name>  (<kind> ...)
 | `cmp PrimFn [v0, v1] postDrop=[...]`<br>`then`<br>`  <T>`<br>`else`<br>`  <F>` | `RCmpCase` | ネイティブな比較(`LT`/`GT`/`EQ`/`LTE`/`GTE`)を、2方向の分岐に*直接*融合したもの。Booleanの結果は、ネイティブな値としてさえ、値として具体化されない。生成されるのは、比較が、Idris2自身の`Bool`(`False=0`/`True=1`)の表現に対する2方向マッチの、唯一かつ直接のscrutineeである場合に限られる。第9節の具体例を参照する。 |
 | `case v0 of`<br>`  Name ConInfo tag=Just 1 args=[v1, v2] ->`<br>`    <body>`<br>`  _ ->`<br>`    <default>` | `RConCase` | scrutinee `v0`のコンストラクタタグで分岐する。`args=[...]`は、このaltが`v0`自身のストレージから*直接*分解して取り出すフィールドである(ポインタのエイリアスであり、独立して参照カウントされるわけではない。`v0`が死ぬ可能性があるとき、これらが先に`dup`される様子は第9節を参照する)。`_ ->`は任意のデフォルト分岐で、それがなくても網羅的な場合はまったく現れない。 |
 | `case v0 of`<br>`  0 ->`<br>`    <body>`<br>`  _ ->`<br>`    <default>` | `RConstCase` | scrutinee `v0`の*値*を、リテラル定数と照合して分岐する(整数のswitch、または`String`/`Double`の等価比較の連鎖)。コンストラクタタグでは分岐しない。 |
-| `0`、`"hi"`、`'x'`(キーワードなし) | `RPrimVal` | リテラルの値そのもの。`#c`/`RCConst`が、letも割り当てもない*オペランド*の参照であるのとは違う。`RPrimVal`は、リテラルがBoxedな独自の実体を必要とする場合に(たとえば、ファイルスコープの定数へステージングされる場合)、合成された`let`が束縛するものである。 |
+| `0`、`1:B8`、`"hi"`、`'x'`(キーワードなし) | `RPrimVal` | リテラルの値そのもの。`#c`/`RCConst`が、letも割り当てもない*オペランド*の参照であるのとは違う。`RPrimVal`は、リテラルがBoxedな独自の実体を必要とする場合に(たとえば、ファイルスコープの定数へステージングされる場合)、合成された`let`が束縛するものである。 |
 | `erased` | `RErased` | Idris2自身の多重度解析で、決して検査されないと証明された値。計算するものも、表現するものもない。 |
 | `crash "msg"` | `RCrash` | 到達不能な経路(たとえば、Idris2が別の方法で網羅的だと証明した`case`)、または明示的な実行時パニック。`idris2rc2_crashC("msg")`に変換される。これは`ERROR: msg`を出力して終了する。 |
 | `dup v0`<br>`<body>` | `RDup` | `v0`の参照カウントを増やして(「参照を1つ追加」)、続ける。借用された使用が変換されるとこの形になる。 |
@@ -124,8 +124,13 @@ Altの構文は次のとおりである。`case`の中で使い、altごとに1�
 | 構文 | 意味 |
 |---|---|
 | `Name ConInfo tag=Just 1 args=[v1, v2] ->` | `RConAlt`。`RConCase`のscrutineeをこのコンストラクタと照合し、そのフィールドを、列挙された新しいIDに束縛する。 |
-| `<constant> ->` | `RConstAlt`。`RConstCase`のscrutineeをこのリテラル値と照合する。 |
+| `<constant> ->` | `RConstAlt`。`RConstCase`のscrutineeをこのリテラル値と照合する。定数の前の`u:`(`u: 1:B8 ->`)は、ボックス化されることのない型(`B8`、`Char`など)を示す。`RC.typedConstScrutinees`が使う根拠である。 |
+| `<constant> \| <constant> ->` | 本体が同じ複数の定数に対する`RConstAlt`。どれか1つに一致すればよい。 |
 | `_ ->` | どちらのcaseでも使える、任意のデフォルト/フォールスルー分岐(これ自体は「alt」ではないので、インデントが1段深くなる)。 |
+
+### リテラルの型
+
+`Int`以外の型の整数リテラルは、`Compiler.RC2.RCExp.dumpConst`が出力するとおり、コロンの後に型を伴う。`0:BI`(`Integer`)、`1:B8`(`Bits8`、したがって`Bool`)、`-1:I32`、`7:B64`のようになる。型のない整数は`Int`である。上流の`show`はどの整数型も同じように出力するので、接尾辞がなければ`Int`の0/1と`Bits8`の0/1は区別できない。名前付きのダンプ(`dumpnamed`)も、定数を同じ形で出力する。
 
 ## 6. 所有権を一目で読む
 
