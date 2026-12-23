@@ -39,8 +39,9 @@ history, not there.
     `Emit/`) and the `%foreign` handling (`ForeignSpec.idr`,
     `ForeignDivert.idr`). The optimisation passes and the analyses only
     they use are in `Opts/`. `rc2/src/Main.idr` is the executable.
-  - `rc2/rc2.ipkg` builds `idris2-rc2`; `rc2/rc2api.ipkg` is the same
-    modules without `Main`, as a library; `rc2/rc2-norepl.ipkg` with
+  - `rc2/rc2.ipkg` builds `idris2-rc2`; `rc2/rc2api.ipkg` lists the same
+    modules but has no `main`/`executable` or runtime build hooks, so it
+    installs as a library; `rc2/rc2-norepl.ipkg` with
     `rc2/src_norepl/` builds `idris2-rc2-norepl`, the driver without a
     REPL (`rc2/doc/norepl.md`).
   - `rc2/support/rc2/` — the C runtime.
@@ -73,14 +74,13 @@ history, not there.
   over an IR dump), `rcexpr-diff` (compares two IR dumps), `c-split`
   (splits a generated C file), `idris2-browser` (a terminal browser
   for the installed Idris 2 packages).
-- `Makefile` — `make bootstrap` builds rc2 from `rc2/bootstrap/` and
-  installs it with the upstream and `libs/` packages; `all`, `install`
-  and `clean` build rc2 with `idris2` instead. `pack.toml`
-  declares `libs/rc2base` for pack.
+- `Makefile` — `all`, `install` and `clean` build rc2 with `idris2`,
+  then upstream's prelude/base/contrib and the `libs/` packages with
+  `idris2-rc2`. `pack.toml` declares `libs/rc2base` for pack.
 - `code-style.md`, `code-style-Idris2.md`, `code-style-C.md` — the
   coding conventions (see below).
-- `.claude/` — the `rc2-implementer` agent and the project skills;
-  `rc2/.claude/skills/lint-lsp-ir/` is one more. `.github/` — CI
+- `.claude/` — the `rc2-implementer` agent and the project skills.
+  `.github/` — CI
   (`.github/ci/README.md`), the Claude and Copilot review workflows and
   `copilot-instructions.md`. `CLAUDE.md` and `GEMINI.md` only point here.
 
