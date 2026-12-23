@@ -5,7 +5,7 @@
 // `prim__wide` %foreign declaration (absorbed from former
 // Test48WideFFIDualABIWorker.c) -- a 15-parameter function (12
 // native-eligible Ints + 3 Boxed Strings), standing in for a real C
-// library binding wide enough to exercise Compiler.RC2.DualABI's
+// library binding wide enough to exercise Compiler.RC2.Opts.DualABI's
 // Stage 3c FFI worker synthesis past the old MaxExtractFunArgs-based
 // exclusion.
 

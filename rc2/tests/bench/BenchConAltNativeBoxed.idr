@@ -1,6 +1,6 @@
 module Main
 
--- Measures Compiler.RC2.ConAltNative's own "reuse the original Boxed
+-- Measures Compiler.RC2.Opts.ConAltNative's own "reuse the original Boxed
 -- field for surviving Boxed-context reads" optimisation (see
 -- rc2/doc/con-alt-native.md): `x` here is destructured out of `Pair`
 -- and read both natively (`x + y`) and in a Boxed context (placed

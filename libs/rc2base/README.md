@@ -607,7 +607,7 @@ A standalone parser for `--directive dumprcexpr`'s own `.rcexpr` dump
 format (`Compiler.RC2.Pretty`, in `idris2-rc-cg`'s own `rc2` package --
 the single authoritative source for this grammar). Built for
 `tools/rcexpr-lint` (an ownership-anomaly checker over the parsed
-tree, added after a `Compiler.RC2.Sink` use-after-free took hours of
+tree, added after a `Compiler.RC2.Opts.Sink` use-after-free took hours of
 manual dump-tracing to find), but lives here rather than in `rc2`
 itself since the parser has no dependency on the compiler and is
 reusable by any other tool that wants to read this format.

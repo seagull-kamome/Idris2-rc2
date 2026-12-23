@@ -1,6 +1,6 @@
 module Test110Loop.LeafTail
 
--- Direct tail calls to leaf functions (`Compiler.RC2.LeafTail`,
+-- Direct tail calls to leaf functions (`Compiler.RC2.Opts.LeafTail`,
 -- `doc/leaf-tail-calls.md`): forwarders that only tail-call a function
 -- returning a constructor, next to `ping` and `pong`, which tail-call each
 -- other. A cycle is not a leaf, and a million bounces must still run in

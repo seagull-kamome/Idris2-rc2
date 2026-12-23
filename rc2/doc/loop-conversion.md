@@ -1,4 +1,4 @@
-# Tail-call loop conversion (`Compiler.RC2.Loop`, `Compiler.RC2.MutualLoop`)
+# Tail-call loop conversion (`Compiler.RC2.Opts.Loop`, `Compiler.RC2.Opts.MutualLoop`)
 
 Implementation notes for rc2's tail-recursion-to-`goto` machinery --
 self-tail-calls, mutual tail recursion across two or more functions, and
@@ -51,17 +51,17 @@ call's shape."
 
 ```
 Lifted (Compiler.LambdaLift)
-  -> Compiler.RC2.InlineCExp       (whole-program inlining, before lambda lifting)
+  -> Compiler.RC2.Opts.InlineCExp       (whole-program inlining, before lambda lifting)
   -> Compiler.RC2.RC.normalize     (Phase 1: ANF-style, native type inference)
   -> Compiler.RC2.RC.annotate      (Phase 2: ownership -- RDup/RDrop/RFree)
-  -> Compiler.RC2.Reuse            (constructor-reuse-in-place)
-  -> Compiler.RC2.ConAltNative     (native-shadow field caching)
-  -> Compiler.RC2.MutualLoop       (mutual tail recursion -> one merged function -- this document)
-  -> Compiler.RC2.Loop             (self-tail-call, incl. MutualLoop's own
+  -> Compiler.RC2.Opts.Reuse            (constructor-reuse-in-place)
+  -> Compiler.RC2.Opts.ConAltNative     (native-shadow field caching)
+  -> Compiler.RC2.Opts.MutualLoop       (mutual tail recursion -> one merged function -- this document)
+  -> Compiler.RC2.Opts.Loop             (self-tail-call, incl. MutualLoop's own
                                      merged functions -> RLoop/RLoopContinue,
                                      plus native-shadow promotion -- this document)
-  -> Compiler.RC2.Sink             (branch-local sinking, see doc/branch-sinking.md)
-  -> Compiler.RC2.DualABI          (worker/wrapper synthesis, call-site rewrite)
+  -> Compiler.RC2.Opts.Sink             (branch-local sinking, see doc/branch-sinking.md)
+  -> Compiler.RC2.Opts.DualABI          (worker/wrapper synthesis, call-site rewrite)
   -> Compiler.RC2.Emit             (purely mechanical RCExp -> C)
 ```
 
@@ -92,17 +92,17 @@ runs. `body` is then evaluated repeatedly -- an `RLoopContinue` reachable
 from it in tail position supplies new values for the next iteration and
 jumps back to the top; any other tail-position value exits the loop and
 becomes the whole `RLoop` node's own result. Only ever produced by
-`Compiler.RC2.Loop`; `RC.idr`'s own Phase 1/2 never construct either
+`Compiler.RC2.Opts.Loop`; `RC.idr`'s own Phase 1/2 never construct either
 node.
 
 `RLoop`'s own `prologueDrop`: every enclosing-function top-level
 argument that got a native shadow in this loop (see "Native-shadow
 promotion" below) and is therefore, once the shadow declarations run,
 guaranteed dead in its own original Boxed form. `applyLoop` computes
-this once and carries it as data, mirroring `Compiler.RC2.Reuse`'s own
+this once and carries it as data, mirroring `Compiler.RC2.Opts.Reuse`'s own
 `dupOnShared` (a decision made once at IR-construction time rather
 than re-derived at emission time). Not necessarily every shadowed
-param's own original: one whose worker signature `Compiler.RC2.DualABI`
+param's own original: one whose worker signature `Compiler.RC2.Opts.DualABI`
 later promotes to native as well never had a genuine Boxed value there
 in that worker's own rendering -- which is exactly why this list,
 unlike `initial`/`loopParams`, is one of "`stripOwnership`" (below)'s
@@ -178,7 +178,7 @@ than needing Phase 1 to know about loops at all. See "Native-shadow
 promotion" below for exactly how those two steps work and why they're
 sufficient.
 
-## `Compiler.RC2.Loop`: self-tail-call conversion
+## `Compiler.RC2.Opts.Loop`: self-tail-call conversion
 
 ### `mapTailAppNames` -- the shared tail-position walk
 
@@ -198,9 +198,9 @@ branches; `RConCase`/`RConstCase`'s alts and default. Operand positions
 there isn't in tail position and must keep going through the ordinary
 calling convention regardless of what `f` says.
 
-Defined once, in `Loop.idr`, and shared by `Compiler.RC2.Loop` itself
+Defined once, in `Loop.idr`, and shared by `Compiler.RC2.Opts.Loop` itself
 (`f` matches only the enclosing function's own name) and
-`Compiler.RC2.MutualLoop` (`f` matches any member of a whole
+`Compiler.RC2.Opts.MutualLoop` (`f` matches any member of a whole
 mutually-recursive group). This sharing isn't just deduplication --
 it's a correctness requirement: if the two passes' own notions of "tail
 position" ever disagreed, one pass could convert (or skip) a call the
@@ -349,7 +349,7 @@ one of two ways depending on whether it had been native-shadowed:
 - **Native-shadowed**: hoisted into a one-time `RLet` pair wrapping the
   *whole* `RLoop` -- `RLet emptyFC sid (RNative ty) (RV emptyFC (RCLoc
   p)) ...`. This is not a new IR shape invented for this pass: it's
-  `Compiler.RC2.ConAltNative`'s own `shadowAltFields` idiom (see that
+  `Compiler.RC2.Opts.ConAltNative`'s own `shadowAltFields` idiom (see that
   module's own doc, and its worked example in `doc/reading-the-ir.md`)
   for caching a native read of a Boxed value exactly once, reused
   verbatim -- only the thing being wrapped (a whole loop, rather than
@@ -368,11 +368,11 @@ No MutualLoop-arity-padding NULL hazard here (contrast
 NULL guard for exactly this reason -- see its own doc comment):
 `invariantLoopParamIds` only accepts a position where *every* continue
 supplies the same real local, so a position ever fed `RCNull`/`[__]` on
-even one transition (`Compiler.RC2.MutualLoop`'s own trailing-slot
+even one transition (`Compiler.RC2.Opts.MutualLoop`'s own trailing-slot
 padding, see that module's own section below) fails the check outright
 and is never a candidate for elision.
 
-**DualABI interaction**: `Compiler.RC2.DualABI`'s own `paramEligibility`
+**DualABI interaction**: `Compiler.RC2.Opts.DualABI`'s own `paramEligibility`
 used to pattern-match `RLoop` directly at the top of a body and `zip`
 `argIds` against its `loopParams` positionally, relying on the two
 always being the same length. Elision breaks that invariant, so
@@ -411,11 +411,11 @@ opaque-type unification failure (this bit -- `export` alone wasn't
 enough -- see "Bugs found" below for the exact compile error it
 produced).
 
-Originally private to `Compiler.RC2.MutualLoop` (which needs it for its
+Originally private to `Compiler.RC2.Opts.MutualLoop` (which needs it for its
 own per-member id renaming, see below); moved here specifically so both
 `MutualLoop` and this module's own native-shadow rewrite share one
 definition instead of two hand-synchronized copies. `MutualLoop.idr`
-already imports `Compiler.RC2.Loop`, so this
+already imports `Compiler.RC2.Opts.Loop`, so this
 didn't introduce any new module dependency -- it just relocated
 existing code along an edge that already existed.
 
@@ -487,7 +487,7 @@ promotion had no reference to the original left to `dup`, and
 `Emit.idr`'s `rcVarToBoxedC` always paid for a fresh `nativeMk`
 reallocation instead (see `TODO.md`'s own "reboxing a native-shadowed
 value always allocates fresh" entry). Fixed the same way
-`Compiler.RC2.ConAltNative` fixes the identical problem for a
+`Compiler.RC2.Opts.ConAltNative` fixes the identical problem for a
 destructured field (see `rc2/doc/con-alt-native.md`'s own "Reusing the
 original Boxed field" section) -- but with one deliberate difference
 in the ownership rule, forced by a real shape ConAltNative never has to
@@ -541,7 +541,7 @@ unconditional `RDrop` immediately after the shadow read) -- no
 `RCExp.idr`'s own `countUsesR`, used to check whether a parameter has
 any surviving occurrence at all, had no `RLoop`/`RLoopContinue` case.**
 It was designed for Phase 2 (`RC.idr`'s own `annotate`), which never
-sees an `RLoop` -- `Compiler.RC2.Loop` produces the first one strictly
+sees an `RLoop` -- `Compiler.RC2.Opts.Loop` produces the first one strictly
 afterward -- so its own catch-all silently returns zero for a tree that
 already contains one, exactly what `wrapInvariantShadows` hands it
 (`acc` there is almost always the `RLoop` itself, or an `RLet` chain
@@ -564,7 +564,7 @@ The separate name stays because the question is a different one: any mention at 
 A second, distinct bug found alongside the first: `dupInvariantBoxed`
 itself also had no `RLoop`/`RLoopContinue` case (its own comment
 claimed, wrongly, that this pass "runs strictly before
-Compiler.RC2.MutualLoop/Compiler.RC2.DualABI ever produce one" --
+Compiler.RC2.Opts.MutualLoop/Compiler.RC2.Opts.DualABI ever produce one" --
 true, but irrelevant, since `applyLoop` itself already produced one by
 the time `dupInvariantBoxed` runs on `acc`). Without it, a
 Boxed-context occurrence sitting inside the loop's own body was simply
@@ -681,11 +681,11 @@ invariant parameter's own shadow id, exactly `bound = limit * 2` in
 loop-invariant-expression-hoisting coverage, merged in at the end of
 that file).
 
-## `Compiler.RC2.MutualLoop`: mutual tail recursion
+## `Compiler.RC2.Opts.MutualLoop`: mutual tail recursion
 
 ### The problem `RLoop`/`RLoopContinue` alone don't solve
 
-`Compiler.RC2.Loop` only ever recognizes a tail call targeting the
+`Compiler.RC2.Opts.Loop` only ever recognizes a tail call targeting the
 *enclosing function itself*. Two (or more) functions that tail-call
 each other in a cycle -- the textbook example being `isEven`/`isOdd` --
 have no such self-call anywhere; each one's own tail call targets a
@@ -704,7 +704,7 @@ integer tag -- one alt per original group member -- and rewrites
 an ordinary tail call to that merged function itself, carrying the
 target's tag and (padded) arguments. From that merged function's own
 point of view, every one of those is now just a plain self-tail-call --
-exactly the shape `Compiler.RC2.Loop` (which runs immediately
+exactly the shape `Compiler.RC2.Opts.Loop` (which runs immediately
 afterward) already knows how to turn into a `goto`. This is the whole
 reason `MutualLoop` runs *before* `Loop`, not after, or as some
 integrated part of it: `Loop` needs **zero** new logic to also handle
@@ -722,7 +722,7 @@ arguments and returns whatever comes back.
 Because all of rc2's own calling convention is uniformly `Value*`, the
 merged function's parameters are just `tag` and a set of slots -- every
 ordinary `RCLocal`, nothing backend-specific. Each member parameter is
-classed by the native type `Compiler.RC2.Loop` would promote it to on
+classed by the native type `Compiler.RC2.Opts.Loop` would promote it to on
 its own member (`callArgOrOpNativeType`, against a callee table built
 before merging), or `Nothing`, and parameters share slots by position
 only within one class: the slots are, per class, as many as the most
@@ -750,7 +750,7 @@ direct pairs is what lets `applyMutualLoop` find *indirect* cycles too
 (`A -> B -> C -> A`, not just `A -> B -> A`) -- `Test110Loop/SelfTailLoop.idr`'s
 own `cycleA`/`cycleB`/`cycleC` group specifically exercises this. Only
 components of size `>= 2` are merged; a size-1 component is just an
-ordinary (possibly self-recursive) function, already `Compiler.RC2.Loop`'s
+ordinary (possibly self-recursive) function, already `Compiler.RC2.Opts.Loop`'s
 job, and this pass leaves it alone entirely.
 
 ### `buildGroup` -- synthesising one merged function
@@ -761,7 +761,7 @@ For one SCC (`groupNames`):
    `Ord Name`) so tag assignment doesn't depend on SCC-traversal order
    -- a stability property that matters for reproducible output, not
    correctness.
-2. Classify every member parameter by the native type `Compiler.RC2.Loop`
+2. Classify every member parameter by the native type `Compiler.RC2.Opts.Loop`
    would promote it to on its own member (`callArgOrOpNativeType`), or
    `Nothing`; `slotCount` = the sum, over classes, of the most
    parameters of that class any one member has ("Bugs found" 8).
@@ -828,7 +828,7 @@ been harmless -- but the invariant means one is never even generated.
 
 **This invariant has one real, documented interaction with the *other*
 pass in this document**: native-shadow promotion, running immediately
-afterward in `Compiler.RC2.Loop`, has no visibility into which slots
+afterward in `Compiler.RC2.Opts.Loop`, has no visibility into which slots
 are "always `RCNull` for some callers" -- from its own point of view
 it's just looking at the merged function's own top-level parameters
 like any other function's. If some *other* group member reads its own
@@ -865,7 +865,7 @@ C is entirely mechanical, living in `Emit.idr`.
 
   The native-shadow declaration is also this loop param's *last* use of
   the original, still-Boxed parameter anywhere in the whole function
-  (`Compiler.RC2.Loop`'s own rewrite already redirected every other
+  (`Compiler.RC2.Opts.Loop`'s own rewrite already redirected every other
   reference to the fresh shadow) -- so if `initVal` is still Boxed at
   this point, it's dropped right here, exactly once. This drop, and the
   unboxing read immediately before it, are both guarded by a runtime
@@ -886,7 +886,7 @@ C is entirely mechanical, living in `Emit.idr`.
   value, snapshots it into a temporary first (a plain
   simultaneous-assignment safeguard against aliasing, e.g. `f x y = f y
   x`; nothing here is an ownership decision, `annotate` already decided
-  every argument's dup/move before `Compiler.RC2.Loop` ever ran),
+  every argument's dup/move before `Compiler.RC2.Opts.Loop` ever ran),
   rendering via `rcVarToBoxedC` or `rcVarToNativeC ty` per *that specific
   loop param's own* `Rep` (read back from `LoopParams`'s own top entry)
   -- already fully generic over `RBoxed`/`RNative`/`RInlineNative`, since
@@ -1003,7 +1003,7 @@ above needed to stop assuming a single loop.
      which tag was actually passed, and `rcVarToNativeC`'s (already
      patched) `RCNull` clause doesn't apply here -- at the IR level this
      is an ordinary `RCLoc`, whose *runtime* value merely happens to be
-     `NULL`, not a statically-known `RCNull` constant. `Compiler.RC2.Loop`
+     `NULL`, not a statically-known `RCNull` constant. `Compiler.RC2.Opts.Loop`
      has no visibility into `MutualLoop`'s own padding scheme at all
      (by design -- see the pipeline-position discussion above), so it
      can't exclude this case from eligibility in the first place. Fixed
@@ -1038,7 +1038,7 @@ above needed to stop assuming a single loop.
      RCLocal` to `RLoopContinue` itself, filled in by a new
      `fillLoopContinuePostDrop` pass in `applyLoop` (run once `loopParams`
      is known, threading a `SortedMap Int Rep` the same way
-     `Compiler.RC2.DualABI`'s own `applyCallSiteRewriteBody` does, but
+     `Compiler.RC2.Opts.DualABI`'s own `applyCallSiteRewriteBody` does, but
      written fresh in `Loop.idr` since it can't import `DualABI.idr`).
    - **`ROp`'s own Boxed-result emission (`Compiler.RC2.Emit`)**: a
      completely separate bug, found only because it happened to live on
@@ -1084,7 +1084,7 @@ above needed to stop assuming a single loop.
    ~16.7s and `rc2: Loop conversion` at ~41.4s -- both dominated by
    O(n) work repeated per node instead of computed once.**
 
-   - **`Compiler.RC2.MutualLoop`'s own Tarjan SCC (`tarjanSCCs`).**
+   - **`Compiler.RC2.Opts.MutualLoop`'s own Tarjan SCC (`tarjanSCCs`).**
      `strongConnect` derived each newly-discovered node's own index as
      `length (SortedMap.toList (index st0))` -- re-walking and
      re-counting the *entire* `index` map from scratch on every single
@@ -1094,13 +1094,13 @@ above needed to stop assuming a single loop.
      (the standard O(1)-per-assignment approach) -- confirmed on the
      same real program: 16.740s -> 0.574s, with the SCCs found
      unchanged (87/87 regression suite still green).
-   - **`Compiler.RC2.CalleeTable`'s `buildCalleeTable`/`calleeNativeParams`.**
+   - **`Compiler.RC2.Opts.CalleeTable`'s `buildCalleeTable`/`calleeNativeParams`.**
      `calleeNativeParams` called `nativeArgType` once per top-level
      parameter, each call re-walking that *one* definition's own body
      in full via `nativeArgTypes` -- O(parameter count x body size)
      per definition, summed across every definition in the whole
      program to build the table. Fixed by `nativeArgTypeBatch`
-     (`Compiler.RC2.Loop`'s own "Batched, multi-id native-type
+     (`Compiler.RC2.Opts.Loop`'s own "Batched, multi-id native-type
      analysis" section), which answers the same question for a whole
      set of ids in one shared walk. Isolated via a dedicated
      `--timing 3` sub-phase (`rc2: Loop conversion (build callee
@@ -1135,7 +1135,7 @@ above needed to stop assuming a single loop.
    compiler internal (`Core.Unify.unifyApp`, `TTImp.Elab.App.
    checkAppWith'`, `TTImp.PartialEval.mkRHSargs` at 8.6s alone,
    `TTImp.ProcessRecord.elabGetters`, `Core.Case.CaseBuilder.addGroup`,
-   ...) or a `{rc2_mutualLoop:N}` dispatcher `Compiler.RC2.MutualLoop`
+   ...) or a `{rc2_mutualLoop:N}` dispatcher `Compiler.RC2.Opts.MutualLoop`
    had merged several such internals into. This real program
    (`idris2-lsp`) depends on the `idris2` package itself as a library
    (an LSP server needs the compiler's own elaborator internals), so
@@ -1209,7 +1209,7 @@ above needed to stop assuming a single loop.
    entry's own terms -- or something at the runtime level (GC pressure
    from the surrounding pipeline, allocation patterns specific to
    these `mutual`-block-heavy compiler-internal definitions) outside
-   what reading `Compiler.RC2.Loop`'s own source can settle. Finding it
+   what reading `Compiler.RC2.Opts.Loop`'s own source can settle. Finding it
    would need an actual profiler on the `idris2-rc2` binary itself
    (e.g. a Chez Scheme sampling profiler) rather than further
    hypothesis-and-remeasure cycles -- left as a followup requiring
@@ -1238,7 +1238,7 @@ above needed to stop assuming a single loop.
    repeated work, and *none* moved these specific numbers at all. This
    is itself informative: it means the remaining cost isn't simply
    "too many redundant O(something) walks" in any of the forms
-   `Compiler.RC2.Loop`'s own source exposes to inspection -- three
+   `Compiler.RC2.Opts.Loop`'s own source exposes to inspection -- three
    different reductions in walk count/complexity, applied one at a
    time and each independently confirmed not to regress the full
    regression suite, produced no observable change whatsoever. Further
@@ -1293,7 +1293,7 @@ above needed to stop assuming a single loop.
 
    **Caution found alongside this, from direct experience converting
    many bindings at once**: Idris2's own elaborator (the "frontend"
-   compiling `Compiler.RC2.Loop` itself, not anything `Compiler.RC2.Loop`
+   compiling `Compiler.RC2.Opts.Loop` itself, not anything `Compiler.RC2.Opts.Loop`
    emits) appears to have a real performance cliff of its own tied to
    the number and/or shape of `:=` bindings in one `let` block --
    converting roughly two dozen bindings in a single pass caused the
@@ -1353,7 +1353,7 @@ unboxing is managed by the Idris 2 compiler") -- there was never a
 constructor left for any rc2-side analysis to destructure, and rc2's
 own `RCDef`'s `newtype=` metadata (`Compiler.RC2.Pretty`'s own dump
 field) is carried through purely for display, never consulted by
-`Compiler.RC2.Loop`/`DualABI` at all.
+`Compiler.RC2.Opts.Loop`/`DualABI` at all.
 
 The real cause, confirmed by reproducing the *identical* symptom with a
 plain `Bits64` parameter and zero constructors anywhere in sight: a
@@ -1373,12 +1373,12 @@ gated by *that* let's own `Rep`). An earlier, broader attempt at this
 fix instead treated *any* bare `ROp` -- including one with no enclosing
 native `RLet` anywhere above it at all -- as native, reasoning from the
 op's own `opResultRep` alone (the same source of truth
-`Compiler.RC2.DualABI`'s own `tailValueReps` already uses for *return*-
+`Compiler.RC2.Opts.DualABI`'s own `tailValueReps` already uses for *return*-
 value eligibility). That version caused a real, `valgrind`-caught leak
 in `Test110Loop/SelfTailLoop.idr`: unlike `tailValueReps`'s own paired, in-lockstep
 use (return eligibility for the very same op, computed together, so the
 two can never disagree), `nativeArgTypes`'s result also feeds
-`Compiler.RC2.Loop`'s own loop-param promotion, which runs *before* any
+`Compiler.RC2.Opts.Loop`'s own loop-param promotion, which runs *before* any
 function's return-eligibility has been decided at all -- a bare tail
 can, and there did, still render Boxed at that point, and stripping a
 still-Boxed read's ownership bookkeeping on the strength of a guessed
@@ -1388,7 +1388,7 @@ See `rc2/tests/Test13NativeArgChain.idr` (`chain`, the fixed shape;
 deliberately left `RBoxed` -- kept in the same test file as a control).
 
 This closes the gap for a *non-loop* function's own parameters and,
-identically, `Compiler.RC2.DualABI`'s worker-parameter eligibility for
+identically, `Compiler.RC2.Opts.DualABI`'s worker-parameter eligibility for
 one (e.g. a per-element helper `step` called from inside a
 loop, with the loop's accumulator as its argument) -- confirmed via `--directive dumprcexpr`: such a helper's own
 worker now correctly declares that parameter `Native`, not `Boxed`.
@@ -1396,13 +1396,13 @@ worker now correctly declares that parameter `Native`, not `Boxed`.
 **Now closed** for the common case: a loop-carried parameter threaded
 only through a call to a helper like `step` above now gets the same
 native-shadow promotion a direct `ROp`/`RCmpCase` operand read already
-got. `Compiler.RC2.Loop`'s `primCallee`/`buildCalleeTable`
+got. `Compiler.RC2.Opts.Loop`'s `primCallee`/`buildCalleeTable`
 build a whole-program table, once, from the post-`MutualLoop`/pre-`Loop`
 def list -- each entry purely that one definition's own (unchanged)
 `nativeArgType` verdict per parameter, never consulting another entry,
 so no fixed point or cycle handling is needed (`MutualLoop`-merged
 dispatchers excluded via `isMutualLoopMerged`, now shared from
-`Compiler.RC2.WorkerName` rather than living only in `Compiler.RC2.DualABI`).
+`Compiler.RC2.WorkerName` rather than living only in `Compiler.RC2.Opts.DualABI`).
 `callArgNativeReadsFor`/`callArgOrOpNativeType` then ask, for a top-level
 parameter `p`, whether it's fed as a direct, saturated argument to a
 callee the table says is independently native-eligible at that exact
@@ -1441,10 +1441,10 @@ into the next iteration's own carried value: previously, when that
 call's own worker already returned native, the result still boxed
 (`idris2rc2_mkInt64`) only to be immediately unboxed again
 (`idris2rc2_to_i64`) for the next iteration's shadow, because
-`Compiler.RC2.DualABI`'s own call-site rewriting (`nativePromotionFor`)
+`Compiler.RC2.Opts.DualABI`'s own call-site rewriting (`nativePromotionFor`)
 had no case recognizing an `RLoopContinue` argument position as a
 native-context consumer of a preceding `RLet`. Fixed by
-`Compiler.RC2.DualABI`'s new `loopContinueNativeReads`, unioned into
+`Compiler.RC2.Opts.DualABI`'s new `loopContinueNativeReads`, unioned into
 `nativePromotionFor`'s own eligibility question alongside
 `nativeArgTypes`/`bareTailNativeReads`/`callArgNativeReads`: it walks
 the same tail-preserving spine `fillLoopContinuePostDrop` does, and
@@ -1476,15 +1476,15 @@ benchmark:
 
 ## Files
 
-- `rc2/src/Compiler/RC2/Rewrite.idr` -- the whole-tree rewrites shared by
+- `rc2/src/Compiler/RC2/Opts/Rewrite.idr` -- the whole-tree rewrites shared by
   several passes: `mapTailAppNames`, `collectBoundIds`/`Renaming`/
   `renameRCExp`, `stripOwnership`.
-- `rc2/src/Compiler/RC2/NativeUse.idr` --
+- `rc2/src/Compiler/RC2/Opts/NativeUse.idr` --
   `nativeArgType`/`nativeArgTypes`/`opNativeUsesThrough` (the native-use
   analysis).
-- `rc2/src/Compiler/RC2/CalleeTable.idr` -- `CalleeTable`,
+- `rc2/src/Compiler/RC2/Opts/CalleeTable.idr` -- `CalleeTable`,
   `buildCalleeTable`, `callArgOrOpNativeTy`.
-- `rc2/src/Compiler/RC2/Loop.idr` --
+- `rc2/src/Compiler/RC2/Opts/Loop.idr` --
   `assignShadowIds`, `applyLoop`,
   `collectContinueArgs`/`invariantLoopParamIds`/
   `elideInvariantContinueArgs` (loop-invariant parameter elision),
@@ -1494,7 +1494,7 @@ benchmark:
   read),
   `noneVariant`/`isInvariantExpr`/`isNativeRep`/`hoistInvariantPrefix`
   (loop-invariant expression hoisting).
-- `rc2/src/Compiler/RC2/MutualLoop.idr` -- `tailCallTargets`,
+- `rc2/src/Compiler/RC2/Opts/MutualLoop.idr` -- `tailCallTargets`,
   `tarjanSCCs`/`strongConnect` (Tarjan's algorithm), `buildGroup`,
   `rewriteGroupTailCalls`, `applyMutualLoop`.
 - `rc2/src/Compiler/RC2/RCExp.idr` -- `RLoop`, `RLoopContinue`.
@@ -1505,10 +1505,10 @@ benchmark:
   clause, `emitConstCaseInto`'s `Rep`-aware scrutinee handling
   (unchanged by loop-invariant parameter elision -- see that section
   above for why).
-- `rc2/src/Compiler/RC2/DualABI.idr` -- `paramEligibility`,
+- `rc2/src/Compiler/RC2/Opts/DualABI.idr` -- `paramEligibility`,
   `findLoopThroughLets` (both updated for loop-invariant parameter
   elision, see that section above).
-- `rc2/src/Compiler/RC2/ConAltNative.idr` -- `shadowAltFields`, the
+- `rc2/src/Compiler/RC2/Opts/ConAltNative.idr` -- `shadowAltFields`, the
   `RLet`+`RDrop` idiom loop-invariant parameter elision reuses verbatim
   for a native-shadowed elided parameter.
 

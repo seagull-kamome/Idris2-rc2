@@ -1,13 +1,13 @@
 module Main
 
 -- Constant-constructor (interface-dictionary) argument specialization
--- -- the shape `Compiler.RC2.SpecClosure.applySpecConstCon` exists for
+-- -- the shape `Compiler.RC2.Opts.SpecClosure.applySpecConstCon` exists for
 -- (`doc/constant-constructor-specialization.md`).
 --
 -- One layer deeper than `BenchConstClosureApply`, which applies a
 -- constant closure directly. Here the constant is a *record* that the
 -- callee destructures before applying one of its fields -- the
--- interface-dictionary shape, which `Compiler.RC2.SpecClosure`'s own
+-- interface-dictionary shape, which `Compiler.RC2.Opts.SpecClosure`'s own
 -- closure half cannot see:
 --
 --   step d x = (d.g (d.f x)) `mod` 1000003

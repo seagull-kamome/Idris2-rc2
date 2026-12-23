@@ -6,9 +6,9 @@
 
 ## 問題
 
-関数の中でコンストラクタを作り、同じ関数の中でパターンマッチするだけなら、ヒープセルは本来必要ない。実際には、セルを確保し、タグとフィールドを書き込み、`case`がそれをすぐに読み戻し、セルはdropされる(または再利用の候補に出される)。これがすべて、数行のIRの中で起きる。現在のrc2がこれを除去するのは、すべてのフィールドがコンパイル時定数の場合に限られる(`Compiler.RC2.ConstFold`による`RConCase`のスクルーティニー解決、`rc2/doc/const-caf-fold.md`)。変数のフィールドを1つでも持つコンストラクタは、そのまま残る。
+関数の中でコンストラクタを作り、同じ関数の中でパターンマッチするだけなら、ヒープセルは本来必要ない。実際には、セルを確保し、タグとフィールドを書き込み、`case`がそれをすぐに読み戻し、セルはdropされる(または再利用の候補に出される)。これがすべて、数行のIRの中で起きる。現在のrc2がこれを除去するのは、すべてのフィールドがコンパイル時定数の場合に限られる(`Compiler.RC2.Opts.ConstFold`による`RConCase`のスクルーティニー解決、`rc2/doc/const-caf-fold.md`)。変数のフィールドを1つでも持つコンストラクタは、そのまま残る。
 
-upstreamのIdris2は、既知のコンストラクタに対する`case`を、rc2がプログラムを受け取る前の`CExp`レベルで畳み込む。以下の形は、その後で、rc2自身のインライン化(`Compiler.RC2.InlineCExp`、`Compiler.RC2.LateInline`)とANF変換によって作られる。そのため、upstreamの畳み込みには見えない。
+upstreamのIdris2は、既知のコンストラクタに対する`case`を、rc2がプログラムを受け取る前の`CExp`レベルで畳み込む。以下の形は、その後で、rc2自身のインライン化(`Compiler.RC2.Opts.InlineCExp`、`Compiler.RC2.Opts.LateInline`)とANF変換によって作られる。そのため、upstreamの畳み込みには見えない。
 
 *呼び出し元*に返され、そこでマッチされるコンストラクタは、ここでは扱わない。それには呼び出し規約の変更が必要で、`TODO.md`(「小さなコンストラクタを値渡しで返す」)で別に管理している。
 
@@ -40,7 +40,7 @@ case v54372 of
 
 これは、`Core`の`do`ブロックの連鎖が、一段上に現れたものである。各bindの内側の`case`は、`Left e`を`con Left [e]`として伝播し、成功時には`con Right [...]`で終わる。外側の`case`は、その値をすぐに分解し直す。ダンプでは、`fromBuf`を5回連続で呼んで`Core.Context.MkTransform`を作るTTCデコーダが、はっきりした例である。
 
-`Compiler.RC2.InlineCExp`のcase-of-case圧縮(`tryCaseOfCase`、`rc2/doc/inlining.md`)は、これらには働かない。圧縮が要求するのは、内側の分岐が*すべて*コンストラクタで始まっていることである。ところが成功側の分岐は、最後にコンストラクタで*終わる* `let`/`case`の連鎖で始まっている。
+`Compiler.RC2.Opts.InlineCExp`のcase-of-case圧縮(`tryCaseOfCase`、`rc2/doc/inlining.md`)は、これらには働かない。圧縮が要求するのは、内側の分岐が*すべて*コンストラクタで始まっていることである。ところが成功側の分岐は、最後にコンストラクタで*終わる* `let`/`case`の連鎖で始まっている。
 
 Boolに似た`RConstCase`のコンシューマも、同じ形で現れる(`let v = case .. of 1 -> x; 0 -> 0`の後に`case v of 1 -> ..; 0 -> ..`が続く)。これらも形状Bに含める。
 
@@ -74,7 +74,7 @@ RC注釈の前(まだ`dup`/`drop`が存在しない時点)で`RLet`に束縛さ�
 
 ローカル変数をボックスとして再利用すると、それをコンストラクタとしてスクルーティニーにすることはできなくなる。したがって、それに対するすべての`case`が畳み込まれなければならない。型の正しいプログラムでは、必ずそうなる。このため、コンストラクタとaltのフィールド数が食い違う場合は、`case`に戻らず`RCrash`になる。また、`BI`リテラルのフィールドを持つコンストラクタは登録しない(`BI`は所有権のために、実体のある`RCLoc`を保つ必要がある。`const-con-fold.md`のBug #2を参照)。
 
-**最初の不動点ラウンドだけで行う。** `foldConstProgram`は、ラウンドごとにすべての定義を畳み込み直す(idris2-lspでは5ラウンド)。定義ごと・ラウンドごとに`useInfo`を走査すると、ConstFoldは0.78sから2.29sになった。後続のラウンドは、新たに定数になったCAFを代入するだけである。それによってコンストラクタが新たにエスケープしなくなることはめったにないので、この走査を省く。これで1.20sになった。`Compiler.RC2.SpecClosure`が畳み込むクローン(クロージャ特殊化と、`foldConstDefWith`を通したSpecConstCon)には、常にこの走査を行う。`--directive noknowncon`は、A/B比較のために、不動点内でこれを無効にする。
+**最初の不動点ラウンドだけで行う。** `foldConstProgram`は、ラウンドごとにすべての定義を畳み込み直す(idris2-lspでは5ラウンド)。定義ごと・ラウンドごとに`useInfo`を走査すると、ConstFoldは0.78sから2.29sになった。後続のラウンドは、新たに定数になったCAFを代入するだけである。それによってコンストラクタが新たにエスケープしなくなることはめったにないので、この走査を省く。これで1.20sになった。`Compiler.RC2.Opts.SpecClosure`が畳み込むクローン(クロージャ特殊化と、`foldConstDefWith`を通したSpecConstCon)には、常にこの走査を行う。`--directive noknowncon`は、A/B比較のために、不動点内でこれを無効にする。
 
 ### 測定 (2026-09-25)
 
@@ -98,7 +98,7 @@ idris2-lspで`--directive noknowncon`(オフ)とオンを比較した結果は�
 
 ## 書き換えB: コンシューマをプロデューサの末端へ押し込む -- 実装済み
 
-`Compiler.RC2.PushCon`は、ConstFoldの直後に置いた独立の段階である(無効化は`--directive nopushcon`)。対象は、`RLet v value (RConCase v alts def)`(または`RConstCase`)の形で、`case`が本体の全体であり、`v`がaltのどこでも読まれず、`value`が2つ以上の末端を持つものである。
+`Compiler.RC2.Opts.PushCon`は、ConstFoldの直後に置いた独立の段階である(無効化は`--directive nopushcon`)。対象は、`RLet v value (RConCase v alts def)`(または`RConstCase`)の形で、`case`が本体の全体であり、`v`がaltのどこでも読まれず、`value`が2つ以上の末端を持つものである。
 
 1. `value`の**末端**(tail)を求める。末端とは、`value`の結果が生み出される位置である。`RLet`の本体と、`RConCase`/`RConstCase`/`RCmpCase`のすべての分岐をたどった先だけが、これにあたる。
 2. 各末端が、コンシューマのどこに**行き着くか**を決める。
@@ -126,7 +126,7 @@ idris2-lspで`--directive noknowncon`(オフ)とオンを比較した結果は�
 
 押し込んだ末端のコンストラクタは、作られなくなる。それで`malloc`が減るかどうかは、それを作るのに何がかかっていたかによる。
 
-- **コンストラクタのセル。** `Compiler.RC2.Reuse`が、内側の`case`で解放されたばかりのセルにそれを作ろうとしていた場合(マッチした`Left e`から包み直す`Left e`)は、節約できる`malloc`がもともとない。セルは、再利用されるかわりに解放されるようになる。節約になるのは、新規に確保されていた場合だけである。
+- **コンストラクタのセル。** `Compiler.RC2.Opts.Reuse`が、内側の`case`で解放されたばかりのセルにそれを作ろうとしていた場合(マッチした`Left e`から包み直す`Left e`)は、節約できる`malloc`がもともとない。セルは、再利用されるかわりに解放されるようになる。節約になるのは、新規に確保されていた場合だけである。
 - **フィールドのボックス。** nativeのフィールドは、コンストラクタに入れるためにボックス化が必要である(`idris2rc2_mkInt64`は0..99の範囲外で確保する)。押し込めば、値はコンシューマの使用箇所までnativeのままになる。`Core`形の連鎖の最後にある`Right (a + b)`が、まさにこれである。セルは再利用されていたが、その和はボックス化されていた。
 
 `tests/bench/BenchPushCon.idr`の最初の草稿は、`malloc`回数に差を示さなかった。そこでは、どちらの場合もすでに確保が不要だったためである。フィールドは呼び出しから来る(すでにBoxedである)ものであり、すべてのセルが再利用されていた。
@@ -153,7 +153,7 @@ idris2-lspで`--directive nopushcon`(オフ)とオンを比較した結果は次
 | どこに | 何を | なぜそこか |
 |---|---|---|
 | `ConstFold`の内部(最初の不動点ラウンドのみ。それに加えてSpecClosureが畳み込むクローン) | 書き換えA(実装済み) | 低コストである。既存の走査にmapを足し、定義ごとに使用の走査を1回足すだけで済む。形状Aの大部分を、SpecClosure、SpecConstCon、RC注釈の目に触れる前に除去するので、それらの処理量が減る。 |
-| `Compiler.RC2.PushCon`。`ConstFold`の直後、`SpecClosure`の前(無効化は`nopushcon`) | 書き換えB(実装済み)。続いて、変更した各定義への`foldConstDef` | 新しいidのために`Core`が必要である。結果をもう一度畳み込むと、Bが露出させたフィールドに書き換えAと定数畳み込みが働く。 |
+| `Compiler.RC2.Opts.PushCon`。`ConstFold`の直後、`SpecClosure`の前(無効化は`nopushcon`) | 書き換えB(実装済み)。続いて、変更した各定義への`foldConstDef` | 新しいidのために`Core`が必要である。結果をもう一度畳み込むと、Bが露出させたフィールドに書き換えAと定数畳み込みが働く。 |
 | `LateInline`の後(`latepushcon`、実装済み、デフォルトでは無効) | `LateInline`が作るものに対する、RCを考慮したA/B。形状Aの166箇所と、形状Bの1,625箇所のうち約半分 | 以下を参照。 |
 
 大部分をRC前に処理し、`LateInline`の後に別の後始末を行う、という分担が適切である。`LateInline`は注釈済みの本体をスプライスする(リネームして`stripOwnership`を実行する。モジュールのドキュメントを参照)。そのため、`LateInline`が作るものはすべてRC後である。そこにある形は`dup`/`drop`/`reuseOffer`を伴い、コンストラクタ生成を除去するときには、それらの釣り合いを取り直さなければならない。
@@ -177,7 +177,7 @@ idris2-lspで`--directive nopushcon`(オフ)とオンを比較した結果は次
 - **(1) `LateInline`の後に行う、RCを考慮した畳み込み。** 注釈済みのIRにAとBを適用し、コンストラクタ生成とaltの周りにある`dup`/`drop`/`reuseOffer`/`releaseReuse`/`reuse=`のすべてについて、釣り合いを取り直す。その時点では`Rep`が確定しているので、ボックス化も手で挿入する。誤れば、リークか二重解放になる。
 - **(2) ループを含まない単一呼び出し元の呼び出し先を、RC注釈の前にインライン化する。** `LateInline`が`Loop`の後に走るのは、`Loop`が変換するまで再帰的である呼び出し先のためだけである。idris2-lspで`LateInline`が除去する定義(約11,800個)のうち、ループを含むのは約1,700個である。
 
-(2) を、`Compiler.RC2.InlineCExp`の基準Bとして実装した(`inlining.md`、「Criterion B at `Lifted`」)。実装の過程で、2つのことが分かった。
+(2) を、`Compiler.RC2.Opts.InlineCExp`の基準Bとして実装した(`inlining.md`、「Criterion B at `Lifted`」)。実装の過程で、2つのことが分かった。
 
 **基準Aが引数を複製していた。** スプライスはパラメータに引数式を代入していたので、`sq (expensive y)`は`expensive y`を2回計算していた。原子的でない引数は、両方の基準で、先に`let`で束縛するようにした。
 

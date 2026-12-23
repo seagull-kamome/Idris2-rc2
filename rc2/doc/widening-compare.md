@@ -1,4 +1,4 @@
-# Comparing a widened integer with a literal (`Compiler.RC2.ConstFold`)
+# Comparing a widened integer with a literal (`Compiler.RC2.Opts.ConstFold`)
 
 `x : Int` read as an `Integer` and compared with a literal, `0 <= cast x`, was
 a `mkInt64` box, a call of `idris2rc2_cast_Int64_to_Integer`, an `Integer`

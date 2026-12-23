@@ -1,4 +1,4 @@
-# Constructor-destructured field native shadowing (`Compiler.RC2.ConAltNative`)
+# Constructor-destructured field native shadowing (`Compiler.RC2.Opts.ConAltNative`)
 
 ## The problem
 
@@ -28,10 +28,10 @@ every read instead of caching it once.
 ## Design: cache the read, don't touch the field's own ownership
 
 The field's own Boxed declaration, and its own participation in
-`Compiler.RC2.RC`'s `annotate` (ownership) and `Compiler.RC2.Reuse`'s
+`Compiler.RC2.RC`'s `annotate` (ownership) and `Compiler.RC2.Opts.Reuse`'s
 `resolveAlt` (constructor-reuse-in-place) -- both of which already
 correctly handle it as an ordinary Boxed local -- are **never touched**.
-This pass runs as a new step immediately after `Compiler.RC2.Reuse`
+This pass runs as a new step immediately after `Compiler.RC2.Opts.Reuse`
 (see `RC2.idr`'s own `toRCDefs`), so both of those have already fully
 resolved everything about the field by the time it runs, and it only
 ever *adds* a wrapping `RLet`+`RDrop` pair around whatever
@@ -41,7 +41,7 @@ core) what a handful of them refer to.
 
 For each `RConAlt`, for each destructured field found read as a native
 operand consistently (`Types.nativeArgType`, the exact same
-usage-scan `Compiler.RC2.Loop`'s own native-shadow-loop-param mechanism
+usage-scan `Compiler.RC2.Opts.Loop`'s own native-shadow-loop-param mechanism
 already uses for a whole function's own top-level parameters -- reused
 directly, not re-derived):
 
@@ -50,8 +50,8 @@ directly, not re-derived):
    `RLet shadowId (RNative ty) (RV (RCLoc fieldId)) (RDrop [RCLoc fieldId] core')`
    -- a *manually*-assigned `Rep`, bypassing `Types.repOf`'s own "only
    `ROp`/`RPrimVal` propose Native" rule the same way
-   `Compiler.RC2.Loop`'s own `declareLoopParam` and
-   `Compiler.RC2.DualABI`'s own worker synthesis already do for a value
+   `Compiler.RC2.Opts.Loop`'s own `declareLoopParam` and
+   `Compiler.RC2.Opts.DualABI`'s own worker synthesis already do for a value
    they already know is safe to declare native. `Emit.idr`'s
    `declareLet` already handles an arbitrary-shaped `RNative` value via
    `declareNative`, and `emitNativeValue`'s own bare-`RV` case (added
@@ -62,7 +62,7 @@ directly, not re-derived):
    mirroring `NativeUse.idr`'s own `nativeArgTypes`/`opNativeUsesThrough`
    walk exactly, but rewriting instead of collecting) -- any surviving
    Boxed-context occurrence is left on `fieldId` itself, untouched.
-   `stripOwnership` (`Compiler.RC2.Rewrite`, reused directly) first clears
+   `stripOwnership` (`Compiler.RC2.Opts.Rewrite`, reused directly) first clears
    whatever stale `RDup`/`RDrop`/`postDrop` bookkeeping `annotate` had
    attached to `fieldId` (computed back when every occurrence, native
    and Boxed alike, was still assumed to disappear into the shadow),
@@ -86,7 +86,7 @@ directly, not re-derived):
 The one genuine subtlety, and the source of the one real bug found
 implementing this (see below): an alt's own body is not always the
 "real" computation directly. `Compiler.RC2.RC`'s own `annotate` and
-`Compiler.RC2.Reuse`'s own `resolveAlt` can both wrap it in a chain of
+`Compiler.RC2.Opts.Reuse`'s own `resolveAlt` can both wrap it in a chain of
 `RDup`/`RDrop`/`RFree`/`RReleaseReuse`/`RReuseOffer` nodes *first* --
 most importantly, a **`RReuseOffer`**, whose own uniqueness check must
 run *before* anything else touches the field's own lifetime. The
@@ -102,7 +102,7 @@ included), are left completely untouched, not even renamed into.
    tracking entirely, like a genuinely native `RLet` local -- leaked.**
    Tried changing `RConAlt`'s own `args` to `List (Int, Rep)`, excluding
    a native-Rep field from `annotate`'s own `owned` set and from
-   `Compiler.RC2.Reuse`'s own `dupOnShared`, and declaring it by
+   `Compiler.RC2.Opts.Reuse`'s own `dupOnShared`, and declaring it by
    unboxing `sc->args[k]` directly at destructure time, discarding the
    Boxed pointer outright. Every field is still *physically* stored
    Boxed inside a constructor regardless of Rep (`sc->args[k]` is always
@@ -113,7 +113,7 @@ included), are left completely untouched, not even renamed into.
    --leak-check=full` against `tests/Test117ConAltNative/ConAltNative.idr`'s own
    `step` (destructures `Acc = MkAcc Int Int` and immediately
    reconstructs the same shape, deliberately chosen to also exercise
-   `Compiler.RC2.Reuse`'s own constructor-reuse-in-place path): ~6.4MB
+   `Compiler.RC2.Opts.Reuse`'s own constructor-reuse-in-place path): ~6.4MB
    definitely lost over 200k iterations, one full `idris2rc2_mkInt64`
    allocation leaked per iteration (the *previous* iteration's own
    reused-constructor field value, overwritten without ever being
@@ -125,7 +125,7 @@ included), are left completely untouched, not even renamed into.
    cut): wrapped the *whole* alt body, including a leading
    `RReuseOffer` -- leaked again, same test, same magnitude.** Reading
    the field and dropping it via the new shadow wrapping happened
-   *before* `Compiler.RC2.Reuse`'s own uniqueness check had even run.
+   *before* `Compiler.RC2.Opts.Reuse`'s own uniqueness check had even run.
    `Compiler.RC2.Emit`'s own `branchBody` (`emitConAltBody`'s helper)
    unconditionally `idris2rc2_dup`s every one of an alt's own con-args
    whenever the body it's handed doesn't *structurally start with*
@@ -141,7 +141,7 @@ included), are left completely untouched, not even renamed into.
    *conditional* dup decision on top of that -- an extra, permanently
    unbalanced reference per reused field, per call. Confirmed leaking
    via the same `valgrind` test, then confirmed the *baseline*
-   (`Compiler.RC2.ConAltNative` pipeline entry temporarily removed) was
+   (`Compiler.RC2.Opts.ConAltNative` pipeline entry temporarily removed) was
    already leak-free with the identical dup pattern *correctly*
    conditional inside `RReuseOffer`'s own `else` branch -- proving the
    regression was this pass's own insertion point, not anything
@@ -221,8 +221,8 @@ field already had (see `TODO.md`'s own "Performance: reboxing a
 native-shadowed value always allocates fresh" entry for the full
 motivation, and `rc2/doc/loop-conversion.md`'s "Native-shadow
 promotion" section for where this trade-off was first accepted for
-`Compiler.RC2.Loop`'s own, structurally similar case). Fixed here for
-`ConAltNative` specifically (`Compiler.RC2.Loop`'s own loop-carried
+`Compiler.RC2.Opts.Loop`'s own, structurally similar case). Fixed here for
+`ConAltNative` specifically (`Compiler.RC2.Opts.Loop`'s own loop-carried
 shadow promotion is unaffected -- see that TODO entry for why the two
 cases aren't the same problem) by splitting what used to be one
 combined rename-and-strip step into three, run per promoted field
@@ -244,7 +244,7 @@ rather than batched:
    local (`owned : Bool`) rather than `RC.idr`'s own whole-set version,
    since `annotate` itself can't simply be re-run over `core` (its own
    `RCon` case unconditionally resets `reuseFrom` to `Nothing`, which
-   would silently undo whatever `Compiler.RC2.Reuse` had already
+   would silently undo whatever `Compiler.RC2.Opts.Reuse` had already
    decided).
 
 Two real, `valgrind`-silent bugs (both compiled, ran, and printed the
@@ -314,26 +314,26 @@ lost: 0 bytes in 0 blocks` (`800 bytes in 100 blocks still reachable`
 
 ## Files
 
-- `rc2/src/Compiler/RC2/ConAltNative.idr` (new) -- `peelWrappers`,
+- `rc2/src/Compiler/RC2/Opts/ConAltNative.idr` (new) -- `peelWrappers`,
   `shadowAltFields`, `assignShadowIds`, the `applyConAltNativeExp`/
   `applyConAltNativeAlt`/etc. whole-tree walk, exported
   `applyConAltNative`; `markNativeOccurrences`/`renameOpArgsThrough`,
   `reannotateFieldOwnership`/`finalizeBranch`, `countDupsNeeded`/
   `wrapNDups` (the "Reusing the original Boxed field" design above).
-- `rc2/src/Compiler/RC2/NativeUse.idr` -- `nativeArgTypes`/`nativeArgType`/
+- `rc2/src/Compiler/RC2/Opts/NativeUse.idr` -- `nativeArgTypes`/`nativeArgType`/
   `opNativeUsesThrough` (already `export`ed, reused unchanged --
   `markNativeOccurrences`/`renameOpArgsThrough` mirror their own walk
   exactly rather than calling them, since they rewrite instead of
   collecting) and `stripOwnership` (already `export`ed, reused
   unchanged -- an earlier attempt to extend it for `RReuseOffer`'s own
   `dupOnShared` was added then reverted, see bug #2 above; its own doc
-  comment now notes why `Compiler.RC2.ConAltNative` never needs that).
+  comment now notes why `Compiler.RC2.Opts.ConAltNative` never needs that).
 - `rc2/src/Compiler/RC2/RC.idr` -- `splitBorrows`/`annotate`/
   `branchBody` (the "first occurrence moves, later ones dup" ownership
   rule `reannotateFieldOwnership`/`finalizeBranch` re-derive, specialised
   to a single local; not called directly -- `annotate`'s own `RCon`
   case unconditionally resets `reuseFrom`, which would undo
-  `Compiler.RC2.Reuse`'s own decisions if re-run over `core`).
+  `Compiler.RC2.Opts.Reuse`'s own decisions if re-run over `core`).
 - `rc2/src/Compiler/RC2/RC2.idr` -- `toRCDefs`'s own pipeline wiring
   (`applyConAltNative` right after `applyReuse`, before
   `applyMutualLoop`).
@@ -365,8 +365,8 @@ lost: 0 bytes in 0 blocks` (`800 bytes in 100 blocks still reachable`
    compiled, ran, and printed the *correct* result regardless (see
    "Bugs found and fixed" and "Reusing the original Boxed field" above
    for four separate confirmed instances of exactly this). Any change
-   to `ConAltNative.idr`, or to `Compiler.RC2.Reuse`'s own
-   `resolveAlt`/`Compiler.RC2.Rewrite`'s `stripOwnership` / `Compiler.RC2.NativeUse`'s `nativeArgTypes`
+   to `ConAltNative.idr`, or to `Compiler.RC2.Opts.Reuse`'s own
+   `resolveAlt`/`Compiler.RC2.Opts.Rewrite`'s `stripOwnership` / `Compiler.RC2.Opts.NativeUse`'s `nativeArgTypes`
    (all reused or mirrored here), should be re-checked with `valgrind
    --leak-check=full` against `tests/Test117ConAltNative/ConAltNative.idr` specifically
    (its own `step` runs 200k iterations, deliberately large enough that

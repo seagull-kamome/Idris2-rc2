@@ -2,7 +2,7 @@ module Main
 
 import System.Info
 
--- Regression test for Compiler.RC2.ConstFold: ROp/RConstCase/RCmpCase/
+-- Regression test for Compiler.RC2.Opts.ConstFold: ROp/RConstCase/RCmpCase/
 -- Cast constant folding, run between Compiler.RC2.RC's Phase 1 and
 -- Phase 2 (see ConstFold.idr's own module note). `cmpConst` below also
 -- covers Compiler.RC2.Inline's own `allLiteralArgs` guard, narrowed to
@@ -30,7 +30,7 @@ strConst = "foo" ++ "bar"
 
 -- Same-width wraparound check, mirroring Test112Numeric/NativeInts.idr's own
 -- chainInt8 (100+100 style) -- both operands compile-time constants,
--- so Compiler.RC2.ConstFold folds the whole chain at compile time
+-- so Compiler.RC2.Opts.ConstFold folds the whole chain at compile time
 -- instead of Emit ever seeing a `+` (which is what Compiler.RC2.
 -- Inline's own `allLiteralArgs` guard exists to avoid gcc statically
 -- flagging as overflow, see its own doc comment -- this test checks

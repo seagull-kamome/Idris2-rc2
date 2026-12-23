@@ -4,7 +4,7 @@
 
 コンパイル時定数の*コンストラクタ*(実際にはinterface辞書)を引数に取る呼び出し先を、その引数について特殊化する。これにより、呼び出し先の中にあるboxedなメソッドディスパッチが、直接呼び出しに変わる。
 
-実装は`rc2/src/Compiler/RC2/SpecClosure.idr`の後半(`applySpecConstCon`)にある。構造を扱うヘルパとパイプライン上の位置は、クロージャ引数を扱う兄弟のパスと共有する。`--directive nospecconstcon`で無効にできる。クロージャ側については`speculative-closure-specialization.md`を参照。3段階の構成と採否の判定の方針は、意図的にそちらにそろえてある。
+実装は`rc2/src/Compiler/RC2/Opts/SpecClosure.idr`の後半(`applySpecConstCon`)にある。構造を扱うヘルパとパイプライン上の位置は、クロージャ引数を扱う兄弟のパスと共有する。`--directive nospecconstcon`で無効にできる。クロージャ側については`speculative-closure-specialization.md`を参照。3段階の構成と採否の判定の方針は、意図的にそちらにそろえてある。
 
 ## 埋めるべき隙間
 
@@ -18,7 +18,7 @@ def Prelude.Types.elemBy  (fun args= ["v10077", "v10078", "v10079"] ret= Boxed)
       apply v10085 [..., v10087]                       -- (2) boxed dispatch
 ```
 
-`v10077`は`case`のスクルーティニーとしてしか使われていない。呼び出し元は、`Compiler.RC2.ConstFold`がすでに1つの`RCConstCon`に畳み込んだ辞書を渡している。その`RCConstCon`のフィールドは`RCConstPartial`である。したがって、ディスパッチを解決するのに必要なものはすべてコンパイル時に分かっている。ただ、それが呼び出し先自身の本体には届いていないだけである。
+`v10077`は`case`のスクルーティニーとしてしか使われていない。呼び出し元は、`Compiler.RC2.Opts.ConstFold`がすでに1つの`RCConstCon`に畳み込んだ辞書を渡している。その`RCConstCon`のフィールドは`RCConstPartial`である。したがって、ディスパッチを解決するのに必要なものはすべてコンパイル時に分かっている。ただ、それが呼び出し先自身の本体には届いていないだけである。
 
 ## 下流に新しい処理が要らない理由
 
@@ -186,8 +186,8 @@ partial Data.IORef.{modifyIORef:2} missing= 1 [v3980, v3981, v3982]
 
 ## ファイル
 
-- `rc2/src/Compiler/RC2/SpecClosure.idr`: `applySpecConstCon`と、クロージャ側の下にあるその専用の節。
-- `rc2/src/Compiler/RC2/ConstFold.idr`: `foldConstDefWith`。このパスに必要な、シード付きの畳み込みの入口。
+- `rc2/src/Compiler/RC2/Opts/SpecClosure.idr`: `applySpecConstCon`と、クロージャ側の下にあるその専用の節。
+- `rc2/src/Compiler/RC2/Opts/ConstFold.idr`: `foldConstDefWith`。このパスに必要な、シード付きの畳み込みの入口。
 - `rc2/src/Compiler/RC2/RC2.idr`: パイプライン上の位置と、`Stage`のコンストラクタとしての`nospecconstcon`(`Stage.idr`)。
 - `rc2/tests/Test87SpecConstCon/`: 正しさの確認と、`verify.sh`自身による、複製が残されることと、boxedなディスパッチが残らないことのアサーション。
 - `rc2/tests/bench/BenchSpecConstCon.idr`、`rc2/tests/bench/BenchSpecConstConRec.idr`: 上の2つの実行時のA/B。関門の2つの側面に1つずつ対応する。

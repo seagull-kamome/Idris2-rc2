@@ -1107,7 +1107,7 @@ mutual
       args <- sepBy (match (RcPunct ',')) rcLocalG
       match (RcPunct ']')
       nameEq "->"
-      -- `RUnderscore` here is a `Compiler.RC2.DeadVars`-erased alt
+      -- `RUnderscore` here is a `Compiler.RC2.Opts.DeadVars`-erased alt
       -- field (`Language.RCExpr.AST`'s own `RUnderscore` doc comment)
       -- -- `RCLoc 0`, same sentinel `Pretty.idr`'s own `map RCLoc
       -- args` prints as `_`.
@@ -1143,7 +1143,7 @@ mutual
 
   parseConstAltLine : Nat -> Nat -> String -> LParser RConstAlt
   parseConstAltLine depth ln line st1 = do
-      -- `1 | 2 ->`: an alternative for several constants (`Compiler.RC2.CmpMerge`), each with its own `u:` mark
+      -- `1 | 2 ->`: an alternative for several constants (`Compiler.RC2.Opts.CmpMerge`), each with its own `u:` mark
       constParts <- runG ln (sepBy1 (nameEq "|") constTextG <* nameEq "->") line
       let constPart = joinBy " | " (forget constParts)
       (_, st2) <- advanceLine st1

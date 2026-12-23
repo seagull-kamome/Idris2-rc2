@@ -1,7 +1,7 @@
 # Parameters that hold NULL: the world and erased values
 
 The world token and an erased value are always C `NULL`
-(`doc/world-erased-marks.md`). `Compiler.RC2.NullParams` finds the
+(`doc/world-erased-marks.md`). `Compiler.RC2.Opts.NullParams` finds the
 parameters that can only ever hold one of them, and `DualABI` gives each
 such parameter a native type, so the worker takes no reference count on it.
 

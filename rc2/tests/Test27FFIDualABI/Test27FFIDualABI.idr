@@ -4,7 +4,7 @@ module Main
 -- Licensed under the BSD 3-Clause License.
 
 -- Regression/smoke test for the dual-ABI FFI worker
--- (Compiler.RC2.DualABI's ffiWorkerTable, Compiler.RC2.Emit's
+-- (Compiler.RC2.Opts.DualABI's ffiWorkerTable, Compiler.RC2.Emit's
 -- emitFFIWorker -- see rc2/doc/dual-abi.md's "Stage 3c"): a %foreign
 -- declaration's own primitive-typed arguments/return no longer force
 -- a box-then-immediately-unbox round trip at every call site once a
@@ -24,7 +24,7 @@ module Main
 --
 -- `loop` deliberately builds the FFI argument via native arithmetic
 -- (`n + 999999`, `n + 1000001`) directly inside its own self-tail-call
--- operand position -- `Compiler.RC2.Loop`'s own goto conversion has
+-- operand position -- `Compiler.RC2.Opts.Loop`'s own goto conversion has
 -- already turned `loop` into a native-`int64_t` loop by the time
 -- Dual ABI's Stage 4 runs, so this `prim__add` call sits in a genuinely
 -- non-tail position (an operand of `+`, not the loop's own
@@ -41,7 +41,7 @@ module Main
 --   valgrind --leak-check=full ./build/exec/<this test's own output>
 -- and expect "definitely lost: 0 bytes in 0 blocks".
 --
--- Also covers Compiler.RC2.DualABI's Stage 5 (`inlineFFIWorkers` --
+-- Also covers Compiler.RC2.Opts.DualABI's Stage 5 (`inlineFFIWorkers` --
 -- see rc2/doc/dual-abi.md's "Stage 5" section, formerly a separate
 -- Test50FFIInlineNoWorker.idr, merged in below as `inlineLoop`/
 -- `prim__add50`/etc.): a direct, saturated, non-tail-position call to

@@ -1,4 +1,4 @@
-# Dup/dropのプッシュダウン(`Compiler.RC2.PushDown`)
+# Dup/dropのプッシュダウン(`Compiler.RC2.Opts.PushDown`)
 
 (原文: `doc/pushdown.md`。内容が乖離した場合は原文を正とする。)
 
@@ -66,7 +66,7 @@ case v525 of
 
 ## 正準形の並び
 
-`Compiler.RC2.DeadVars`と最後の`cancelDupDrop`の走査のあとで、`applyNormalizeRuns`は、残っている参照カウントだけの並びを、手順1の正準形(すべての`dup`を、ローカル変数ごとに回数をまとめて置き、続いて`drop`を1つ)に直す。対が相殺される場合、または`Emit`がその並びをより少ない呼び出しで書ける場合に限る。健全性の論拠は上で述べたものと同じである。`Emit`は、連続する素の`dup`、または`drop`を、3つ以上のときにまとめて1回の呼び出しで書く(`batched-drops.md`)。カウントが1より大きい`dup`は、それだけで1回の呼び出しになる。そのため、`dup a; dup b; drop [p]; dup c`(フィールド、セル、アキュムレータの順。`Compiler.Inline.largest`)のような並びは、4回の呼び出しではなく、`dup`の呼び出し1回と`drop`1回になる。
+`Compiler.RC2.Opts.DeadVars`と最後の`cancelDupDrop`の走査のあとで、`applyNormalizeRuns`は、残っている参照カウントだけの並びを、手順1の正準形(すべての`dup`を、ローカル変数ごとに回数をまとめて置き、続いて`drop`を1つ)に直す。対が相殺される場合、または`Emit`がその並びをより少ない呼び出しで書ける場合に限る。健全性の論拠は上で述べたものと同じである。`Emit`は、連続する素の`dup`、または`drop`を、3つ以上のときにまとめて1回の呼び出しで書く(`batched-drops.md`)。カウントが1より大きい`dup`は、それだけで1回の呼び出しになる。そのため、`dup a; dup b; drop [p]; dup c`(フィールド、セル、アキュムレータの順。`Compiler.Inline.largest`)のような並びは、4回の呼び出しではなく、`dup`の呼び出し1回と`drop`1回になる。
 
 何も得られない並びは、順序を保つ。すべての並びを動かすと、かえって悪くなった。`BenchListSort`では、マージのループで`drop [p]; dup q`が`dup q; drop [p]`になったが、呼び出しは減らず、cachegrindで命令数が1.15%増えた(3,084,134,506から3,119,483,176へ)。データ参照、キャッシュミス、分岐予測ミスは同じだった(ループの機械語は異なる。どの命令が増えたかは追っていない)。
 

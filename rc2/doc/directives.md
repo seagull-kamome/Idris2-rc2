@@ -49,53 +49,53 @@ fine-grained per-function/per-node control.
 
 | Directive | Disables |
 |---|---|
-| `noinline` | `Compiler.RC2.InlineCExp`'s whole-program inlining, before lambda lifting, both criteria: small call-free callees at every call site, and loop-free callees at their only call site, and the case-of-case collapse after it (`doc/inlining.md`). |
-| `noinlinecalls` | Criterion A' of `Compiler.RC2.InlineCExp` alone: a small body *with* saturated calls to named functions (at most 6 nodes, no lambda, delay, force or foreign call, outside any call cycle) is spliced at every call site (`doc/inlining.md`, "Criterion A'"). |
-| `noconstfields` | `Compiler.RC2.ConstFields`: keeps the closures in fields of constant constructors that no `case` alt binds, and the functions they name (`doc/dead-fields.md`, "Constant constructors"). |
-| `nosharesubtrees` | `Compiler.RC2.ShareSubtrees`: keeps the subtrees of a function that are equal up to the numbering of their locals where they are, instead of one new function each copy calls (`doc/shared-subtrees.md`). |
-| `nojoinpoints` | `Compiler.RC2.JoinPoints`: keeps the tail subtrees of a function that are equal up to the numbering of their locals where they are, instead of one join point each copy jumps to (`doc/join-points.md`). |
-| `noconstfold` | `Compiler.RC2.ConstFold`'s whole-program fixpoint fold -- arithmetic/comparison/constructor/closure/CAF folding *and*, on the named case trees, the fold of `prim__codegen`, and of `prim__os` unless `target-os=dynamic` (section 9), and `Compiler.RC2.NamedFold`'s fold in the inlining (`doc/named-fold.md`). |
-| `noknowncon` | Only `Compiler.RC2.ConstFold`'s known-constructor fold -- resolving a `case` on a non-escaping constructor built in the same function, which drops the construction (`doc/constructor-escape-analysis.md`, "Rewrite A") -- and its closure analogue, turning each saturating `apply` of a non-escaping partial application into a direct call. The rest of `ConstFold` still runs; implied by `noconstfold`. The refolds `Compiler.RC2.PushCon` (the definitions it changed) and `Compiler.RC2.SpecClosure` (its clones) run keep the fold: they rely on it to finish. |
-| `nopushcon` | `Compiler.RC2.PushCon`, which pushes a `case` into the tails of the value it scrutinises so each constructor-building tail meets only its own alt and is folded away (`doc/constructor-escape-analysis.md`, "Rewrite B"). Implied by `noconstfold`, since the push relies on ConstFold to finish. |
-| `nospecclosure` | `Compiler.RC2.SpecClosure`'s speculative, profitability-gated closure-argument specialization -- cloning a function per distinct closure target observed at its call sites and resolving `apply` to a direct `call` (`doc/speculative-closure-specialization.md`). |
-| `nospecconstcon` | `Compiler.RC2.SpecClosure`'s constant-constructor argument specialization -- cloning a callee per distinct constant dictionary observed at its call sites, which folds the destructuring `case` away and resolves each method `apply` to a direct `call` (`doc/constant-constructor-specialization.md`). Separate from `nospecclosure` despite sharing a module: they specialize on different argument shapes. |
-| `noconaltnative` | `Compiler.RC2.ConAltNative`'s native-shadow field caching (`doc/con-alt-native.md`). |
-| `nomutualloop` | `Compiler.RC2.MutualLoop`'s mutual-tail-recursion merge. |
-| `noloop` | `Compiler.RC2.Loop`'s self-tail-call -> `goto` conversion, plus native-shadow/loop-invariant promotion (`doc/loop-conversion.md`). |
-| `noearlyinline` | The early run of `Compiler.RC2.LateInline`'s single-caller splicing, right after SpecConstCon and before RC annotation, followed by a ConstFold/PushCon refold of the result (`doc/constructor-escape-analysis.md`, "The shapes `LateInline` creates"). It never splices a CAF. Implied by `nolateinline` and `noconstfold`. |
+| `noinline` | `Compiler.RC2.Opts.InlineCExp`'s whole-program inlining, before lambda lifting, both criteria: small call-free callees at every call site, and loop-free callees at their only call site, and the case-of-case collapse after it (`doc/inlining.md`). |
+| `noinlinecalls` | Criterion A' of `Compiler.RC2.Opts.InlineCExp` alone: a small body *with* saturated calls to named functions (at most 6 nodes, no lambda, delay, force or foreign call, outside any call cycle) is spliced at every call site (`doc/inlining.md`, "Criterion A'"). |
+| `noconstfields` | `Compiler.RC2.Opts.ConstFields`: keeps the closures in fields of constant constructors that no `case` alt binds, and the functions they name (`doc/dead-fields.md`, "Constant constructors"). |
+| `nosharesubtrees` | `Compiler.RC2.Opts.ShareSubtrees`: keeps the subtrees of a function that are equal up to the numbering of their locals where they are, instead of one new function each copy calls (`doc/shared-subtrees.md`). |
+| `nojoinpoints` | `Compiler.RC2.Opts.JoinPoints`: keeps the tail subtrees of a function that are equal up to the numbering of their locals where they are, instead of one join point each copy jumps to (`doc/join-points.md`). |
+| `noconstfold` | `Compiler.RC2.Opts.ConstFold`'s whole-program fixpoint fold -- arithmetic/comparison/constructor/closure/CAF folding *and*, on the named case trees, the fold of `prim__codegen`, and of `prim__os` unless `target-os=dynamic` (section 9), and `Compiler.RC2.Opts.NamedFold`'s fold in the inlining (`doc/named-fold.md`). |
+| `noknowncon` | Only `Compiler.RC2.Opts.ConstFold`'s known-constructor fold -- resolving a `case` on a non-escaping constructor built in the same function, which drops the construction (`doc/constructor-escape-analysis.md`, "Rewrite A") -- and its closure analogue, turning each saturating `apply` of a non-escaping partial application into a direct call. The rest of `ConstFold` still runs; implied by `noconstfold`. The refolds `Compiler.RC2.Opts.PushCon` (the definitions it changed) and `Compiler.RC2.Opts.SpecClosure` (its clones) run keep the fold: they rely on it to finish. |
+| `nopushcon` | `Compiler.RC2.Opts.PushCon`, which pushes a `case` into the tails of the value it scrutinises so each constructor-building tail meets only its own alt and is folded away (`doc/constructor-escape-analysis.md`, "Rewrite B"). Implied by `noconstfold`, since the push relies on ConstFold to finish. |
+| `nospecclosure` | `Compiler.RC2.Opts.SpecClosure`'s speculative, profitability-gated closure-argument specialization -- cloning a function per distinct closure target observed at its call sites and resolving `apply` to a direct `call` (`doc/speculative-closure-specialization.md`). |
+| `nospecconstcon` | `Compiler.RC2.Opts.SpecClosure`'s constant-constructor argument specialization -- cloning a callee per distinct constant dictionary observed at its call sites, which folds the destructuring `case` away and resolves each method `apply` to a direct `call` (`doc/constant-constructor-specialization.md`). Separate from `nospecclosure` despite sharing a module: they specialize on different argument shapes. |
+| `noconaltnative` | `Compiler.RC2.Opts.ConAltNative`'s native-shadow field caching (`doc/con-alt-native.md`). |
+| `nomutualloop` | `Compiler.RC2.Opts.MutualLoop`'s mutual-tail-recursion merge. |
+| `noloop` | `Compiler.RC2.Opts.Loop`'s self-tail-call -> `goto` conversion, plus native-shadow/loop-invariant promotion (`doc/loop-conversion.md`). |
+| `noearlyinline` | The early run of `Compiler.RC2.Opts.LateInline`'s single-caller splicing, right after SpecConstCon and before RC annotation, followed by a ConstFold/PushCon refold of the result (`doc/constructor-escape-analysis.md`, "The shapes `LateInline` creates"). It never splices a CAF. Implied by `nolateinline` and `noconstfold`. |
 | `notinyinline` | Only the tiny-callee criterion of the early inline (`doc/inlining.md`, "Criterion C: tiny callees"): callees of at most 2 `RCExp` nodes are no longer spliced at every call site, nor those of at most 8 where an argument is a closure the caller built. The early inline still repeats its rounds while one changes something (single-caller splices, pushes and folds still do), up to `maxEarlyInlineRounds`. Implied by `noearlyinline`, `nolateinline` and `noconstfold`. |
-| `nopushapply` | `Compiler.RC2.PushApply`, which moves an `apply` into the tails of the branching value it applies when a tail builds a closure or forces a lazy value, so each is applied at once instead of being built (`doc/inlining.md`, "Pushing an apply into the tails"). Part of the early inline, so implied by `noearlyinline`, `nolateinline` and `noconstfold`. |
-| `nolateinline` | `Compiler.RC2.LateInline`'s whole-program single-caller inlining, run after Loop/MutualLoop conversion (`doc/inlining.md`'s "Criterion B, revisited"). |
-| `nosink` | `Compiler.RC2.Sink`'s branch-local sinking (`doc/branch-sinking.md`). |
-| `nocmpmerge` | `Compiler.RC2.CmpMerge`: two nested comparisons of the same operands (`<`/`==`, `>`/`==`) whose `then` branches are equal become one `<=`/`>=` node, and a comparison with equal branches is dropped (`doc/native-type-inference.md`, "Merging nested comparisons"), and `case` alternatives that do the same are folded into the default (same document, "Merging the alternatives of a case"), and constant `case` alternatives with the same body become one (`1 \| 2 -> body`). |
-| `nodualabi` | Both `Compiler.RC2.DualABI`'s worker/wrapper synthesis *and* its call-site rewriting together -- the rewrite needs the worker table the synthesis step builds, so splitting them wouldn't be meaningful (`doc/dual-abi.md`). |
-| `noboolret` | `Compiler.RC2.DualABI`'s Bool return (`boolReturnPlan`, `applyBoolReturnTails`): a function whose tails are `B8` literals, native `Bits8` values or calls to such functions returns a native `Bits8` (`doc/dual-abi.md`'s "Bool return"). |
+| `nopushapply` | `Compiler.RC2.Opts.PushApply`, which moves an `apply` into the tails of the branching value it applies when a tail builds a closure or forces a lazy value, so each is applied at once instead of being built (`doc/inlining.md`, "Pushing an apply into the tails"). Part of the early inline, so implied by `noearlyinline`, `nolateinline` and `noconstfold`. |
+| `nolateinline` | `Compiler.RC2.Opts.LateInline`'s whole-program single-caller inlining, run after Loop/MutualLoop conversion (`doc/inlining.md`'s "Criterion B, revisited"). |
+| `nosink` | `Compiler.RC2.Opts.Sink`'s branch-local sinking (`doc/branch-sinking.md`). |
+| `nocmpmerge` | `Compiler.RC2.Opts.CmpMerge`: two nested comparisons of the same operands (`<`/`==`, `>`/`==`) whose `then` branches are equal become one `<=`/`>=` node, and a comparison with equal branches is dropped (`doc/native-type-inference.md`, "Merging nested comparisons"), and `case` alternatives that do the same are folded into the default (same document, "Merging the alternatives of a case"), and constant `case` alternatives with the same body become one (`1 \| 2 -> body`). |
+| `nodualabi` | Both `Compiler.RC2.Opts.DualABI`'s worker/wrapper synthesis *and* its call-site rewriting together -- the rewrite needs the worker table the synthesis step builds, so splitting them wouldn't be meaningful (`doc/dual-abi.md`). |
+| `noboolret` | `Compiler.RC2.Opts.DualABI`'s Bool return (`boolReturnPlan`, `applyBoolReturnTails`): a function whose tails are `B8` literals, native `Bits8` values or calls to such functions returns a native `Bits8` (`doc/dual-abi.md`'s "Bool return"). |
 | `noboolcase` | The typed-constant case scrutinee rule (`Types.typedConstScrutinees`): a local scrutinised by an `RConstCase` whose alts are all `B8`/`Char`/`Int8`... constants is not given `dup`/`drop` (`doc/native-type-inference.md`'s "Typed-constant case scrutinees"), and DualABI's call-site rewrite then no longer strips such a local from a `postDrop`. |
 | `noboolfield` | The field half of the typed-constant rule: `Reuse.resolveReuse` and `ConAltNative.shadowOneField` stop leaving refcount operations (a pre-drop `dup`, `dupOnShared`/`dropOnUnique` entries, a re-derived `drop`) on a constructor field that a typed-constant `case` scrutinises (`doc/native-type-inference.md`'s "Always-unboxed constructor fields"). Also off under `noboolcase`. |
-| `noapplyfold` | `Compiler.RC2.ArityRaise.applyFoldApplied`, right after `LateInline`: a closure built and applied at once (and otherwise only dropped) becomes a call (`doc/world-arity-raising.md`'s "Post-RC fold"). |
-| `nodeadargs` | `Compiler.RC2.DeadArgs`: removes a parameter whose only use is being passed on to another dead parameter, and its argument at every call (`doc/dead-args.md`). Always off in incremental compilation. |
-| `noarityraise` | `Compiler.RC2.ArityRaise`: a function returning a closure waiting for one more argument (the world) gets a version taking it, and a call whose closure is applied at once calls that version (`doc/world-arity-raising.md`). |
-| `notrmc` | `Compiler.RC2.Trmc`: a function whose recursive call sits under a constructor (`x :: f xs`) gets an accumulating twin that fills the previous cell's hole and loops (`doc/trmc.md`). |
-| `noctx` | `Compiler.RC2.ClosureCtx`: a parameter extended with `c . (y ::)` on every self call and applied once becomes a chain of cells with an open hole (`doc/closure-accumulator.md`). |
-| `nodropnullparams` | The last step of `Compiler.RC2.DualABI`: keeps a worker's `NULL`-typed parameters (the world, an erased value) in its signature and in the calls to it, passing `NULL` there (`doc/null-params.md`, "Out of the worker's signature"). Implied by `nodualabi`. |
-| `nocafeval` | `Compiler.RC2.StaticEval` on the CAFs: a CAF whose value needs nothing from run time is no longer evaluated at compile time (`doc/static-eval.md`). Implied by `noconstfold`; `staticeval` runs it whatever these say (the table under `staticeval` below lists each combination). |
-| `nonullparams` | `Compiler.RC2.NullParams`: a parameter every caller passes the world or an erased value in, or that reaches a `%foreign` world slot, gets no worker-side `dup`/`drop` and is passed as an opaque `NULL` pointer (`doc/null-params.md`). Implied by `nodualabi`. |
-| `nostructreturn` | `Compiler.RC2.DualABI`'s struct return (`applyStructReturn`): a function whose every tail is a constructor of at most eight fields, and which some caller gains from, gets a worker returning an `IDRIS2RC2_Ret1`..`IDRIS2RC2_Ret8` struct; a call that switches on the result at once reaches that worker (`doc/struct-return.md`). Implied by `nodualabi`. |
-| `nomutualstruct` | `Compiler.RC2.DualABI`'s struct return for `MutualLoop`-merged functions: without it they are excluded from `structReturnPlan`, as before (`doc/struct-return.md`'s "Eligibility"). Implied by `nostructreturn` and `nodualabi`. |
-| `nodeadcode` | `Compiler.RC2.DeadCode`'s pruning of definitions left with zero remaining callers (`doc/dead-code-elim.md`). |
-| `nopushdown` | `Compiler.RC2.PushDown`: a run of `dup`/`drop` nodes right in front of a `case` moves into the arms, where a `dup` meets the arm's own `drop` of the same local (`doc/pushdown.md`). |
-| `nodupmerge` | `Compiler.RC2.DupMerge`'s batching of several individual `RDup` nodes into one higher-`extra` `RDup`, *and* its `cancelDupDrop` peephole (an `RDup` whose local an `RDrop` in the same refcount-only run, or the `postDrop` of the read-only node right after the dups, releases again; an alias `let x = w; drop [x]` becomes `drop [w]`). |
-| `noleaftail` | `Compiler.RC2.LeafTail`'s direct tail calls: every tail call to a known function goes back through a closure for the trampoline. See `leaf-tail-calls.md`. |
-| `nofwdalias` | `Compiler.RC2.FwdAlias`: a function that only calls another with its own parameters, in order, stays, and so does every closure that names it. See `fwd-alias.md`. |
-| `noconstalias` | `Compiler.RC2.DeadVars`'s removal of `let x = <constant>` and of the `dup`/`drop` of `x` (the constant is read in its place). See `dead-vars.md`, "Constant aliases". |
-| `noreusenested` | `Compiler.RC2.Reuse`'s search for a same-name constructor inside the *value* of a `let` (a `case`/`let` tree) when the body claims nothing; with it the reuse pass behaves as before (`doc/reuse-analysis.md`, "Nested let values"). |
-| `nodropspec` | `Compiler.RC2.Reuse`'s offer on a scrutinee whose fields all move out of an alternative that builds no constructor of the same name; with it such a scrutinee is taken apart with a `dup` of each field and a `drop` of the cell, as before (`doc/reuse-analysis.md`, "Unpacking a unique scrutinee"). |
-| `noreuserecheck` | `Compiler.RC2.Reuse.recheckReuse`, the pass after `DualABI` that gives a dead offer (released up front because an inner offer once claimed its constructor) a claim again when `DualABI`'s struct return removed the inner claim; with it the reuse result stays as `Reuse` left it (`doc/reuse-analysis.md`, "Re-checking dead offers after DualABI"). |
+| `noapplyfold` | `Compiler.RC2.Opts.ArityRaise.applyFoldApplied`, right after `LateInline`: a closure built and applied at once (and otherwise only dropped) becomes a call (`doc/world-arity-raising.md`'s "Post-RC fold"). |
+| `nodeadargs` | `Compiler.RC2.Opts.DeadArgs`: removes a parameter whose only use is being passed on to another dead parameter, and its argument at every call (`doc/dead-args.md`). Always off in incremental compilation. |
+| `noarityraise` | `Compiler.RC2.Opts.ArityRaise`: a function returning a closure waiting for one more argument (the world) gets a version taking it, and a call whose closure is applied at once calls that version (`doc/world-arity-raising.md`). |
+| `notrmc` | `Compiler.RC2.Opts.Trmc`: a function whose recursive call sits under a constructor (`x :: f xs`) gets an accumulating twin that fills the previous cell's hole and loops (`doc/trmc.md`). |
+| `noctx` | `Compiler.RC2.Opts.ClosureCtx`: a parameter extended with `c . (y ::)` on every self call and applied once becomes a chain of cells with an open hole (`doc/closure-accumulator.md`). |
+| `nodropnullparams` | The last step of `Compiler.RC2.Opts.DualABI`: keeps a worker's `NULL`-typed parameters (the world, an erased value) in its signature and in the calls to it, passing `NULL` there (`doc/null-params.md`, "Out of the worker's signature"). Implied by `nodualabi`. |
+| `nocafeval` | `Compiler.RC2.Opts.StaticEval` on the CAFs: a CAF whose value needs nothing from run time is no longer evaluated at compile time (`doc/static-eval.md`). Implied by `noconstfold`; `staticeval` runs it whatever these say (the table under `staticeval` below lists each combination). |
+| `nonullparams` | `Compiler.RC2.Opts.NullParams`: a parameter every caller passes the world or an erased value in, or that reaches a `%foreign` world slot, gets no worker-side `dup`/`drop` and is passed as an opaque `NULL` pointer (`doc/null-params.md`). Implied by `nodualabi`. |
+| `nostructreturn` | `Compiler.RC2.Opts.DualABI`'s struct return (`applyStructReturn`): a function whose every tail is a constructor of at most eight fields, and which some caller gains from, gets a worker returning an `IDRIS2RC2_Ret1`..`IDRIS2RC2_Ret8` struct; a call that switches on the result at once reaches that worker (`doc/struct-return.md`). Implied by `nodualabi`. |
+| `nomutualstruct` | `Compiler.RC2.Opts.DualABI`'s struct return for `MutualLoop`-merged functions: without it they are excluded from `structReturnPlan`, as before (`doc/struct-return.md`'s "Eligibility"). Implied by `nostructreturn` and `nodualabi`. |
+| `nodeadcode` | `Compiler.RC2.Opts.DeadCode`'s pruning of definitions left with zero remaining callers (`doc/dead-code-elim.md`). |
+| `nopushdown` | `Compiler.RC2.Opts.PushDown`: a run of `dup`/`drop` nodes right in front of a `case` moves into the arms, where a `dup` meets the arm's own `drop` of the same local (`doc/pushdown.md`). |
+| `nodupmerge` | `Compiler.RC2.Opts.DupMerge`'s batching of several individual `RDup` nodes into one higher-`extra` `RDup`, *and* its `cancelDupDrop` peephole (an `RDup` whose local an `RDrop` in the same refcount-only run, or the `postDrop` of the read-only node right after the dups, releases again; an alias `let x = w; drop [x]` becomes `drop [w]`). |
+| `noleaftail` | `Compiler.RC2.Opts.LeafTail`'s direct tail calls: every tail call to a known function goes back through a closure for the trampoline. See `leaf-tail-calls.md`. |
+| `nofwdalias` | `Compiler.RC2.Opts.FwdAlias`: a function that only calls another with its own parameters, in order, stays, and so does every closure that names it. See `fwd-alias.md`. |
+| `noconstalias` | `Compiler.RC2.Opts.DeadVars`'s removal of `let x = <constant>` and of the `dup`/`drop` of `x` (the constant is read in its place). See `dead-vars.md`, "Constant aliases". |
+| `noreusenested` | `Compiler.RC2.Opts.Reuse`'s search for a same-name constructor inside the *value* of a `let` (a `case`/`let` tree) when the body claims nothing; with it the reuse pass behaves as before (`doc/reuse-analysis.md`, "Nested let values"). |
+| `nodropspec` | `Compiler.RC2.Opts.Reuse`'s offer on a scrutinee whose fields all move out of an alternative that builds no constructor of the same name; with it such a scrutinee is taken apart with a `dup` of each field and a `drop` of the cell, as before (`doc/reuse-analysis.md`, "Unpacking a unique scrutinee"). |
+| `noreuserecheck` | `Compiler.RC2.Opts.Reuse.recheckReuse`, the pass after `DualABI` that gives a dead offer (released up front because an inner offer once claimed its constructor) a claim again when `DualABI`'s struct return removed the inner claim; with it the reuse result stays as `Reuse` left it (`doc/reuse-analysis.md`, "Re-checking dead offers after DualABI"). |
 
 Directives that look like they belong on this list but don't:
 
 - **`noreuse` is retired, not merely undocumented.** It used to disable
-  `Compiler.RC2.Reuse`, but disabling it reliably corrupted the heap in
+  `Compiler.RC2.Opts.Reuse`, but disabling it reliably corrupted the heap in
   most smoke tests, for a root cause never diagnosed. `applyReuse` now always runs unconditionally;
   passing `--directive noreuse` today is a harmless no-op, same as any
   other unrecognized directive string.
@@ -105,7 +105,7 @@ Directives that look like they belong on this list but don't:
   is dropped has no reference of its own -- the use-after-free a missing
   `RMemoize` case in the same function caused in `refc-suite/clock`
   (`doc/caf-memoization.md`).
-- **`listdivert` is an opt-in stage.** It turns *on* `Compiler.RC2.ListDivert`:
+- **`listdivert` is an opt-in stage.** It turns *on* `Compiler.RC2.Opts.ListDivert`:
   upstream's two-pass tail-recursive `++`/`map`/`filter`/`mapMaybe` are replaced by
   naive definitions that TRMC makes one loop (`doc/list-divert.md`). Off by default
   because a program of short lists gains nothing and its code grows (the compiler's
@@ -116,11 +116,11 @@ Directives that look like they belong on this list but don't:
   built between them. The order in which the stage functions run changes (an
   `unsafePerformIO` or `crash` in one is treated as pure). See `doc/list-divert.md`,
   "Fusion".
-- **`deadfields` is an opt-in stage.** It turns on `Compiler.RC2.DeadFields`: a call whose result
+- **`deadfields` is an opt-in stage.** It turns on `Compiler.RC2.Opts.DeadFields`: a call whose result
   is taken apart at once, some fields unread, calls a copy of the function that does not make
   them; a `Dec`-returning recursion like upstream's `isLTE` becomes a loop. Off by default: on the
   compiler and on lambda-rogue it changed nothing measurable (`doc/dead-fields.md`).
-- **`staticeval` is an opt-in stage.** `Compiler.RC2.StaticEval` runs the CAFs by default
+- **`staticeval` is an opt-in stage.** `Compiler.RC2.Opts.StaticEval` runs the CAFs by default
   (`nocafeval`); this turns it on for a call,
   `let` or `case` with no free local too: each is run at compile time by a small interpreter and replaced by
   its value when that is a small constant (`doc/static-eval.md`). Nothing with an effect is run,
@@ -149,7 +149,7 @@ Directives that look like they belong on this list but don't:
   depend on values (`doc/native-type-inference.md`, "The strict mode"). Whole-program compiles only: an
   incremental compile ignores it. `dumpstrict` writes the declared table it works from to `<output>.strict`.
 - **`latepushcon` is the other opt-in stage.** It turns *on*
-  `Compiler.RC2.PushCon`'s post-RC push (`applyPushConRC`), right after
+  `Compiler.RC2.Opts.PushCon`'s post-RC push (`applyPushConRC`), right after
   the later `LateInline` run: the same case-into-tails push, with each
   known tail folded against its alt by explicit ownership transfer
   (`doc/constructor-escape-analysis.md`, "What is left after Early
@@ -192,7 +192,7 @@ produced its result (unlike section 2's stage disables, which
   inlining, dead-argument removal and arity raising, to a `.named` file
   (whole-program compiles only). Combine with `noinline` to see them
   before inlining.
-- **`dumpdualabi`** -- dumps `Compiler.RC2.DualABI`'s own Stage 2
+- **`dumpdualabi`** -- dumps `Compiler.RC2.Opts.DualABI`'s own Stage 2
   eligibility analysis to a `.dualabi` file, same directive mechanism as
   `dumprcexpr`. See `doc/dual-abi.md`. A first line counts the functions
   eligible to return by value, and each such function's line ends in
@@ -206,7 +206,7 @@ produced its result (unlike section 2's stage disables, which
   library, against `shared/libidris2rc2.so` instead of the runtime archive:
   the way for a program to use shared libraries built by rc2. See
   `doc/library-output.md`.
-- **`dumppending`** -- writes a `.pending` file for `Compiler.RC2.Pending`
+- **`dumppending`** -- writes a `.pending` file for `Compiler.RC2.Opts.Pending`
   (whole-program compiles only): how many non-tail call sites there are and
   how many of them need no trampoline, then the C names of the functions
   that never return a pending closure. See `doc/trampoline-elision.md`.
@@ -401,7 +401,7 @@ Most passes already print their own wall-clock time unconditionally
 via `logTime`/`logTimeOver` at a nonzero threshold, gated by the
 ordinary upstream `log`/log-level mechanism, not by any directive here
 -- see e.g. `Compiler.RC2.RC2.toRCDefs`'s own `logTime 2 "rc2: ..."`
-calls around every stage. `Compiler.RC2.SpecClosure`'s own
+calls around every stage. `Compiler.RC2.Opts.SpecClosure`'s own
 whole-pass-level step lines (collect+group, `rebuildCafTable`,
 `buildAll`, `redirectAll`) are the one exception: they were
 originally left permanently unconditional (bypassing `log`/log-level
@@ -447,7 +447,7 @@ running with the wrong name.
 
 The fold replaces each read of the primitive, wherever it is declared, along
 with `prim__codegen` (always `"rc2"`). It runs on the named case trees
-(`Compiler.RC2.TargetOs.foldTargetPrims`), before `ListDivert`
+(`Compiler.RC2.Opts.TargetOs.foldTargetPrims`), before `ListDivert`
 and the inlining. The bodies of `System.Info.os` and `codegen` are then
 literals, which `InlineCExp` copies into their callers, so a `case` on one
 of them is settled before lambda lifting. `noconstfold` turns the fold off;
@@ -477,7 +477,7 @@ OS may call what this one cannot build. `Test202DeadTargetBranch` checks it for 
 - `rc2/src/Compiler/RC2/Emit/Util.idr` -- `InjectedRuntime`, the
   header-scoped state the two code-injection directives write into;
   `ExternStructs`, section 5's own.
-- `rc2/src/Compiler/RC2/SpecClosure.idr` -- `maybeLogTimeOver`, section
+- `rc2/src/Compiler/RC2/Opts/SpecClosure.idr` -- `maybeLogTimeOver`, section
   8's own `timing` gate.
 - `rc2/tests/Test121CgRuntime/`,
   `rc2/tests/Test120CStruct/` -- the motivating smoke tests

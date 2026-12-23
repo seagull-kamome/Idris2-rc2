@@ -1,7 +1,7 @@
-# Whole-program inlining: `Compiler.RC2.InlineCExp`
+# Whole-program inlining: `Compiler.RC2.Opts.InlineCExp`
 
 Criteria A and B and the case-of-case collapse run on the named case
-trees before lambda lifting (`Compiler.RC2.InlineCExp`); until
+trees before lambda lifting (`Compiler.RC2.Opts.InlineCExp`); until
 2026-09-29 they ran on `Lifted`, in `Compiler.RC2.Inline`. See
 "Inlining on the case trees" below for the move.
 
@@ -31,16 +31,16 @@ noinline`.
 
 ```
 NamedCExp (upstream, phase Cases)
-  -> Compiler.RC2.InlineCExp      (Criteria A and B, constant fold (doc/named-fold.md),
+  -> Compiler.RC2.Opts.InlineCExp      (Criteria A and B, constant fold (doc/named-fold.md),
                                     case-of-case collapse, NamedCExp -> NamedCExp)
   -> Compiler.RC2.RC.normalize    (lambda lifting and Phase 1 in one walk, doc/lambda-lifting.md)
   -> Compiler.RC2.RC.annotate     (Phase 2: ownership -- RDup/RDrop/RFree)
-  -> Compiler.RC2.Reuse           (constructor-reuse-in-place)
-  -> Compiler.RC2.ConAltNative    (native-shadow field caching)
-  -> Compiler.RC2.MutualLoop      (mutual tail recursion -> one merged function)
-  -> Compiler.RC2.Loop            (self-tail-call -> RLoop/RLoopContinue,
+  -> Compiler.RC2.Opts.Reuse           (constructor-reuse-in-place)
+  -> Compiler.RC2.Opts.ConAltNative    (native-shadow field caching)
+  -> Compiler.RC2.Opts.MutualLoop      (mutual tail recursion -> one merged function)
+  -> Compiler.RC2.Opts.Loop            (self-tail-call -> RLoop/RLoopContinue,
                                     plus native-shadow promotion)
-  -> Compiler.RC2.DualABI         (worker/wrapper synthesis, call-site rewrite)
+  -> Compiler.RC2.Opts.DualABI         (worker/wrapper synthesis, call-site rewrite)
   -> Compiler.RC2.Emit            (purely mechanical RCExp -> C)
 ```
 
@@ -131,7 +131,7 @@ call in the dump the later passes see (`Test131InlineCalleeFirst`).
 Criterion B, a loop-free callee with exactly one call site, runs in the
 same pass and adds callees to the same map as it goes; see "Criterion B:
 loop-free single-caller callees" below. Its call graph reuses
-`Compiler.RC2.MutualLoop`'s `Graph`/`tarjanSCCs`.
+`Compiler.RC2.Opts.MutualLoop`'s `Graph`/`tarjanSCCs`.
 
 ## Criterion A': a small body with calls (2026-11-14)
 
@@ -143,7 +143,7 @@ call-free nodes and `NmApp (NmRef g) args` with arguments of the same kind, at m
 `inlineCallsThreshold` (6) nodes, not in a call cycle (a self-call included). A lambda, `delay`
 and a foreign call keep a body out, as does a bare reference to a function. A `force` of a
 parameter is one node (2026-11-14): `fromMaybe` and every function with a `Lazy` parameter is
-that shape, and once it is spliced where the caller built the `delay`, `Compiler.RC2.LazyFold`
+that shape, and once it is spliced where the caller built the `delay`, `Compiler.RC2.Opts.LazyFold`
 takes the pair away. `prelude` build: lazy cells 2.65 M to 2.33 M, instructions 29.04 G to 28.50 G
 (-1.8%, more than the lazy cells account for: a `force` of a parameter is the shape of every function
 over a `Lazy` argument, and splicing them exposes more than the `delay`). The definitions
@@ -474,7 +474,7 @@ with this pass's own behaviour if it resurfaces.
 `buildSplice`'s `RCLoc` clause has always asked `nativeEligible`
 whether the callee reads the parameter natively, and bound the fresh
 `RLet` `RNative ty` when it does. Its *constant* clause -- the one
-taking an argument `Compiler.RC2.ConstFold` already folded to an
+taking an argument `Compiler.RC2.Opts.ConstFold` already folded to an
 `RCConst`/`RCEmptyCon`/`RCConstCon`/`RCConstPartial` -- skipped that
 question entirely and always bound `RBoxed`.
 
@@ -504,7 +504,7 @@ use. A non-literal constant has no native representation and stays
 This needed two matching corrections in the shared native-read analysis
 before it could fire at all -- an `RLoop`'s own `initial=` slot and a
 constant-`case` scrutinee both had to start counting as native reads in
-`Compiler.RC2.NativeUse`'s `nativeArgTypes`, and stop counting as
+`Compiler.RC2.Opts.NativeUse`'s `nativeArgTypes`, and stop counting as
 disqualifying uses in `hasNonNativeUse` (against the same shared
 `nativeSlotTy`/`constAltsNativeType`, so the two can't disagree). See
 `doc/dual-abi.md`'s "Extending the promotion to `case` scrutinees" for
@@ -524,7 +524,7 @@ git history for that investigation).
 The real root cause, found in the *next* session by reproducing the leak
 with a hand-written source program containing zero function calls to
 inline at all, turned out to be two completely independent, pre-existing
-bugs in `Compiler.RC2.Loop`/`Emit` (a missing `RLoopContinue` `postDrop`
+bugs in `Compiler.RC2.Opts.Loop`/`Emit` (a missing `RLoopContinue` `postDrop`
 field, and an unfreed ephemeral box in `Emit.idr`'s own `ROp` case),
 neither one in this pass -- see `rc2/doc/loop-conversion.md`'s "Bugs
 found and fixed" #5 for the full write-up of both.
@@ -665,10 +665,10 @@ apply v [world]
 ```
 
 The `apply` needs a closure value, so the branches build one and the `apply`
-runs it. `Compiler.RC2.PushApply` moves the `apply` into each tail when the
+runs it. `Compiler.RC2.Opts.PushApply` moves the `apply` into each tail when the
 `let` is the only reader of `v`: a tail that builds a `partial` or is a
 constant closure is applied at once, which `ConstFold` turns into a call, and
-`force` of a local `delay` becomes a call through `Compiler.RC2.LazyFold`; the
+`force` of a local `delay` becomes a call through `Compiler.RC2.Opts.LazyFold`; the
 closure is never built. It runs in each round of the early inline, after the
 splice and before `KnownPartial` and the refold.
 
@@ -700,7 +700,7 @@ executable 0.8% smaller, the C 0.1% larger. `Test153PushApply`.
 
 The second criterion, dropped above as not load-bearing, became
 load-bearing once ConstFold's known-constructor fold and
-`Compiler.RC2.PushCon` existed (`constructor-escape-analysis.md`). A
+`Compiler.RC2.Opts.PushCon` existed (`constructor-escape-analysis.md`). A
 callee that returns a constructor its only caller immediately matches
 leaves the construction and the `case` in one function only once it
 is inlined. `LateInline` does inline it, but after RC annotation, where
@@ -751,17 +751,17 @@ just before RC annotation), so `LateInline`'s own splicing now also
 runs once there, as the "Early inline" stage
 (`constructor-escape-analysis.md`, "Early inline").
 
-## Criterion B, revisited: `Compiler.RC2.LateInline`
+## Criterion B, revisited: `Compiler.RC2.Opts.LateInline`
 
 A "single call site, whole-program" criterion also exists on `RCExp`,
 as its own separate pass --
-`Compiler.RC2.LateInline`, operating on `RCExp` rather than named case trees,
-and running much later in the pipeline than `Compiler.RC2.InlineCExp`
+`Compiler.RC2.Opts.LateInline`, operating on `RCExp` rather than named case trees,
+and running much later in the pipeline than `Compiler.RC2.Opts.InlineCExp`
 above. Disable with `--directive nolateinline`.
 
 ### Motivation
 
-`Compiler.RC2.SpecClosure` builds a specialized clone of a
+`Compiler.RC2.Opts.SpecClosure` builds a specialized clone of a
 closure-argument-taking function for each of its own call sites (see
 `rc2/doc/speculative-closure-specialization.md`) -- a clone that, if
 the original function was self-recursive, is *also* self-recursive at
@@ -770,7 +770,7 @@ made Criterion A's own call-free requirement (this doc's "Eligibility"
 section) reject such a clone outright: a callee containing a call
 (even to itself) isn't call-free.
 
-`Compiler.RC2.Loop` (and `MutualLoop`) already collapse ordinary self-
+`Compiler.RC2.Opts.Loop` (and `MutualLoop`) already collapse ordinary self-
 (and mutual-tail-)recursion into `RLoop`/`RLoopContinue` -- a goto-based
 loop with zero remaining function calls back to the original name. A
 clone whose call graph looked recursive *before* Loop conversion looks
@@ -785,14 +785,14 @@ none.
 ### Pipeline position
 
 ```
-  -> Compiler.RC2.MutualLoop      (mutual tail recursion -> one merged function)
-  -> Compiler.RC2.Loop            (self-tail-call -> RLoop/RLoopContinue,
+  -> Compiler.RC2.Opts.MutualLoop      (mutual tail recursion -> one merged function)
+  -> Compiler.RC2.Opts.Loop            (self-tail-call -> RLoop/RLoopContinue,
                                     plus native-shadow promotion)
-  -> Compiler.RC2.LateInline      (this pass -- whole-program inlining, RCExp -> RCExp)
-  -> Compiler.RC2.Sink            (branch-local let-value sinking)
-  -> Compiler.RC2.DualABI         (worker/wrapper synthesis, call-site rewrite)
-  -> Compiler.RC2.DeadCode        (whole-program reachability pruning)
-  -> Compiler.RC2.DupMerge
+  -> Compiler.RC2.Opts.LateInline      (this pass -- whole-program inlining, RCExp -> RCExp)
+  -> Compiler.RC2.Opts.Sink            (branch-local let-value sinking)
+  -> Compiler.RC2.Opts.DualABI         (worker/wrapper synthesis, call-site rewrite)
+  -> Compiler.RC2.Opts.DeadCode        (whole-program reachability pruning)
+  -> Compiler.RC2.Opts.DupMerge
   -> Compiler.RC2.Emit            (purely mechanical RCExp -> C)
 ```
 
@@ -806,7 +806,7 @@ analysis assumed one `RLoop` per function" below for the real, found
 consequence of that choice, and why the order wasn't reversed.
 
 An inlined-away original definition is never explicitly deleted here;
-`Compiler.RC2.DeadCode` (already positioned later in the pipeline)
+`Compiler.RC2.Opts.DeadCode` (already positioned later in the pipeline)
 prunes it on its own once nothing reaches it anymore, the same as any
 other unreachable definition -- unless something *else* still
 references it (e.g. as a stored closure value, `RUnderApp`/
@@ -839,7 +839,7 @@ A's own shape) -- not attempted here.
 
 Processing runs in `tarjanSCCs`'s own reversed, callee-before-caller
 order (the exact same `Graph`/`tarjanSCCs` reused from
-`Compiler.RC2.MutualLoop`, `public export`ed there specifically for
+`Compiler.RC2.Opts.MutualLoop`, `public export`ed there specifically for
 this), rather than `defs`'s own incidental order -- so if `C`'s only
 caller is `B`, and `B`'s only caller is `A`, processing `C` into `B`
 *before* processing `B` into `A` means `A` receives the fully-collapsed
@@ -930,8 +930,8 @@ function already has with no inlining involved anywhere.
 
 **Open question: native-typed tail positions, not checked.** The
 argument above is about `RAppName` specifically, which is all this
-pass ever sees -- `Compiler.RC2.LateInline` runs strictly before
-`Compiler.RC2.DualABI`, so nothing here is `RAppNameRep` yet, and
+pass ever sees -- `Compiler.RC2.Opts.LateInline` runs strictly before
+`Compiler.RC2.Opts.DualABI`, so nothing here is `RAppNameRep` yet, and
 every return type in play is still uniformly `RBoxed`. But splicing
 can change the *shape* `DualABI` sees afterward: a caller `a` that
 gains a callee's tail positions through this relaxed cyclic exclusion
@@ -978,8 +978,8 @@ keeps looking "more than one caller" no matter how many further rounds
 ran.
 
 Fixed by having `applyLateInlineOnce` call
-`Compiler.RC2.DeadCode.pruneDeadDefs roots` -- reused exactly as
-`Compiler.RC2.DeadCode` itself calls it, `roots` threaded in as a new
+`Compiler.RC2.Opts.DeadCode.pruneDeadDefs roots` -- reused exactly as
+`Compiler.RC2.Opts.DeadCode` itself calls it, `roots` threaded in as a new
 parameter of both `applyLateInlineOnce` and `applyLateInline` -- as the
 very first thing it does, every round, before `analyse` ever counts
 anything. Deliberately *not* a reason to drop the later, separate
@@ -1003,7 +1003,7 @@ a closure value.
 Splicing replaces a call's own top-level-argument-to-parameter binding
 with an `RLet` per argument, and renames every occurrence of the
 callee's own parameter id to that fresh `RLet`'s own id throughout the
-spliced body (`Compiler.RC2.Rewrite`'s own `Renaming`/`renameRCExp`,
+spliced body (`Compiler.RC2.Opts.Rewrite`'s own `Renaming`/`renameRCExp`,
 reused as-is). Two things about this are less obvious than they look,
 both found as real bugs during implementation:
 
@@ -1013,7 +1013,7 @@ both found as real bugs during implementation:
    onto `j`, skipping the `RLet` -- breaks the isolation an ordinary
    (non-inlined) call gives for free. A loop-converted callee's own
    `RLoop` commonly reuses its own top-level parameter's id as a
-   *mutable* loop-carried variable (`Compiler.RC2.Loop`'s own "reuses
+   *mutable* loop-carried variable (`Compiler.RC2.Opts.Loop`'s own "reuses
    its own id" case, `Emit.idr`'s own `declareLoopParam`); aliasing
    that id directly onto the caller's `j` lets the spliced-in loop
    reassign the caller's own variable in place. **Found via**: `map (*2)
@@ -1027,7 +1027,7 @@ both found as real bugs during implementation:
    top-level params** -- despite `Compiler.RC2.Util`'s own `VarId`
    counter already making every id globally unique from the moment
    it's first assigned (`rc2/doc/...` -- see that module's own doc
-   comment). The exception: `Compiler.RC2.SpecClosure` builds *several*
+   comment). The exception: `Compiler.RC2.Opts.SpecClosure` builds *several*
    clones from one shared original body, rewriting only each clone's
    own apply-chain/self-call and leaving the rest of that body --
    internal ids included -- copied verbatim into *every* clone. Two
@@ -1045,7 +1045,7 @@ both found as real bugs during implementation:
 
 `collectBoundIds` (this module's own copy -- `RLet`'s own `var`,
 `RConAlt`'s own destructured `args`, `RLoop`'s own `loopParams`, the
-same node shapes `Compiler.RC2.Loop`'s and `Compiler.RC2.MutualLoop`'s
+same node shapes `Compiler.RC2.Opts.Loop`'s and `Compiler.RC2.Opts.MutualLoop`'s
 own former copies of this covered before this session's `VarId`
 unification made theirs unnecessary) finds every one of a callee's own
 internal ids; each gets its own fresh id via `Compiler.RC2.Util`'s
@@ -1068,7 +1068,7 @@ alike.
 
 ### Fixed: DualABI's own native-eligibility analysis assumed one `RLoop` per function
 
-`Compiler.RC2.DualABI`'s `findLoopThroughLets`/`paramEligibility` (its
+`Compiler.RC2.Opts.DualABI`'s `findLoopThroughLets`/`paramEligibility` (its
 own parameter-native-promotion decision) was written under a "one
 `RLoop` per function" assumption that was true everywhere until this
 pass existed -- both `findLoopThroughLets` (only ever found the first
@@ -1107,7 +1107,7 @@ already routing to the (now-fixed) fallback instead, never through
 Re-verified against the full regression suite (85/0, 16/16) -- no
 golden output needed regenerating, meaning nothing currently in the
 suite actually exercises the gap this closed; the fix is aimed at the
-`Compiler.RC2.LateInline`-enabled shapes it makes newly reachable.
+`Compiler.RC2.Opts.LateInline`-enabled shapes it makes newly reachable.
 
 ### Fixed: a splice never propagated native-Rep, boxing-then-immediately-unboxing a provably-native value
 
@@ -1163,7 +1163,7 @@ have known the callee's own tail value would turn out native. The
 spliced-in body could be fully native internally and still get boxed
 right back up the moment it reached that `RLet`.
 
-**Fix**: `Compiler.RC2.DualABI`'s own `tailValueReps` (already existed,
+**Fix**: `Compiler.RC2.Opts.DualABI`'s own `tailValueReps` (already existed,
 already correctly answers "what native type, if any, does every tail
 position of this whole expression agree on", including through
 `RConCase`/`RConstCase`/`RCmpCase` branches and `RLoop` bodies) was
@@ -1267,10 +1267,10 @@ Regression test: `Test110Loop/LoopConstClosureParam.idr`.
 
 ### Files
 
-- `rc2/src/Compiler/RC2/LateInline.idr` -- this pass, in full.
-- `rc2/src/Compiler/RC2/Rewrite.idr` -- `Renaming`/`renameRCExp`, reused
+- `rc2/src/Compiler/RC2/Opts/LateInline.idr` -- this pass, in full.
+- `rc2/src/Compiler/RC2/Opts/Rewrite.idr` -- `Renaming`/`renameRCExp`, reused
   as-is for the id substitution.
-- `rc2/src/Compiler/RC2/MutualLoop.idr` -- `Graph`/`tarjanSCCs`, reused
+- `rc2/src/Compiler/RC2/Opts/MutualLoop.idr` -- `Graph`/`tarjanSCCs`, reused
   as-is for cycle exclusion and callee-before-caller ordering.
 - `rc2/src/Compiler/RC2/RC2.idr` -- `toRCDefs`'s own wiring (between
   Loop conversion and Sink), `"nolateinline"` directive.
@@ -1289,7 +1289,7 @@ Regression test: `Test110Loop/LoopConstClosureParam.idr`.
    regenerating for a reason *beyond* the usual cosmetic `var_N`/
    `tmp_N` renumbering this session's other changes also caused: this
    pass now inlines `sumLoop`/`eligibleAdd`/`tailAbs` away before
-   `Compiler.RC2.DualABI` ever gets to synthesize a worker for them,
+   `Compiler.RC2.Opts.DualABI` ever gets to synthesize a worker for them,
    so those worker functions genuinely stop existing as separate C
    functions. Confirmed the program's own stdout is unchanged
    (verified by running the binary directly, separately from the

@@ -4,8 +4,8 @@ import System
 
 import Data.Bits
 
--- Regression test for a gap in Compiler.RC2.Loop's `nativeArgTypes`
--- (shared by Compiler.RC2.DualABI's own worker-parameter eligibility):
+-- Regression test for a gap in Compiler.RC2.Opts.Loop's `nativeArgTypes`
+-- (shared by Compiler.RC2.Opts.DualABI's own worker-parameter eligibility):
 -- `opNativeUsesThrough` only looked for a top-level parameter directly
 -- inside the *value* of an `RNative`/`RInlineNative`-typed `RLet` --
 -- when a multi-operation chain (ANF-normalized into nested `RLet`s)
@@ -33,7 +33,7 @@ import Data.Bits
 --   valgrind --leak-check=full ./build/exec/<this test's own output>
 -- and expect "definitely lost: 0 bytes in 0 blocks".
 --
--- Also covers Compiler.RC2.DualABI's own call-argument promotion
+-- Also covers Compiler.RC2.Opts.DualABI's own call-argument promotion
 -- (Stage 4's RLet clause, via `callArgNativeReads` -- formerly a
 -- separate Test56NativeCallArgChain.idr, merged in below as
 -- `chainCallArg`/`addAbsCallArg`): when an RLet-bound worker call's
@@ -82,7 +82,7 @@ addAbsCallArg x y = (x + prim__labs y) * 2
 chainCallArg : Int -> Int -> Int
 chainCallArg x y = addAbsCallArg (prim__abs x) y + 1
 
--- Also covers Compiler.RC2.DualABI's own constant-`case` scrutinee
+-- Also covers Compiler.RC2.Opts.DualABI's own constant-`case` scrutinee
 -- promotion (`constCaseScrutineeNativeReads`), the fourth read source
 -- Stage 4 gained after the three above. `scaledAbs`'s own worker
 -- returns a native `int64_t`, and `classify` reads that result *only*
@@ -91,14 +91,14 @@ chainCallArg x y = addAbsCallArg (prim__abs x) y + 1
 -- saw it and the result was boxed on the way out of the call, unboxed
 -- again by the dispatch, and dropped (a no-op) in every arm.
 -- `Compiler.RC2.Emit`'s own `emitConstCaseInto` has rendered a native
--- scrutinee per its own `Rep` since `Compiler.RC2.Loop`'s native-shadow
+-- scrutinee per its own `Rep` since `Compiler.RC2.Opts.Loop`'s native-shadow
 -- promotion needed it; only the eligibility question was missing.
 --
 -- Both callees call an FFI declaration, so `Compiler.RC2.Inline`'s own
 -- `isCallFree` is False for each and the call genuinely survives to
 -- Stage 4 instead of being spliced away first -- the same precaution
 -- `addAbsCallArg` above takes. Each also needs a *second* caller, or
--- `Compiler.RC2.LateInline`'s own single-caller inlining splices it
+-- `Compiler.RC2.Opts.LateInline`'s own single-caller inlining splices it
 -- into its one call site and there is no worker call left to promote
 -- at all -- hence the `*Neg` pair below rather than one caller each.
 scaledAbs : Int -> Int

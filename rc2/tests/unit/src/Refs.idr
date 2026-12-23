@@ -6,7 +6,7 @@ module Refs
 
 import Compiler.RC2.RCExp
 import Compiler.RC2.Pretty
-import Compiler.RC2.Rewrite
+import Compiler.RC2.Opts.Rewrite
 import Compiler.RC2.Util
 
 import Core.CompileExpr
@@ -255,7 +255,7 @@ oldStrip ids (RReuseOffer fc sc dupOnShared dropOnUnique body) = RReuseOffer fc 
 oldStrip ids (RLoopContinue fc args postDrop) =
     RLoopContinue fc args (filter (oldKeep ids) postDrop)
 -- Unlike every other case in this module, `RLoop` genuinely does show up
--- here: `Compiler.RC2.DualABI`'s own `synthesizeWorker` calls this
+-- here: `Compiler.RC2.Opts.DualABI`'s own `synthesizeWorker` calls this
 -- function over a whole worker body that may already be `RLoop`-wrapped
 -- (by this same module's own `applyLoop`, having already run earlier in
 -- the pipeline). `loopParams`/`initial` need no filtering of their own

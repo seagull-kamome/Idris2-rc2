@@ -1,4 +1,4 @@
-# 本体が等しい関数の統合: `Compiler.RC2.FunDedup`
+# 本体が等しい関数の統合: `Compiler.RC2.Opts.FunDedup`
 
 (原文: `doc/fun-dedup.md`。内容が乖離した場合は原文を正とする。)
 

@@ -2,7 +2,7 @@
 
 (原文: `doc/trmc.md`。内容が乖離した場合は原文を正とする。)
 
-状態: フェーズ1から3まで実装済み(2026-09-26と2026-09-27、`Compiler.RC2.Trmc`)。フェーズ4は測定のうえ見送ったか、別の仕組みで実装済みである(「計画」を参照)。残る課題は`TODO.md`の「tail recursion modulo constructor」で管理している。動機は`KNOWN-BUGS.md`の「deep non-tail recursion overflows the C stack」にある。
+状態: フェーズ1から3まで実装済み(2026-09-26と2026-09-27、`Compiler.RC2.Opts.Trmc`)。フェーズ4は測定のうえ見送ったか、別の仕組みで実装済みである(「計画」を参照)。残る課題は`TODO.md`の「tail recursion modulo constructor」で管理している。動機は`KNOWN-BUGS.md`の「deep non-tail recursion overflows the C stack」にある。
 
 ## 問題
 
@@ -162,7 +162,7 @@ TRMCは「Arity raise (after early inline)」の後、「CAF memoization」と�
    - `scratchpad`の`trmc`ツール(残りの箇所数)、Chezとの`sort`ベンチマーク、idris2-lspの`--timing 3`で再測定する。
 2. **フェーズ2(完了):** 相互再帰。後述の「フェーズ2の設計」を参照。
 3. **フェーズ3(完了):** 異なるフィールド番号(`hk`)と、複数フィールドの箇所(最後に評価される呼び出しを書き換える)。
-4. **フェーズ4(測定したが見送り):** 任意の生のホールアドレス。`last`の参照カウント操作がベンチマークで問題になる場合の案だったが、問題にならなかった。「フェーズ4の測定結果(見送り)」を参照。もう1つ、差分リストのためのコンストラクタコンテキスト(Kokaの`ctx`)がある。これは`zs . (y ::)`を`(res, last)`で表現するもので、`Compiler.RC2.ClosureCtx`として実装済みである(`closure-accumulator.md`)。
+4. **フェーズ4(測定したが見送り):** 任意の生のホールアドレス。`last`の参照カウント操作がベンチマークで問題になる場合の案だったが、問題にならなかった。「フェーズ4の測定結果(見送り)」を参照。もう1つ、差分リストのためのコンストラクタコンテキスト(Kokaの`ctx`)がある。これは`zs . (y ::)`を`(res, last)`で表現するもので、`Compiler.RC2.Opts.ClosureCtx`として実装済みである(`closure-accumulator.md`)。
 
 ## フェーズ2の設計: 相互再帰(2026-09-27)
 

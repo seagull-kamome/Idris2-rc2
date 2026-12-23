@@ -2,7 +2,7 @@ module Test110Loop.LoopContinuePostDrop
 
 -- Regression test for a real reference leak found in
 -- `Compiler.RC2.RCExp`'s own `RLoopContinue` (the self-tail-loop
--- continuation node `Compiler.RC2.Loop`'s `applyLoop` produces): unlike
+-- continuation node `Compiler.RC2.Opts.Loop`'s `applyLoop` produces): unlike
 -- every other RCExp construct that reads a `Boxed` value *natively*
 -- (`ROp`/`RCmpCase`/`RAppNameRep`, each carrying an explicit `postDrop`
 -- field), `RLoopContinue` had no such field at all, so a native-shadowed
@@ -16,14 +16,14 @@ module Test110Loop.LoopContinuePostDrop
 -- operations, not one: `Compiler.RC2.RC`'s own ANF normalisation only
 -- ever `RLet`-binds a chain's own *intermediate* steps as `Native`, and
 -- leaves a lone, single-operation branch's own result as a *bare* tail
--- value instead, which `Compiler.RC2.Loop`'s own `nativeArgTypes`
+-- value instead, which `Compiler.RC2.Opts.Loop`'s own `nativeArgTypes`
 -- deliberately does not treat as a native-context use at all --
 -- confirmed by direct experiment: `if acc == 0 then acc * 2 else acc +
 -- 1` alone, with each branch a single bare op, never native-shadows
 -- `acc` here, matching `nativeArgTypes`'s own documented, deliberate
--- conservatism, see its own doc comment in `Compiler.RC2.Loop` for why
+-- conservatism, see its own doc comment in `Compiler.RC2.Opts.Loop` for why
 -- guessing at a bare op's own context caused a real leak the one time
--- it was tried). `Compiler.RC2.Loop`'s own `nativeArgTypes` finds `acc`
+-- it was tried). `Compiler.RC2.Opts.Loop`'s own `nativeArgTypes` finds `acc`
 -- via the *chain's* own inner `let`, regardless of how the `if`'s own
 -- *condition* is computed -- confirmed via `--directive dumprcexp` that
 -- the condition itself (`acc == 0`, `Int`'s `Eq` instance) stays an

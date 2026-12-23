@@ -1,4 +1,4 @@
-# Forwarder aliases (`Compiler.RC2.FwdAlias`)
+# Forwarder aliases (`Compiler.RC2.Opts.FwdAlias`)
 
 Disable with `--directive nofwdalias`.
 
@@ -15,7 +15,7 @@ a function that `ArityRaise` has split keeps its name as a one-line call of the
 raised version, or the raised version is the one that forwards to another. The
 calls to `f` were inlined or redirected, but one
 reference of another kind kept `f` alive: the target of a closure (`partial f
-missing [..]`, a `delay`, a constant closure). `Compiler.RC2.DeadCode` keeps
+missing [..]`, a `delay`, a constant closure). `Compiler.RC2.Opts.DeadCode` keeps
 what is named, and a closure names its function, so the alias stayed in the C,
 a call that returns a call.
 

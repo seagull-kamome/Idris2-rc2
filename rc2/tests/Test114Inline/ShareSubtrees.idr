@@ -1,6 +1,6 @@
 module Test114Inline.ShareSubtrees
 
--- Compiler.RC2.ShareSubtrees (rc2/doc/shared-subtrees.md): `pairUp` falls
+-- Compiler.RC2.Opts.ShareSubtrees (rc2/doc/shared-subtrees.md): `pairUp` falls
 -- back to its last clause in every alt of its first `case` that does not
 -- match, and the case tree holds that clause once for each of them. The
 -- copies must be one function, called from each place; so must `score`'s

@@ -2,7 +2,7 @@
 
 (原文: `doc/leaf-tail-calls.md`。内容が乖離した場合は原文を正とする。)
 
-`Compiler.RC2.LeafTail`。デッド変数の除去の直前に走るパスである。`--directive noleaftail`で無効にできる。
+`Compiler.RC2.Opts.LeafTail`。デッド変数の除去の直前に走るパスである。`--directive noleaftail`で無効にできる。
 
 ## 問題
 

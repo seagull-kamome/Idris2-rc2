@@ -1,7 +1,7 @@
 module Test106TransitiveSpec.MultiApplySpec
 
 -- Closure specialisation of callees that apply their closure
--- parameter more than once (`Compiler.RC2.SpecClosure.paramUses`,
+-- parameter more than once (`Compiler.RC2.Opts.SpecClosure.paramUses`,
 -- `multiApplyMaxSize`; doc/speculative-closure-specialization.md,
 -- "Multiple apply chains").
 

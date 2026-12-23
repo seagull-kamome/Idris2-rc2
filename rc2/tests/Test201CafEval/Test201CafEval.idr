@@ -4,7 +4,7 @@ import Data.IORef
 import System
 import System.Info
 
--- Compiler.RC2.StaticEval on the CAFs, on by default (rc2/doc/static-eval.md): a CAF whose value
+-- Compiler.RC2.Opts.StaticEval on the CAFs, on by default (rc2/doc/static-eval.md): a CAF whose value
 -- needs nothing from run time is that value; one that touches the world or a foreign function
 -- stays, and so do the calls inside functions unless `staticeval`. check.sh looks at the named
 -- dump of this program built as it is, with `staticeval`, with `nocafeval` and with

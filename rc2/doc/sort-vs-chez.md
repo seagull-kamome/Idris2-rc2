@@ -3,7 +3,7 @@
 Moved from `TODO.md`, which keeps what is still open: the breakdown at the end.
 
 `Data.List.sort` of 1M pseudo-random `Int`s took 4.18s on rc2 and
-1.23s on Chez. Cause 1 is fixed (`Compiler.RC2.DeadArgs`,
+1.23s on Chez. Cause 1 is fixed (`Compiler.RC2.Opts.DeadArgs`,
 `rc2/doc/dead-args.md`), which brings `sort` to 3.21s, and the smaller
 constructor cells of `rc2/doc/constructor-layout.md` to 3.12s. The other
 causes were fixed later (the list below).

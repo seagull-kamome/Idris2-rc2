@@ -103,7 +103,7 @@ aren't rc2 bugs:
   original (not upstream's), and `postrun.sh` extracts three shapes
   from this test's own generated `build/exec/test.c` -- `Compiler.
   RC2.DualABI`'s worker/wrapper split, its FFI inline splicing at a
-  non-tail call site, and `Compiler.RC2.Loop`'s goto conversion (see
+  non-tail call site, and `Compiler.RC2.Opts.Loop`'s goto conversion (see
   `rc2/doc/dual-abi.md` and `rc2/doc/loop-conversion.md`) -- and prints
   the actual matched C **verbatim** (source-location comments stripped,
   everything else byte-exact) rather than a self-graded PASS/FAIL, so

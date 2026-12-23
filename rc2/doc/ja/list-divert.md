@@ -1,4 +1,4 @@
-# 上流の末尾再帰版リスト関数の置き換え (`Compiler.RC2.ListDivert`)
+# 上流の末尾再帰版リスト関数の置き換え (`Compiler.RC2.Opts.ListDivert`)
 
 (原文: `doc/list-divert.md`。内容が乖離した場合は原文を正とする。)
 
@@ -15,7 +15,7 @@
 | `filter p xs` | `filterTR`: `filterAppend`の後に`<>>` | 2回 | 2k |
 | `mapMaybe f xs` | `mapMaybeTR` | 2回 | 2k |
 
-rc2には`Compiler.RC2.Trmc`(`trmc.md`)がある。素朴な`x :: f xs`は、各セルのホールを埋める1つのループになり、セルはn個、スタックは一定である。rc2のもとでは、上流の規則は、すべての`++`、`map`、`filter`、`mapMaybe`の確保と`teardown`を倍にするだけである。`rc2-norepl`のcase treeでは、`++`の形が815回、`mapAppend`が2,086回、`mapMaybeAppend`が185回、`filterAppend`が132回現れる。
+rc2には`Compiler.RC2.Opts.Trmc`(`trmc.md`)がある。素朴な`x :: f xs`は、各セルのホールを埋める1つのループになり、セルはn個、スタックは一定である。rc2のもとでは、上流の規則は、すべての`++`、`map`、`filter`、`mapMaybe`の確保と`teardown`を倍にするだけである。`rc2-norepl`のcase treeでは、`++`の形が815回、`mapAppend`が2,086回、`mapMaybeAppend`が185回、`filterAppend`が132回現れる。
 
 ## パス
 
@@ -154,7 +154,7 @@ rc2_length_f f0 n xs        -- length of filter f0 xs, `n` the count so far
                      0 => rc2_length_f f0 n rest
 ```
 
-要素を落とす段(`filter`が偽、`mapMaybe`が`Nothing`)は、リストの残りに進む。要素を残す段は、その結果を次の段に渡す。最後の段の後で、要素を出力する(consする、畳み込む、数える)。`++`と連鎖のループの再帰呼び出しは`::`の最後のフィールドにあり、`Compiler.RC2.Trmc`がそれをループにする。`foldl`と`length`は末尾呼び出しであり、`Loop`がループにする。`foldr`の深さは上流のものと同じである。
+要素を落とす段(`filter`が偽、`mapMaybe`が`Nothing`)は、リストの残りに進む。要素を残す段は、その結果を次の段に渡す。最後の段の後で、要素を出力する(consする、畳み込む、数える)。`++`と連鎖のループの再帰呼び出しは`::`の最後のフィールドにあり、`Compiler.RC2.Opts.Trmc`がそれをループにする。`foldl`と`length`は末尾呼び出しであり、`Loop`がループにする。`foldr`の深さは上流のものと同じである。
 
 **そのまま残すもの:**
 

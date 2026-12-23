@@ -57,7 +57,7 @@ rc2の`Emit.idr`も、これに対応する`idris2rc2_System_FFI_prim__getField(
   1. **1回目のパス**で、プログラム全体のすべての`MkRCForeign`を走査し、現れたすべての`CFStruct n flds`を構造体名`n`をキーとする表に集める。
   2. 続く**2回目のパス**で、`getField`/`setField`の呼び出し箇所にある構造体名とフィールド名の文字列リテラルを、その表に対して解決する。
 
-  これは、rc2が現在持っている最適化パスの大半とは形が異なる。それらは`RCDef`を1つずつ独立に変換する。しかし、`Compiler.RC2.InlineCExp`がすでに確立している形とは同じである。`buildEligible lds : SortedMap Name Eligible`が全定義を1回走査して検索表を作り、`applyInlineLifted lds = traverse (inlineDef (buildEligible lds)) lds`が、その表を使ってプログラム全体を再度走査する。構造体フィールドの表も、まったく同じ2段階の形になる。ただし、キーは`Name`ではなく、`CFStruct`に由来する構造体名 (`String`) になる。
+  これは、rc2が現在持っている最適化パスの大半とは形が異なる。それらは`RCDef`を1つずつ独立に変換する。しかし、`Compiler.RC2.Opts.InlineCExp`がすでに確立している形とは同じである。`buildEligible lds : SortedMap Name Eligible`が全定義を1回走査して検索表を作り、`applyInlineLifted lds = traverse (inlineDef (buildEligible lds)) lds`が、その表を使ってプログラム全体を再度走査する。構造体フィールドの表も、まったく同じ2段階の形になる。ただし、キーは`Name`ではなく、`CFStruct`に由来する構造体名 (`String`) になる。
 
 ## `--dumplifted`による具体例
 
@@ -249,9 +249,9 @@ rc2は完全に独立したパッケージであり、`idris2-src`を編集す�
 
   `CFUser : Name -> List CFType -> CFType`は、任意のIdris2の型を表す (`extractValue`の`(CFUser x xs) varName = "(IDRIS2RC2_Value*)" ++ varName`のケースにより、Boxedとして出力される)。型の*文法*には存在するが、参照カウントされる本物のBoxedなIdris2の値には、Cの構造体メンバとしての意味のある記憶域がない。`int`/`double`/素のポインタのフィールドと違って、「このGC自身の生存期間に結び付いたポインタを保持するスロット」には、実際のCのレイアウトがないためである。
 
-  そのため、`RStructGet`/`RStructSet`のフィールドの型の検索では、`CFUser`型のフィールドを対象外として扱ってよい。本物の所有権の設計が必要なケースとしてではなく、対象外として扱う。現在これを拒否するものはなく、`collectStructDefs` (Part B) はそのまま保持し、`cTypeOfCFType`は`void *`として出力する。`getField`/`setField`の読み書きは、常に本物のCの型の領域に対する`packCFType`/`extractValue`の変換であり、すでにBoxedな値を別名で読むことはない。したがって、読み出し側に`dup`は一切不要である。コンストラクタを分解したフィールドは、Boxedの記憶域への直接の別名なので事情が違うが、それは`Compiler.RC2.ConAltNative`の問題であり、ここの問題ではない。
+  そのため、`RStructGet`/`RStructSet`のフィールドの型の検索では、`CFUser`型のフィールドを対象外として扱ってよい。本物の所有権の設計が必要なケースとしてではなく、対象外として扱う。現在これを拒否するものはなく、`collectStructDefs` (Part B) はそのまま保持し、`cTypeOfCFType`は`void *`として出力する。`getField`/`setField`の読み書きは、常に本物のCの型の領域に対する`packCFType`/`extractValue`の変換であり、すでにBoxedな値を別名で読むことはない。したがって、読み出し側に`dup`は一切不要である。コンストラクタを分解したフィールドは、Boxedの記憶域への直接の別名なので事情が違うが、それは`Compiler.RC2.Opts.ConAltNative`の問題であり、ここの問題ではない。
 
-  スカラのフィールドをネイティブ (アンボックス) のまま読み書きして、すぐにネイティブの文脈で使う値について`packCFType`/`extractValue`の往復を省くことは、将来の作業として引き続き妥当である。通常のコンストラクタから分解したフィールドに対して、`Compiler.RC2.ConAltNative`がすでに行っているのと同じ形である (`rc2/doc/con-alt-native.md`)。ただし、これは、動作する常にBoxedな版の上に載せる性能最適化であり、その版を作るための前提条件ではない。
+  スカラのフィールドをネイティブ (アンボックス) のまま読み書きして、すぐにネイティブの文脈で使う値について`packCFType`/`extractValue`の往復を省くことは、将来の作業として引き続き妥当である。通常のコンストラクタから分解したフィールドに対して、`Compiler.RC2.Opts.ConAltNative`がすでに行っているのと同じ形である (`rc2/doc/con-alt-native.md`)。ただし、これは、動作する常にBoxedな版の上に載せる性能最適化であり、その版を作るための前提条件ではない。
 - ~~未列挙: `RStructGet`/`RStructSet`のケースを追加する必要があるすべての箇所~~ **完了。下の「実装状況」を参照。** `RCExp`に触れるすべてのパスを監査した。実際の欠落が2件見つかって修正した (`Rewrite.idr`の`stripOwnership`、`Sink.idr`の`genuinelyUsedR`)。残りは、それぞれのワイルドカードのフォールスルーで、すでに正しいことを確認した。
 
 ## 実装状況
@@ -280,7 +280,7 @@ rc2は完全に独立したパッケージであり、`idris2-src`を編集す�
 
 **追加の監査。** 上のフィールド再利用のケースは、レビューの指摘ですでに見つけて修正してあった。その後、直接のレビューを受けて、`RCExp`に触れるほかのすべてのパスについて、そのワイルドカードのフォールスルーが2つの新しいノードを正しく扱えているかを調べた。実際の欠落が2件見つかって、修正した。
 
-- `Rewrite.idr`の`stripOwnership`は、`ids`を`ROp`/`RCmpCase`/`RLoopContinue`/`RLoop`の`postDrop`/`prologueDrop`フィールドから取り除く。これは、ローカルをネイティブのシャドウに昇格させるときに、`Compiler.RC2.ConAltNative`/`Compiler.RC2.DualABI`が使う関数である。ところが`RStructGet`/`RStructSet`も、同じ種類の`postDrop`フィールドを持つのに、ワイルドカードを素通りしていた。ここでネイティブに昇格したローカルが残ると、一度もボックス化されていない値に対するdropが出力されてしまう。
+- `Rewrite.idr`の`stripOwnership`は、`ids`を`ROp`/`RCmpCase`/`RLoopContinue`/`RLoop`の`postDrop`/`prologueDrop`フィールドから取り除く。これは、ローカルをネイティブのシャドウに昇格させるときに、`Compiler.RC2.Opts.ConAltNative`/`Compiler.RC2.Opts.DualABI`が使う関数である。ところが`RStructGet`/`RStructSet`も、同じ種類の`postDrop`フィールドを持つのに、ワイルドカードを素通りしていた。ここでネイティブに昇格したローカルが残ると、一度もボックス化されていない値に対するdropが出力されてしまう。
 - `Sink.idr`の`genuinelyUsedR`は、`RCExp.idr`の`freeLocalsR`とほぼ同じ自由変数解析だが、`structVar`/`value`を本物の使用として数えていなかった。これは、分岐のsinkingで、すでに見つかって修正された実際のミスコンパイルと同じ種類のバグである (`TestBuffer.idr`、`rc2/doc/branch-sinking.md`の「Not peeling through var's own death」を参照)。見逃していれば、`trySinkInto`の`RLet`のケースが、`getField`/`setField`の呼び出しが実際に読んでいる束縛を、その呼び出しの先へsinkしてしまうところだった。その場合、生成されるCに、定義より前の使用が現れる。
 
 監査したそのほかの箇所では、いずれもワイルドカードのフォールスルーが、2つの新しいノードにすでに正しいことを確認した。対象は次のとおりである。

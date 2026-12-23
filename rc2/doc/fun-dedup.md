@@ -1,4 +1,4 @@
-# Merging functions with equal bodies: `Compiler.RC2.FunDedup`
+# Merging functions with equal bodies: `Compiler.RC2.Opts.FunDedup`
 
 Cloning and lifting leave many functions whose bodies are the same up to
 the numbering of their locals: closures lifted from identical lambdas,

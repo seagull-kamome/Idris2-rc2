@@ -1,4 +1,4 @@
-# `Compiler.RC2.DeadCode`: whole-program dead-code elimination
+# `Compiler.RC2.Opts.DeadCode`: whole-program dead-code elimination
 
 ## Motivation
 
@@ -15,14 +15,14 @@ But some of those rewrites make a definition genuinely unreachable
 *within rc2's own final program*, in ways upstream's analysis (fixed
 before any of this ran) has no way to know about:
 
-- **`Compiler.RC2.InlineCExp`** splices an eligible callee's body into
+- **`Compiler.RC2.Opts.InlineCExp`** splices an eligible callee's body into
   *every* one of its own call sites (`rc2/doc/inlining.md`'s own
   "every call site" eligibility rule). The original definition is left
   behind with zero remaining callers -- and since nothing downstream of
-  Inline is aware this happened, `Compiler.RC2.DualABI`'s own Stage 3a
+  Inline is aware this happened, `Compiler.RC2.Opts.DualABI`'s own Stage 3a
   will still cheerfully split that now-dead definition into its own
   (equally dead) wrapper+worker pair, same as any live function.
-- **`Compiler.RC2.DualABI`'s Stage 3a wrapper.** A function eligible
+- **`Compiler.RC2.Opts.DualABI`'s Stage 3a wrapper.** A function eligible
   for native-representation dispatch gets an always-Boxed wrapper (kept
   for callers that can only supply/consume `IDRIS2RC2_Value*`) plus a
   native-calling-convention worker. Stage 4 rewrites that function's
@@ -38,15 +38,15 @@ Both are confirmed real via `rc2/tests/Test114Inline/DeadCodeInline.idr`
 ## Pipeline position
 
 ```
-Compiler.RC2.InlineCExp
+Compiler.RC2.Opts.InlineCExp
   -> Compiler.RC2.RC.normalize/annotate + Reuse + ConAltNative
-  -> Compiler.RC2.MutualLoop
-  -> Compiler.RC2.Loop
-  -> Compiler.RC2.Sink
-  -> Compiler.RC2.DualABI          (worker/wrapper synthesis, call-site rewrite)
-  -> Compiler.RC2.Reuse            (re-check of dead offers)
-  -> Compiler.RC2.DeadCode         (this module)
-  -> Compiler.RC2.PushDown -> DupMerge -> LeafTail -> DeadVars -> FunDedup
+  -> Compiler.RC2.Opts.MutualLoop
+  -> Compiler.RC2.Opts.Loop
+  -> Compiler.RC2.Opts.Sink
+  -> Compiler.RC2.Opts.DualABI          (worker/wrapper synthesis, call-site rewrite)
+  -> Compiler.RC2.Opts.Reuse            (re-check of dead offers)
+  -> Compiler.RC2.Opts.DeadCode         (this module)
+  -> Compiler.RC2.Opts.PushDown -> DupMerge -> LeafTail -> DeadVars -> FunDedup
   -> Compiler.RC2.Emit             (purely mechanical RCExp -> C)
 ```
 
@@ -128,7 +128,7 @@ see "Scope" and "A `%foreign` in a branch not taken" below.
 The exact same "zero remaining callers" situation this pass fixes for
 `MkRCFun` looks, at first glance, like it should also arise for a
 `%foreign` declaration's own always-Boxed wrapper stub
-(`MkRCForeign`): `Compiler.RC2.DualABI`'s `ffiWorkerTable` +
+(`MkRCForeign`): `Compiler.RC2.Opts.DualABI`'s `ffiWorkerTable` +
 `inlineFFIWorkers` (Stage 3c/5) rewrite *every* eligible non-tail call
 site straight to an `RAppFFIInline` splice, no synthesized worker
 `Name` ever created at all -- surely a declaration with no tail-
@@ -136,17 +136,17 @@ position callers left ends up just as dead as an ordinary function's
 wrapper would?
 
 Pruning it is awkward to implement (see "Bugs found" #1 below), and --
-via `Compiler.RC2.InlineCExp`/`Compiler.RC2.DualABI` specifically -- a
+via `Compiler.RC2.Opts.InlineCExp`/`Compiler.RC2.Opts.DualABI` specifically -- a
 truly-dead `MkRCForeign` entry can't actually arise at all:
 
-- `Compiler.RC2.InlineCExp`'s own eligibility requires a callee's body to
+- `Compiler.RC2.Opts.InlineCExp`'s own eligibility requires a callee's body to
   be call-free (`isCallFree`, `rc2/doc/inlining.md`). A function that
   itself calls an FFI declaration is therefore *never* Inline-eligible
   -- there is no way for "the only function calling this FFI
   declaration got fully inlined away" to happen, because that
   situation requires the caller to have had zero calls in its own body
   to begin with.
-- `Compiler.RC2.DualABI`'s Stage 3a wrapper/worker split moves a
+- `Compiler.RC2.Opts.DualABI`'s Stage 3a wrapper/worker split moves a
   function's *entire* original body -- FFI calls and all -- into the
   synthesized worker; the wrapper's own body is just a thin `RAppNameRep`
   into that worker. So even when a wrapper itself goes dead (exactly
@@ -164,7 +164,7 @@ constructed to trigger it went through `Inline`/`DualABI` and kept the
 entry alive through exactly the two mechanisms above. Removed rather
 than shipped as untested, unreachable-in-practice complexity.
 
-**This is not the whole story, though** -- `Compiler.RC2.ConstFold`'s
+**This is not the whole story, though** -- `Compiler.RC2.Opts.ConstFold`'s
 own `RConstCase` case-of-constant folding (`foldConst`'s
 `findConstAlt`) is a *third* mechanism, entirely outside `Inline`/
 `DualABI`, that discards whole subtrees: once a case's scrutinee
@@ -172,7 +172,7 @@ resolves to a known constant, the entire node is replaced by just the
 matching alt's body, and every other alt -- along with any `%foreign`
 call inside it -- is discarded outright. A codegen-identity branch
 (`prim__codegen` folded to a literal string by
-`Compiler.RC2.TargetOs.foldTargetPrims`) or a folded comparison feeding a boolean
+`Compiler.RC2.Opts.TargetOs.foldTargetPrims`) or a folded comparison feeding a boolean
 `RConstCase` compiles down to exactly this shape. A declaration whose
 *only* call site sits inside a branch eliminated this way genuinely
 does lose every caller, `MkRCForeign` included -- the removed `ccs`-

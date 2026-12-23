@@ -1,6 +1,6 @@
 # Calls that need no trampoline
 
-`Compiler.RC2.Pending`, used by `Compiler.RC2.Emit`. No directive turns it
+`Compiler.RC2.Opts.Pending`, used by `Compiler.RC2.Emit`. No directive turns it
 off; `--directive dumppending` writes its result to a `.pending` file.
 
 ## The problem

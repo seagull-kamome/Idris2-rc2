@@ -13,13 +13,13 @@
 - `living`な引数(呼び出しのあとも使われる引数)は、コンストラクタを構築する前に`dup`される。
 - `dying`な引数(その呼び出しが最後の使用になる引数)は、そのまま渡されて所有権が移り、呼び出し側のdropは一切生成されない。
 
-`Compiler.RC2.Reuse`が、dyingで一意に参照されているコンストラクタ自身のヒープセルを、`free()`と`malloc()`をやり直す代わりに転用できるのは、この所有権の形を利用しているからである。
+`Compiler.RC2.Opts.Reuse`が、dyingで一意に参照されているコンストラクタ自身のヒープセルを、`free()`と`malloc()`をやり直す代わりに転用できるのは、この所有権の形を利用しているからである。
 
 一方`ROp`は、これまで、Boxedのオペランドごとに、呼び出し後の明示的な`idris2rc2_drop`(`boxedOperands`から導出した`postDrop`)を必ず出力していた。そのオペランドが呼び出しの時点でdyingで一意に参照されているかどうかは関係なかった。`rc2/support/rc2/numeric.c`/`numeric.h`にあるBoxedの数値プリミティブ(特にGMPを使う`Integer`の算術)は、オペランド自身の`mpz_t`のヒープ領域をそのまま再利用できる場合でも、必ず`idris2rc2_mkInteger()`で新しい結果を確保していた。
 
 ## 設計上の鍵: IRの変更がまったく要らなかった理由
 
-`Compiler.RC2.Reuse`は、専用の`RReuseOffer`/`RReleaseReuse`ノードを持つ、独立したIRパスとして存在する。コンストラクタ再利用の「オファー」と「クレーム」が、IRの**2つの異なる場所**で起きるからである。オファーは`case`式でdyingするスクルーティニーであり、クレームは、その`case`のalt本体のどれかで、あとから同じ形のコンストラクタを組み立てる箇所である。
+`Compiler.RC2.Opts.Reuse`は、専用の`RReuseOffer`/`RReleaseReuse`ノードを持つ、独立したIRパスとして存在する。コンストラクタ再利用の「オファー」と「クレーム」が、IRの**2つの異なる場所**で起きるからである。オファーは`case`式でdyingするスクルーティニーであり、クレームは、その`case`のalt本体のどれかで、あとから同じ形のコンストラクタを組み立てる箇所である。
 
 2つを結びつけるには前方探索が必要になる(`Reuse.idr`の`tryConsume`/`tryClaim`)。この探索は、逐次実行を表すノードをたどり、ネストしたcaseに入り込み、すべての分岐を個別に解決する。これは、定義ごとに、エミットの前に1回行う、本格的な木の書き換えである。
 
@@ -27,7 +27,7 @@
 
 - `RCExp.idr`の`ROp`ノード(`postDrop : List LocalId`フィールドを含む)は、まったく変わっていない。
 - `Compiler.RC2.RC`の`annotate`パス(Phase 2の所有権注釈)も、まったく変わっていない。その既存の`ROp`のケースは`wrapDups fc (splitBorrowsV natives owned args) (ROp fc lazy op args (boxedOperands natives (toList args)))`で、呼び出しのあとも必要なオペランド(livingまたはborrowed)には、呼び出しの前に`dup`を挿入する。dyingのオペランドは、dupせずそのまま渡す。これは、再利用を載せるのに*すでに*ちょうどよい所有権移転の形になっていた。おかしかったのは、その所有権がそのあとどうなるかだけである。コンパイラが無条件にdropを出力していたため、再利用の機会を毎回捨てていた。
-- `Compiler.RC2.Reuse`(コンストラクタ再利用だけを扱うパス)も、まったく変わっておらず、手を入れてもいない。`ROp`とは何の関係もなく、今もそのままである。
+- `Compiler.RC2.Opts.Reuse`(コンストラクタ再利用だけを扱うパス)も、まったく変わっておらず、手を入れてもいない。`ROp`とは何の関係もなく、今もそのままである。
 
 実装全体は2つのファイルに収まる。1つはランタイム契約(`rc2/support/rc2/numeric.h`)である。もう1つは、コンパイラ側の小さなスキップ(`Compiler.RC2.Emit.Util`/`Compiler.RC2.Emit`)で、ランタイムのプリミティブがその責務を引き取った演算について、冗長になったdrop呼び出しの出力をやめる。
 
@@ -203,7 +203,7 @@ isReuseConsumingOp _ = False
 ## 実施した検証(拡張: `Int64`/`Bits64`/`Double`)
 
 - `rc2/tests/Test49IntegerOpReuse.idr`に、回帰テストを追加した(ファイルの末尾に統合した)。`sumInt64`/`sumBits64`/`sumDouble`は、小整数キャッシュを超える自己末尾再帰のアキュムレータのループである。`bitOpsInt64`/`bitOpsBits64`は、`Data.Bits`を使う直線的なコード(`.&.`/`.|.`/`xor`/`shiftL`/`shiftR`/`div`/`mod`)である。
-- `sumInt64`/`sumBits64`/`sumDouble`が実際に動かしているのは、Boxedの再利用を伴う消費型プリミティブよりも、主に`Compiler.RC2.Loop`自身のnative-shadowループの昇格だと分かった。ループ本体全体が、アンボックスの`int64_t`/`double`のCローカルだけになる。`rc2/tests/build/Test49IntegerOpReuse_rc2.c`の`idris2rc2_worker_Main_sumInt64_0`を見て確認した。その本体は純粋にnativeな算術で、Boxedの呼び出しがまったくない。
+- `sumInt64`/`sumBits64`/`sumDouble`が実際に動かしているのは、Boxedの再利用を伴う消費型プリミティブよりも、主に`Compiler.RC2.Opts.Loop`自身のnative-shadowループの昇格だと分かった。ループ本体全体が、アンボックスの`int64_t`/`double`のCローカルだけになる。`rc2/tests/build/Test49IntegerOpReuse_rc2.c`の`idris2rc2_worker_Main_sumInt64_0`を見て確認した。その本体は純粋にnativeな算術で、Boxedの呼び出しがまったくない。
 - 実際にBoxedの再利用を伴う消費型の経路を動かしているのは`bitOpsInt64`/`bitOpsBits64`で、特に`div`/`mod`がそうである。Idris2の`Prelude.Num`の`Integral`インターフェースのディスパッチを通るため、これらは`+`/`-`/`*`やビット演算のようには、nativeな演算子としてインライン化されない。
 
   `idris2rc2_worker_Prelude_Num_div_Integral_Int64_7`の生成された本体は、`idris2rc2_div_Int64(var_0, opBox_66)`を直接呼んでおり、後続の`idris2rc2_drop`の呼び出しはない(手で確認した)。これは、消費型プリミティブの契約とコンパイラ側のスキップが、`Int64`についてエンドツーエンドで正しくつながっていることの証拠である。Cの名前が同一の`IntType`についても同様に言える。`idris2rc2_mod_Bits64`/`div_Bits64`についても、同じパターンを個別に確認した。どちらも`rc2/tests/build/Test49IntegerOpReuse_rc2.c`の877行と937行に、後続のdropなしで存在する。
@@ -219,7 +219,7 @@ isReuseConsumingOp _ = False
 - `rc2/src/Compiler/RC2/Emit/Util.idr`: `isReuseConsumingOp`。拡張による`Int64Type`/`Bits64Type`/`DoubleType`のケースと、二重dropのバグの修正で追加した、対応する`IntType`のケースを含む。
 - `rc2/src/Compiler/RC2/Emit.idr`: `emitRC (ROp ...)`の、`isReuseConsumingOp`で制御される2回の`removeVars`のスキップ。
 - `rc2/tests/Test49IntegerOpReuse.idr`: `Integer`の仕組みと、同じファイルの末尾に統合した`Int64`/`Bits64`/`Double`の拡張の、両方の回帰テスト。
-- 変更していないことを明示するもの: `rc2/src/Compiler/RC2/RCExp.idr`(`ROp`自身の形)、`rc2/src/Compiler/RC2/RC.idr`(`annotate`の`ROp`のケース)、`rc2/src/Compiler/RC2/Reuse.idr`(コンストラクタ再利用専用で、無関係)。「何を変える必要がなかったか」が、この文書の要点であるため、ここで明記している。
+- 変更していないことを明示するもの: `rc2/src/Compiler/RC2/RCExp.idr`(`ROp`自身の形)、`rc2/src/Compiler/RC2/RC.idr`(`annotate`の`ROp`のケース)、`rc2/src/Compiler/RC2/Opts/Reuse.idr`(コンストラクタ再利用専用で、無関係)。「何を変える必要がなかったか」が、この文書の要点であるため、ここで明記している。
 
 ## 消費型として扱う演算(`isReuseConsumingOp`)
 

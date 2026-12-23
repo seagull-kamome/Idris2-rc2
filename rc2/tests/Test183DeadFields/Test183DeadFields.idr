@@ -1,6 +1,6 @@
 module Main
 
--- Compiler.RC2.DeadFields (rc2/doc/dead-fields.md): a result taken apart at once, some fields
+-- Compiler.RC2.Opts.DeadFields (rc2/doc/dead-fields.md): a result taken apart at once, some fields
 -- unread, comes from a copy that does not make them. myLTE's copy makes no proof and is a loop;
 -- stats's copy does not count; the field noisy leaves out is made by an IO action, which still runs;
 -- a field naming a CAF that prints is not left out.

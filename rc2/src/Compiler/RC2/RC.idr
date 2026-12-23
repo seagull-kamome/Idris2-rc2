@@ -285,7 +285,7 @@ mutual
         bodyRC <- normalize (bindName x i fr) body
         pure $ RLet fc i rep valRC bodyRC
     normalize fr (NmCon fc n ci tag args) =
-        -- reuseFrom is always Nothing here -- Compiler.RC2.Reuse fills
+        -- reuseFrom is always Nothing here -- Compiler.RC2.Opts.Reuse fills
         -- it in as its own dedicated pass, after Phase 1 and 2 are both
         -- done (see RCExp.idr's own doc comment on RCon).
         bindMany fr args (\locs => pure $ RCon fc n ci tag locs Nothing)
@@ -722,7 +722,7 @@ mutual
         -- assumed unreachable).
         dropDeadLet fc natives _ _ _ body = body
     annotate natives owned (RCon fc n ci tag args _) =
-        -- reuseFrom stays Nothing -- Compiler.RC2.Reuse decides that in
+        -- reuseFrom stays Nothing -- Compiler.RC2.Opts.Reuse decides that in
         -- its own pass, after annotate is completely done (it needs the
         -- final RDrop lists this function produces, see its own module
         -- note).
@@ -794,18 +794,18 @@ mutual
     annotate natives owned (RDup fc v extra body) = RDup fc v extra <$> annotate natives owned body
     annotate natives owned (RDrop fc vars body) = RDrop fc vars <$> annotate natives owned body
     annotate natives owned (RFree fc v body) = RFree fc v <$> annotate natives owned body
-    -- Never actually produced until Compiler.RC2.Reuse runs, which is
+    -- Never actually produced until Compiler.RC2.Opts.Reuse runs, which is
     -- strictly after annotate is done with the whole definition -- kept
     -- total (as a plain pass-through) rather than assuming that can
     -- never change.
     annotate natives owned (RReleaseReuse fc v body) = RReleaseReuse fc v <$> annotate natives owned body
-    -- Never actually produced until Compiler.RC2.Reuse runs, which is
+    -- Never actually produced until Compiler.RC2.Opts.Reuse runs, which is
     -- strictly after annotate is done with the whole definition (see
     -- RReuseOffer's own doc comment) -- kept total (as a plain
     -- pass-through), same reasoning as RReleaseReuse just above.
     annotate natives owned (RReuseOffer fc sc dupOnShared dropOnUnique body) =
         RReuseOffer fc sc dupOnShared dropOnUnique <$> annotate natives owned body
-    -- Never actually produced until Compiler.RC2.Loop runs, which is
+    -- Never actually produced until Compiler.RC2.Opts.Loop runs, which is
     -- strictly after annotate is done with the whole definition (it
     -- rewrites already-annotated RAppName nodes in tail position, see
     -- RLoop's own doc comment) -- kept total (as a plain pass-through),
@@ -813,23 +813,23 @@ mutual
     annotate natives owned (RLoop {sameLen} fc loopParams initial prologueDrop body) =
         RLoop fc loopParams initial prologueDrop <$> annotate natives owned body
     annotate natives owned e@(RLoopContinue _ _ _) = pure e
-    -- Never actually produced until Compiler.RC2.DualABI runs, which is
+    -- Never actually produced until Compiler.RC2.Opts.DualABI runs, which is
     -- strictly after annotate is done with the whole definition (and
-    -- after Compiler.RC2.Loop too, see RAppNameRep's own doc comment)
+    -- after Compiler.RC2.Opts.Loop too, see RAppNameRep's own doc comment)
     -- -- kept total (as a plain pass-through), same reasoning as
     -- RReleaseReuse above.
     annotate natives owned e@(RAppNameRep _ _ _ _ _ _) = pure e
-    -- Never actually produced until Compiler.RC2.DualABI's own later
+    -- Never actually produced until Compiler.RC2.Opts.DualABI's own later
     -- FFI-inline pass runs (Stage 5, strictly after Stage 4's own
     -- RAppNameRep rewrite -- see RAppFFIInline's own doc comment in
     -- RCExp.idr) -- kept total (as a plain pass-through), same
     -- reasoning as RAppNameRep just above.
     annotate natives owned e@(RAppFFIInline _ _ _ _ _ _) = pure e
-    -- Only produced by Compiler.RC2.DualABI (doc/struct-return.md), same
+    -- Only produced by Compiler.RC2.Opts.DualABI (doc/struct-return.md), same
     -- reasoning as RAppNameRep above.
     annotate natives owned e@(RRetPack _ _ _ _) = pure e
     annotate natives owned e@(RStackCon _ _ _ _ _) = pure e
-    -- Made by Compiler.RC2.JoinPoints, the last pass: kept total, as RAppNameRep above.
+    -- Made by Compiler.RC2.Opts.JoinPoints, the last pass: kept total, as RAppNameRep above.
     annotate natives owned e@(RJoin {}) = pure e
     annotate natives owned e@(RJump {}) = pure e
     -- RMemoize only ever wraps a whole top-level 0-argument definition's
@@ -855,7 +855,7 @@ mutual
         let ownedWithArgs = union (fromList (RCLoc <$> args) `difference` natives)
                                    (if erased then delete sc owned else owned)
         bodyRC <- branchBody natives ownedWithArgs body
-        -- No RReuseOffer here yet -- Compiler.RC2.Reuse decides that
+        -- No RReuseOffer here yet -- Compiler.RC2.Opts.Reuse decides that
         -- afterward, using the RDrop list this produces (see its own
         -- module note).
         pure $ MkRConAlt name ci tag args bodyRC

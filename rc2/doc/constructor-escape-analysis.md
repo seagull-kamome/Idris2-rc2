@@ -13,14 +13,14 @@ that same function never needed a heap cell. The cell is allocated,
 its tag and fields are written, `case` reads them straight back, and
 the cell is dropped (or offered for reuse) -- all within a few lines of
 IR. rc2 currently removes this only when every field is a compile-time
-constant (`Compiler.RC2.ConstFold`'s `RConCase` scrutinee resolution,
+constant (`Compiler.RC2.Opts.ConstFold`'s `RConCase` scrutinee resolution,
 `rc2/doc/const-caf-fold.md`). A constructor holding any variable field
 is left as is.
 
 Upstream Idris2 folds a `case` on a known constructor at the `CExp`
 level, before rc2 sees the program. The shapes below are created
-afterwards, by rc2's own inlining (`Compiler.RC2.InlineCExp`,
-`Compiler.RC2.LateInline`) and ANF conversion, so upstream's fold never
+afterwards, by rc2's own inlining (`Compiler.RC2.Opts.InlineCExp`,
+`Compiler.RC2.Opts.LateInline`) and ANF conversion, so upstream's fold never
 sees them.
 
 This is not about constructors returned to a *caller* and matched
@@ -68,7 +68,7 @@ chain one level up. Each bind's inner `case` propagates `Left e` as
 `con Left [e]` and finishes with `con Right [...]` on success, and the
 outer `case` immediately takes the value apart again. In the dump,
 the TTC decoder that builds a `Core.Context.MkTransform` out of five
-successive `fromBuf` calls is a clear example. `Compiler.RC2.InlineCExp`'s case-of-case collapse
+successive `fromBuf` calls is a clear example. `Compiler.RC2.Opts.InlineCExp`'s case-of-case collapse
 (`tryCaseOfCase`, `rc2/doc/inlining.md`) doesn't fire on these. It
 requires *every* inner arm to be constructor-headed, and the success
 arm's head is a `let`/`case` chain that only *ends* in a constructor.
@@ -165,7 +165,7 @@ definition on every round (five on idris2-lsp), and the `useInfo` walk
 per definition per round took ConstFold from 0.78s to 2.29s. Later
 rounds only substitute newly-constant CAFs, which seldom leaves a
 constructor newly non-escaping, so they skip it: 1.20s. The clones
-`Compiler.RC2.SpecClosure` folds (closure specialization and, through
+`Compiler.RC2.Opts.SpecClosure` folds (closure specialization and, through
 `foldConstDefWith`, SpecConstCon) always get it. `--directive
 noknowncon` turns it off in the fixpoint for A/B comparison.
 
@@ -196,7 +196,7 @@ the fold, and only the box with it.
 
 ## Rewrite B: pushing the consumer into the producer's tails -- implemented
 
-`Compiler.RC2.PushCon`, a stage of its own right after ConstFold
+`Compiler.RC2.Opts.PushCon`, a stage of its own right after ConstFold
 (`--directive nopushcon` to disable). For `RLet v value (RConCase v
 alts def)` (or `RConstCase`) where the `case` is the whole body, `v`
 is read nowhere in the alts, and `value` has at least two tails:
@@ -272,7 +272,7 @@ position of the enclosing `value`, already rewritten.
 A pushed tail's constructor is never built. Whether that removes a
 `malloc` depends on what building it cost:
 
-- **The constructor's cell.** If `Compiler.RC2.Reuse` would have built
+- **The constructor's cell.** If `Compiler.RC2.Opts.Reuse` would have built
   it in a cell just freed by the inner `case` (`Left e` re-wrapped from
   the `Left e` it matched), there was no `malloc` to save. The cell is
   now freed instead of recycled. Only a freshly allocated one is
@@ -322,7 +322,7 @@ the more valuable half.
 | where | what | why there |
 |---|---|---|
 | inside `ConstFold` (first fixpoint round only, plus the clones SpecClosure folds) | rewrite A (implemented) | Cheap: extra maps in the existing walk, plus one use walk per definition. Removes most of shape A before SpecClosure, SpecConstCon and RC annotation ever see it, so they process less. |
-| `Compiler.RC2.PushCon`, right after `ConstFold`, before `SpecClosure` (`nopushcon` to disable) | rewrite B (implemented), then a `foldConstDef` over each changed definition | Needs `Core` for fresh ids. Folding the result once more lets rewrite A and the constant folds act on the fields B just exposed. |
+| `Compiler.RC2.Opts.PushCon`, right after `ConstFold`, before `SpecClosure` (`nopushcon` to disable) | rewrite B (implemented), then a `foldConstDef` over each changed definition | Needs `Core` for fresh ids. Folding the result once more lets rewrite A and the constant folds act on the fields B just exposed. |
 | after `LateInline` (`latepushcon`, implemented, off by default) | an RC-aware version of A/B for what LateInline creates: 166 shape-A sites, and about half of the 1,625 shape-B ones | See below. |
 
 Doing the bulk pre-RC, then a separate cleanup after LateInline, is
@@ -369,7 +369,7 @@ reach. Two ways were considered:
   until `Loop` converts them. Of the definitions it removes from
   idris2-lsp (about 11,800), about 1,700 contain a loop.
 
-(2) is implemented, as `Compiler.RC2.InlineCExp`'s Criterion B
+(2) is implemented, as `Compiler.RC2.Opts.InlineCExp`'s Criterion B
 (`inlining.md`, "Criterion B at `Lifted`"). Two findings came with it.
 
 **Criterion A duplicated arguments.** Splicing substituted argument

@@ -4,7 +4,7 @@ A constructor whose fields are all -- recursively -- compile-time
 constants (`[1,2,3,4,5]`, `Just 42`, a CAF's whole body) was, before
 this pass, rebuilt as a fresh heap allocation on every evaluation:
 `Main.constList` allocated five `Cons` cells every single time it was
-read, even though the value never varies. `Compiler.RC2.ConstFold`
+read, even though the value never varies. `Compiler.RC2.Opts.ConstFold`
 already folded arithmetic/comparisons/case-of-constant, but never
 `RCon` itself. This document covers the design (`RCLocal`'s new
 `RCConstCon` case, folded and staged as an immortal file-scope
@@ -22,11 +22,11 @@ made the fold silently inert, one a real memory leak.
 RCConstCon : Name -> ConInfo -> (tag : Maybe Int) -> List RCLocal -> RCLocal
 ```
 
-Invariant (upheld solely by `Compiler.RC2.ConstFold`, the only
+Invariant (upheld solely by `Compiler.RC2.Opts.ConstFold`, the only
 producer): every element of `args` is itself one of these five
 constant forms, recursively -- never a bare `RCLoc`.
 
-### Folding (`Compiler.RC2.ConstFold`)
+### Folding (`Compiler.RC2.Opts.ConstFold`)
 
 `foldConst` now folds `RCon` the same way it already folded
 arithmetic into `RPrimVal`: if every field resolves -- directly, or
@@ -41,7 +41,7 @@ variable.
 Two design points worth being explicit about:
 
 - **`reuseFrom` construction is never folded.** A `RCon` already
-  claiming a reuse reservation (`Compiler.RC2.Reuse` runs after
+  claiming a reuse reservation (`Compiler.RC2.Opts.Reuse` runs after
   Phase 1/2, so this can't actually happen pre-Phase-2, but the
   pattern match only matches `reuseFrom = Nothing` regardless) stays
   dynamic -- folding it would make the reservation meaningless.
@@ -105,8 +105,8 @@ itself (deciding whether a use needs a dup at all, deciding
 `ROp`/etc.'s own `postDrop` list) -- these needed an explicit
 `RCConstCon` case alongside their existing `RCConst`/`RCNull`/
 `RCEmptyCon` ones, same reasoning: an immortal value never needs
-tracking as an owned/borrowed variable would. `Compiler.RC2.Sink`/
-`Compiler.RC2.DualABI`'s own parallel `localRepIn` helpers needed the
+tracking as an owned/borrowed variable would. `Compiler.RC2.Opts.Sink`/
+`Compiler.RC2.Opts.DualABI`'s own parallel `localRepIn` helpers needed the
 same one-line addition (always `RBoxed`, same as `RCEmptyCon`).
 
 ## Bugs found
@@ -220,7 +220,7 @@ before that later extension landed):
   reference (or whatever it already was), so a case over a
   known-constant scrutinee still compiles to a real runtime dispatch
   instead of folding away entirely. `RCon`'s own `emitRC` case, and
-  `Compiler.RC2.Reuse`'s reservation logic, both still only understand
+  `Compiler.RC2.Opts.Reuse`'s reservation logic, both still only understand
   a scrutinee as a real heap `RCLoc` -- resolving `sc` here would need
   those consumers taught to handle a `RCConstCon` scrutinee too, out
   of scope for this pass.
@@ -231,7 +231,7 @@ before that later extension landed):
   case, `Eq`/`Ord`/`Show` instances (all three needed a `covering`
   annotation once a self-referential-through-`List` constructor
   entered the totality checker's reach -- see the instance headers).
-- `rc2/src/Compiler/RC2/ConstFold.idr` -- the fold itself (`RLet`'s
+- `rc2/src/Compiler/RC2/Opts/ConstFold.idr` -- the fold itself (`RLet`'s
   extended `case value' of`, the standalone `RCon` case, the
   `RAppName`/etc. operand-resolution cases), `asConstLocal`'s `BI`
   exclusion.
@@ -244,7 +244,7 @@ before that later extension landed):
 - `rc2/src/Compiler/RC2/RC.idr` -- `annotate`'s own `splitBorrows`/
   `dropIfLastUse`/`isBoxedOperand`/`(RV fc v)` cases, extended to
   treat `RCConstCon` as immortal (never needs a dup/drop tracked).
-- `rc2/src/Compiler/RC2/Sink.idr`, `rc2/src/Compiler/RC2/DualABI.idr`
+- `rc2/src/Compiler/RC2/Opts/Sink.idr`, `rc2/src/Compiler/RC2/Opts/DualABI.idr`
   -- `localRepIn`'s own `RCConstCon` case (always `RBoxed`).
 - `rc2/support/rc2/idris2rc2_datatypes.h` -- `IDRIS2RC2_Constructor`'s layout
   (referenced, not modified) and `IDRIS2RC2_STOCKVAL`/
@@ -279,7 +279,7 @@ before that later extension landed):
    don't assume a leak found while extending this pass is pre-existing
    without checking.
 4. If ever resolving `RConCase`/`RConstCase`'s own `sc` against `env`
-   (lifting the scope limitation above): `Compiler.RC2.Reuse` and
+   (lifting the scope limitation above): `Compiler.RC2.Opts.Reuse` and
    `Emit.idr`'s `emitConCaseInto`/`emitConstCaseInto` both currently
    assume a scrutinee is a real heap `RCLoc` -- audit both before
    loosening this, not just the fold itself.

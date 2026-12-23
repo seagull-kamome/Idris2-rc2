@@ -3,7 +3,7 @@ module Test87SpecConstCon.ConstConForwarding
 import System
 
 -- Transitive constant-constructor specialization
--- (`Compiler.RC2.SpecClosure.applySpecConstCon`, see
+-- (`Compiler.RC2.Opts.SpecClosure.applySpecConstCon`, see
 -- `doc/constant-constructor-specialization.md`, "Transitive
 -- specialisation"): a dictionary parameter that is only handed on to
 -- another function's dictionary parameter -- a *forwarding site* --

@@ -36,15 +36,15 @@ every non-disabled `toRCDefs` stage has run -- it's the exact `defs`
 
 ```
 Lifted (Compiler.LambdaLift)
-  -> Compiler.RC2.InlineCExp      (whole-program inlining, before lambda lifting)
+  -> Compiler.RC2.Opts.InlineCExp      (whole-program inlining, before lambda lifting)
   -> Compiler.RC2.RC.normalize    (Phase 1: ANF-style, native type inference)
   -> Compiler.RC2.RC.annotate     (Phase 2: ownership -- RDup/RDrop/RFree)
-  -> Compiler.RC2.Reuse           (constructor-reuse-in-place)
-  -> Compiler.RC2.ConAltNative    (native-shadow field caching)
-  -> Compiler.RC2.MutualLoop      (mutual tail recursion -> merged function)
-  -> Compiler.RC2.Loop            (self-tail-call -> RLoop/RLoopContinue)
-  -> Compiler.RC2.Sink            (branch-local sinking, see doc/branch-sinking.md)
-  -> Compiler.RC2.DualABI         (worker/wrapper synthesis, call-site rewrite)
+  -> Compiler.RC2.Opts.Reuse           (constructor-reuse-in-place)
+  -> Compiler.RC2.Opts.ConAltNative    (native-shadow field caching)
+  -> Compiler.RC2.Opts.MutualLoop      (mutual tail recursion -> merged function)
+  -> Compiler.RC2.Opts.Loop            (self-tail-call -> RLoop/RLoopContinue)
+  -> Compiler.RC2.Opts.Sink            (branch-local sinking, see doc/branch-sinking.md)
+  -> Compiler.RC2.Opts.DualABI         (worker/wrapper synthesis, call-site rewrite)
   -> [ .rcexpr dumped here ]
   -> Compiler.RC2.Emit            (purely mechanical RCExp -> C)
 ```
@@ -123,7 +123,7 @@ and it's worth memorizing since it's everywhere:
 | Syntax | Constructor | Meaning |
 |---|---|---|
 | `v0`, `v1`, `v42`, ... | `RCLoc n` | An ordinary local: a function parameter or something bound by a `let`/pattern match/loop param, identified by a compiler-allocated integer. **IDs are not stable across passes or across a definition's own args vs. body** -- a loop's native shadow gets a *fresh* id distinct from the original parameter's own (see section 8); don't read anything into the specific numbers beyond "same number = same value here." |
-| `[__]` | `RCNull` | A literal C `NULL`. Two distinct sources: a nullary-constructor value (`Nil`/`Nothing`/`Z`/`MkUnit` -- these need no heap allocation at all, matched by NULL-vs-non-NULL); or `Compiler.RC2.MutualLoop`'s own arity-padding for a smaller-arity group member's unused trailing slot. |
+| `[__]` | `RCNull` | A literal C `NULL`. Two distinct sources: a nullary-constructor value (`Nil`/`Nothing`/`Z`/`MkUnit` -- these need no heap allocation at all, matched by NULL-vs-non-NULL); or `Compiler.RC2.Opts.MutualLoop`'s own arity-padding for a smaller-arity group member's unused trailing slot. |
 | `[erased]` | `RCErased` | A value the program never looks at (an erased argument or field). Emitted as C `NULL`; its own constructor so a pass can tell it from `[__]`. |
 | `[world]` | `RCWorld` | The `%World` token threaded through IO-primitive calls. Emitted as C `NULL`. |
 | `#0`, `#1:B8`, `#"hello"`, `#'x'`, ... | `RCConst c` | A native-eligible-or-cheap literal inlined directly (see "Literal types" below for the `:B8` suffix), no `var_N`, no let-binding, no dup/drop -- see `doc/native-type-inference.md`'s "`RCLocal.RCConst`" section for exactly which constants qualify. |
@@ -209,7 +209,7 @@ breath).
 
 A `dup vN` right before an `op`/`extprim`/`cmp`/call that lists `vN` in
 its own `postDrop` is `+1`, read, `-1` on a node that only reads. The
-final IR no longer contains such pairs: `Compiler.RC2.DupMerge`
+final IR no longer contains such pairs: `Compiler.RC2.Opts.DupMerge`
 (`cancelRun`) cancels them, judging the whole leading run of dups
 against the node's original `postDrop`, with `min (extra + 1, entries)`
 cancelled per local. Two kinds of node keep their `dup`: an Integer/
@@ -223,7 +223,7 @@ same pass renames an alias `let x = w; drop [x]` (an inlined
 to `drop [w]` when `w` is a boxed local.
 
 A run of `dup`/`drop` right in front of a `case` is moved into the arms by
-`Compiler.RC2.PushDown` when an arm opens with the `drop` of a local the run
+`Compiler.RC2.Opts.PushDown` when an arm opens with the `drop` of a local the run
 `dup`s (`doc/pushdown.md`), so a nested pattern reads `case f of ... -> dup g;
 drop [parent]` rather than `dup f; drop [parent]; case f of ... -> dup g; drop [f]`.
 
@@ -257,7 +257,7 @@ targets a `{rc2_mutualLoop:N}` merged function it isn't itself part of
 via the ordinary closure/`call` path) was **not** converted -- it still
 goes through the generic closure-build-and-trampoline path. Comparing
 "does this def's body start with `loop`" before/after a change to
-`Compiler.RC2.Loop`/`Compiler.RC2.MutualLoop` is the fastest way to
+`Compiler.RC2.Opts.Loop`/`Compiler.RC2.Opts.MutualLoop` is the fastest way to
 confirm a specific recursive function is or isn't hitting the
 optimization at all, before ever looking at generated C.
 
@@ -315,7 +315,7 @@ single-field constructor -- this specific mechanism does *not* reach).
 ## 8.5. Reading elided (loop-invariant) params
 
 `loop`'s own param list is not guaranteed to have one entry per the
-enclosing function's own top-level argument. `Compiler.RC2.Loop`'s
+enclosing function's own top-level argument. `Compiler.RC2.Opts.Loop`'s
 `applyLoop` checks, for every parameter, whether *every* `continue
 loop` in the body supplies it completely unchanged (the exact same
 local, not merely an equal-looking recomputation) -- one that does is
@@ -332,8 +332,8 @@ shadow-eligible:
   as before this pass ever ran.
 - **Native-shadow-eligible**: hoisted into a one-time `let`+`drop` pair
   immediately *outside* the `loop`, reusing the exact same idiom
-  section 9's `Compiler.RC2.ConAltNative` example below uses for
-  caching a destructured field's own native read (`Compiler.RC2.Loop`'s
+  section 9's `Compiler.RC2.Opts.ConAltNative` example below uses for
+  caching a destructured field's own native read (`Compiler.RC2.Opts.Loop`'s
   own `applyLoop` reuses it verbatim, wrapping the whole loop rather
   than one alt's own body).
 
@@ -410,8 +410,8 @@ including a real double-free this restriction was added to fix).
 
 ## 8.7. Reading sunk (branch-local) expressions
 
-`Compiler.RC2.Sink` (see `doc/branch-sinking.md`) runs right after
-`Compiler.RC2.Loop`, so its own effect shows up in the very same dump:
+`Compiler.RC2.Opts.Sink` (see `doc/branch-sinking.md`) runs right after
+`Compiler.RC2.Opts.Loop`, so its own effect shows up in the very same dump:
 a `let` that used to sit directly above a `case`/`cmp` -- read on only
 one of its arms -- moves *inside* that one arm instead, and the other
 arm's own now-unnecessary `drop [...]` for it disappears. Exactly the
@@ -503,8 +503,8 @@ looping, exactly as uniform as a same-member transition would be. This
 is the concrete shape `TODO.md`'s "Mutual tail recursion loop
 conversion" section describes: from the merged function's own point of
 view every transition, self- or cross-member, is just an ordinary
-self-tail-call, so `Compiler.RC2.Loop` (which runs immediately after
-`Compiler.RC2.MutualLoop`) converts it with zero special-casing.
+self-tail-call, so `Compiler.RC2.Opts.Loop` (which runs immediately after
+`Compiler.RC2.Opts.MutualLoop`) converts it with zero special-casing.
 
 ### Comparison/branch fusion (`Prelude.EqOrd.==` on `Char`)
 
@@ -566,7 +566,7 @@ since `Integer` is never native-eligible): `let v2 : Boxed = op
 ## 12. Checking it mechanically: `tools/rcexpr-lint`
 
 Section 6's manual walk-every-path technique works, but is slow and
-easy to get wrong by hand (a `Compiler.RC2.Sink` use-after-free this
+easy to get wrong by hand (a `Compiler.RC2.Opts.Sink` use-after-free this
 same technique once found took hours of dump-tracing before the actual
 bug was pinned down). `tools/rcexpr-lint` automates the "is this a
 leak/use-after-free?" check: parses a `.rcexpr` file (`Language.

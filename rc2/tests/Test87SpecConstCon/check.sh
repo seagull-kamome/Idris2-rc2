@@ -7,7 +7,7 @@ name="$2"
 pass() { echo "PASS  $name ($1)"; }
 fail() { echo "FAIL  $name ($1)"; }
 
-# The suite's only exercise of Compiler.RC2.SpecClosure's constant-
+# The suite's only exercise of Compiler.RC2.Opts.SpecClosure's constant-
 # constructor specialization (doc/constant-constructor-specialization.md).
 # Invisible to an output diff -- dispatching a method through
 # idris2rc2_applyClosure and calling it directly print the same thing.

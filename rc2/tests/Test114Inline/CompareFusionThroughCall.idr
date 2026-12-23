@@ -22,7 +22,7 @@ module Test114Inline.CompareFusionThroughCall
 --   - `step`'s own worker parameter, previously stuck `Boxed` (nothing
 --     inside its own body read it in a native context, since the
 --     comparison was an opaque call), is now itself native-shadowed
---     (`Native Int`) -- `Compiler.RC2.Loop`/`DualABI`'s own native-type
+--     (`Native Int`) -- `Compiler.RC2.Opts.Loop`/`DualABI`'s own native-type
 --     inference sees straight through to the fused comparison now that
 --     there's no call boundary in the way.
 --

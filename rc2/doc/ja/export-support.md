@@ -15,7 +15,7 @@ Idris2の`%export "lang:exportedCName"`プラグマは、`%foreign`と同じ形�
 3. 結果をトランポリンで評価する。
 4. 評価結果をネイティブなCの値に戻す。
 
-`%foreign`側のFFIワーカー合成 (`Compiler.RC2.DualABI`のStage 3c) も、すでにBoxedとネイティブの境界を同じように扱っている。違いは向きだけで、`%export`ではネイティブ側からBoxed側を呼ぶのに対し、`%foreign`ではBoxed側からネイティブ側を呼ぶ。
+`%foreign`側のFFIワーカー合成 (`Compiler.RC2.Opts.DualABI`のStage 3c) も、すでにBoxedとネイティブの境界を同じように扱っている。違いは向きだけで、`%export`ではネイティブ側からBoxed側を呼ぶのに対し、`%foreign`ではBoxed側からネイティブ側を呼ぶ。
 
 認識する`%export`のタグは`"RC2:..."`、`"RefC:..."`、`"C:..."`である。これは`%foreign`が複数バックエンド向けのタグに使っているのと同じ`getCompileDataWith`のフィルタ一覧である。そのため、他のバックエンド向けに、あるいはバックエンドを限定せずに書かれた`%export "RefC:..."`や`%export "C:..."`の宣言も、rc2でそのまま動く。
 
@@ -155,7 +155,7 @@ GCPtr, Integer, String, or struct (Struct) arguments
 
 `Struct "name" [...]`型のエクスポートも、別の仕組みではなく同じ仕組みで扱う。`Emit.Util`の`cTypeOfCFType`/`extractValue`/`packCFType`は、いずれも`CFStruct`のケースを`CFPtr`のケースとそのまま同じにしてある。
 
-`%foreign`の構造体サポートから引き継ぐ注意点が1つある。構造体のCのtypedefは、同じ構造体名を使う`%foreign`宣言がプログラム中に実際に残っているときにだけ出力される (`Compiler.RC2.Emit`の`StructDefs`)。`%export`から構造体を参照するだけでは、typedefは残らない。`Test59Export.idr`がこの対処の実例である。`getXExport`/`scalePoint`の2つのエクスポートだけが、`"test_point"`構造体を型の上で必要とする。それでもこのファイルは、同じ構造体について宣言した`%foreign`の`prim__makePoint`/`prim__freePoint`の組を残し、`main`から参照している。これは`Compiler.RC2.DeadCode.pruneDeadDefs`がこの組を削除して、構造体のtypedefまでエクスポートの足元から消してしまうのを防ぐためだけである。
+`%foreign`の構造体サポートから引き継ぐ注意点が1つある。構造体のCのtypedefは、同じ構造体名を使う`%foreign`宣言がプログラム中に実際に残っているときにだけ出力される (`Compiler.RC2.Emit`の`StructDefs`)。`%export`から構造体を参照するだけでは、typedefは残らない。`Test59Export.idr`がこの対処の実例である。`getXExport`/`scalePoint`の2つのエクスポートだけが、`"test_point"`構造体を型の上で必要とする。それでもこのファイルは、同じ構造体について宣言した`%foreign`の`prim__makePoint`/`prim__freePoint`の組を残し、`main`から参照している。これは`Compiler.RC2.Opts.DeadCode.pruneDeadDefs`がこの組を削除して、構造体のtypedefまでエクスポートの足元から消してしまうのを防ぐためだけである。
 
 ### GCPtr/GCAnyPtr: 引数の位置のみ
 
@@ -319,7 +319,7 @@ dropは無条件に行う。`CFChar`/`CFInt8`/.../`CFUnsigned32`の値は実際�
 
 ## DeadCodeでの生存
 
-`%export`した名前は、プログラムのほかの部分から呼ばれているかどうかにかかわらず、`Compiler.RC2.DeadCode.pruneDeadDefs`が決して削除してはならないルートである。`Compiler.RC2.RC2.compileExpr`の`roots`リストには、`exported cdata`の名前がすでに含まれていた。この機能が実際にリストへ値を入れる前から、そうなっていたのは、この目的のためである (それまでは、実際には常に`[]`だった)。
+`%export`した名前は、プログラムのほかの部分から呼ばれているかどうかにかかわらず、`Compiler.RC2.Opts.DeadCode.pruneDeadDefs`が決して削除してはならないルートである。`Compiler.RC2.RC2.compileExpr`の`roots`リストには、`exported cdata`の名前がすでに含まれていた。この機能が実際にリストへ値を入れる前から、そうなっていたのは、この目的のためである (それまでは、実際には常に`[]`だった)。
 
 この機能を実際に配線したときに、実バグが1件見つかったので修正した。`Compiler.Common.getExports`は、各エクスポート名を`toFullNames`ではなく`resolved`で解決する。そのため`exported cdata`の`Name`は`Resolved` (コンテキストのインデックス) 形式になる。一方、`pruneDeadDefs`が走査する`RCDef`パイプラインのエントリは、すべて完全名をキーとしている。`Name`の等価性は構造的に比較されるので、`Resolved`形式のルートは、どのエントリとも決して一致しない。現在の`roots`は、自前で名前を導出し直して誤った結果を得る代わりに、`validateExport`が`getFullName`で解決した名前を再利用している。
 

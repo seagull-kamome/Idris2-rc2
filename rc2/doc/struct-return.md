@@ -208,7 +208,7 @@ dumps.
 ## Pipeline placement: a new DualABI stage
 
 Struct return is another worker/wrapper split, so it belongs in
-`Compiler.RC2.DualABI` and reuses its machinery:
+`Compiler.RC2.Opts.DualABI` and reuses its machinery:
 
 - **Eligibility** (read-only, like DualABI's Stage 2): the greatest
   fixpoint above, over the post-`Loop` defs DualABI already sees. A tail
@@ -340,7 +340,7 @@ longer allocate a closure each.
    typedef, and compute eligibility, printed by `--directive
    dumpdualabi`. Check it against the scratchpad tool's figures on
    idris2-lsp. No code changes behaviour. Done: `structReturnEligible` in
-   `Compiler.RC2.DualABI`; each line of the `.dualabi` dump ends in
+   `Compiler.RC2.Opts.DualABI`; each line of the `.dualabi` dump ends in
    ` ret1` for an eligible function, after a count line. On idris2-lsp
    it accepts 8,005 functions. The scratchpad tool's 8,039 differs mainly
    because it keys functions by their printed name, and distinct

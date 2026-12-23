@@ -7,7 +7,7 @@ own closure-argument `apply` to a direct named `call`, without
 necessarily inlining the target's body). It also records a full
 investigation of whether upstream Idris2's own `%spec` mechanism could
 provide this for free, and why it can't for the concrete case that
-motivated it. **Status: implemented, as `Compiler.RC2.SpecClosure`**
+motivated it. **Status: implemented, as `Compiler.RC2.Opts.SpecClosure`**
 (disable with `--directive nospecclosure`) -- see "Implementation
 notes" below for exactly what shipped, where it deviates from the
 paper design this document otherwise still describes accurately, and
@@ -24,7 +24,7 @@ go [] _ = pure ()
 go (x::xs) f = f x >> go xs f
 ```
 
-`--directive dumprcexpr` confirms `Compiler.RC2.Loop` correctly turns
+`--directive dumprcexpr` confirms `Compiler.RC2.Opts.Loop` correctly turns
 this into a real `RLoop`, and confirms `go` is the actual driver behind
 both the `write` and `read` phases of `benchmarkHashMap` -- the two
 phases this project's own profiling (`rc2/BENCHMARKS.md`) already found
@@ -111,7 +111,7 @@ reach `go`'s own call sites at all.
 
 Given `%spec` can't reach the motivating case (closedness) and has no
 profitability gate even where it can fire, this section designs an
-rc2-side mechanism operating on `RCExp` after the point `Compiler.RC2.ConstFold`
+rc2-side mechanism operating on `RCExp` after the point `Compiler.RC2.Opts.ConstFold`
 already runs, reusing the same "is this closure argument a compile-time
 constant" detection `RCConstPartial` (`rc2/doc/const-closure-fold.md`)
 already provides -- which captures exactly the "code pointer invariant,
@@ -146,7 +146,7 @@ share it, bounding the total number of clones to the number of
 - Clone `g`'s own body, rewriting every `apply` of the specialized
   parameter into a direct `call target [...]` (with `target`'s own
   captured/free arguments threaded through as extra parameters on the
-  clone, the same shape `Compiler.RC2.InlineCExp`'s own existing splicing
+  clone, the same shape `Compiler.RC2.Opts.InlineCExp`'s own existing splicing
   machinery already handles for an ordinary call-free callee).
 - Re-run `ConstFold`/`InlineCExp` on *just this clone* (not the whole
   program again) to let any further folding this direct call newly
@@ -189,7 +189,7 @@ pipeline stage. This design instead transforms *speculatively* first
 and decides based on the *result* -- a "try, then keep or discard"
 shape with no existing precedent in `Compiler.RC2`. Not a soundness
 concern (a discarded clone is simply never referenced by anything, so
-it costs nothing at runtime and can be dropped by `Compiler.RC2.DeadCode`
+it costs nothing at runtime and can be dropped by `Compiler.RC2.Opts.DeadCode`
 same as any other unreferenced definition) -- but worth naming
 explicitly as a new kind of pass architecture before building it, not
 a small extension of an existing one.
@@ -198,7 +198,7 @@ a small extension of an existing one.
 
 That document's own "related, larger idea" section considered inlining
 a small loop-only function into an already-looping caller, and found it
-needs genuine nested-loop support (`Compiler.RC2.DualABI`'s
+needs genuine nested-loop support (`Compiler.RC2.Opts.DualABI`'s
 `loopContinueNativeReads` becoming a stack) whenever the specialized-
 and-inlined target itself turns out to be (or contain) a loop. This
 document's own design is deliberately narrower and avoids that
@@ -216,7 +216,7 @@ nodes. **This design needs no nested-loop support at all**, unlike the
 
 ## Implementation notes: what shipped, and where it deviates
 
-`Compiler.RC2.SpecClosure` (own module doc comment has the fuller
+`Compiler.RC2.Opts.SpecClosure` (own module doc comment has the fuller
 version of this) implements Steps 1-3 above essentially as designed,
 running once between `Compiler.RC2.RC2`'s own `foldConstProgram` and
 `insertMemoize`. Two real gaps surfaced during implementation, both
@@ -250,13 +250,13 @@ specialize at all, so neither is optional polish:
   un-cloned `g`.
 
 **Not implemented**: re-running `InlineCExp` on a clone, the other half of
-Step 2. `Compiler.RC2.InlineCExp` is a whole-program `NamedCExp`-to-`NamedCExp`
+Step 2. `Compiler.RC2.Opts.InlineCExp` is a whole-program `NamedCExp`-to-`NamedCExp`
 pass that already ran once, before this pipeline stage, at the
 pre-RCExp level -- re-invoking it on a single already-built RCExp
 clone isn't something its current architecture supports (this is the
 "Open questions" section's own "Where in the pipeline this runs"
 question below, resolved that way). Only
-`Compiler.RC2.ConstFold`'s `foldConstDef` is re-run on a clone here. A
+`Compiler.RC2.Opts.ConstFold`'s `foldConstDef` is re-run on a clone here. A
 `target` that's itself small and call-free is therefore not
 opportunistically inlined into the clone -- it stays a real direct
 call, which is still the win Step 3 checks for, just not the
@@ -554,7 +554,7 @@ the original definitions plus the accepted clones, as today.
 ### Pipeline position: unchanged
 
 `sort`'s comparator is already a constant when SpecClosure runs.
-`Compiler.RC2.InlineCExp` splices `sort` into its caller on the named
+`Compiler.RC2.Opts.InlineCExp` splices `sort` into its caller on the named
 case trees, and ConstFold folds `compare` out of the constant `Ord Int`
 dictionary. A dump with `--directive noearlyinline --directive
 nolateinline` shows `call Data.List.sortBy [#{{csegen:25}:2}/2~closure,
@@ -637,7 +637,7 @@ callers, so none of them is inlined before this pass.
 
 ## Files
 
-- `rc2/src/Compiler/RC2/SpecClosure.idr` -- the actual implementation.
+- `rc2/src/Compiler/RC2/Opts/SpecClosure.idr` -- the actual implementation.
   Its own module doc comment covers everything in "Implementation
   notes" above in more detail, close to the code it describes.
 - `rc2/doc/directives.md` -- `--directive nospecclosure`, this pass's
@@ -651,7 +651,7 @@ callers, so none of them is inlined before this pass.
   handles the non-zero-capture case itself, via `Bound`/`RUnderApp`
   tracing -- `RCConstPartial` alone doesn't cover it, see that
   function's own doc comment).
-- `rc2/src/Compiler/RC2/InlineCExp.idr` -- Criterion A / existing splicing
+- `rc2/src/Compiler/RC2/Opts/InlineCExp.idr` -- Criterion A / existing splicing
   machinery; investigated as a candidate for step 2's own "re-fold"
   half, ultimately not reused (it works on named case trees, pre-RCExp, and
   already ran once by the time this pass runs -- see "Implementation

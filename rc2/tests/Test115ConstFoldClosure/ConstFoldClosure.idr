@@ -3,7 +3,7 @@ module Test115ConstFoldClosure.ConstFoldClosure
 -- Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
 -- Licensed under the BSD 3-Clause License.
 
--- Merged regression suite for Compiler.RC2.ConstFold's closure- and
+-- Merged regression suite for Compiler.RC2.Opts.ConstFold's closure- and
 -- CAF-folding (RCConstPartial / whole-program CafTable / RConCase
 -- scrutinee fold). Eight formerly separate tests, one section each,
 -- every original doc comment kept verbatim. `main` runs all sections
@@ -79,14 +79,14 @@ useGreeter x = greet x ++ " / " ++ loud x ++ " x" ++ show (cnt x)
 -- Section 2: DeadCode survival through a folded dictionary field
 --            (was Test71ConstFoldClosureDeadCodeSurvival)
 -- ============================================================
--- Regression test for Compiler.RC2.DeadCode's own RCLocal-aware fix
+-- Regression test for Compiler.RC2.Opts.DeadCode's own RCLocal-aware fix
 -- (`usedFunctionNamesL`, see DeadCode.idr's own doc comment): once
--- Compiler.RC2.ConstFold folds an interface-dictionary-shaped `RCon`
+-- Compiler.RC2.Opts.ConstFold folds an interface-dictionary-shaped `RCon`
 -- (every field a zero-filled `RUnderApp` closure) into a single
 -- `RCConstCon`, each field's own target function `Name` becomes
 -- invisible to a walker that only inspects `RCExp` nodes -- if
 -- `usedFunctionNamesR` doesn't also look *inside* every `RCLocal` it
--- sees, `Compiler.RC2.DeadCode.pruneDeadDefs` incorrectly treats a
+-- sees, `Compiler.RC2.Opts.DeadCode.pruneDeadDefs` incorrectly treats a
 -- definition reachable *only* through a folded dictionary field as
 -- dead code and drops it, even though the immortal static literal
 -- `Compiler.RC2.EmitUtil` generates for that field still names it by
@@ -147,7 +147,7 @@ useGreeter71 x = greet71 x ++ " / " ++ loud71 x
 --            (was Test72ConstFoldClosureAliasFold)
 -- ============================================================
 -- Regression test for the `RV _ (RCConstPartial {})` arm added to
--- Compiler.RC2.ConstFold's `RLet` value-classification (mirroring the
+-- Compiler.RC2.Opts.ConstFold's `RLet` value-classification (mirroring the
 -- pre-existing `RCConstCon` arm right above it): a `let`-bound alias
 -- of an already-folded closure constant (`let b = a`) must itself
 -- re-enter `env` as the same constant, not just resolve `a`'s own
@@ -201,7 +201,7 @@ sectionAliasFold =
 -- Section 4: folded closure in a call-argument position
 --            (was Test73ConstFoldClosureCallArg)
 -- ============================================================
--- Regression test for `Compiler.RC2.ConstFold`'s `RCConstPartial`
+-- Regression test for `Compiler.RC2.Opts.ConstFold`'s `RCConstPartial`
 -- folding (rc2/doc/const-closure-fold.md) when a zero-filled closure
 -- flows into an ordinary CALL ARGUMENT position, not just a
 -- constructor/dictionary field (Section 1's own shape) -- this is the
@@ -225,7 +225,7 @@ useIt xs = map double xs
 -- Section 5: closure-shaped CAF referenced across a definition boundary
 --            (was Test74ConstFoldCafBoundaryClosure)
 -- ============================================================
--- Regression test for Compiler.RC2.ConstFold's whole-program CAF fold
+-- Regression test for Compiler.RC2.Opts.ConstFold's whole-program CAF fold
 -- (RC2.idr's own `foldConstProgram`): `dict74` is a closure-shaped CAF
 -- (a record whose every field is a zero-filled closure, same shape as
 -- Section 1's own interface dictionary) referenced from a SEPARATE
@@ -262,7 +262,7 @@ useDict74 p x = p.fn2 (p.fn1 x)
 -- Section 6: RConCase scrutinee fold
 --            (was Test75ConstFoldConCaseScrutinee)
 -- ============================================================
--- Regression test for Compiler.RC2.ConstFold's `RConCase` scrutinee
+-- Regression test for Compiler.RC2.Opts.ConstFold's `RConCase` scrutinee
 -- fold (its own module note): `directCase`'s scrutinee `x` is a
 -- known-constant constructor (`RCConstCon`, from the `let` immediately
 -- above it), so the whole `case` -- tag dispatch included -- must fold
@@ -310,7 +310,7 @@ directCase =
 -- `sumFirst 3 chainA` is never actually evaluated (`length args > 100`
 -- is always false with no CLI arguments) -- it exists only to give the
 -- compiler a live, statically-reachable use of the mutually-recursive
--- `chainA`/`chainB` pair, so `Compiler.RC2.DeadCode` can't just prune
+-- `chainA`/`chainB` pair, so `Compiler.RC2.Opts.DeadCode` can't just prune
 -- them away before `ConstFold` even has anything to loop on.
 
 data Chain : Type where
@@ -340,7 +340,7 @@ sumFirst (S k) (More x rest) = x + sumFirst k rest
 -- keeps each hop a real CAF). Each `RAppName fc lazy "Main.cap_" []`
 -- hop only resolves once the CAF one hop further down the chain has
 -- itself already been entered into
--- `Compiler.RC2.ConstFold.CafTable` by a PRIOR whole-program fixpoint
+-- `Compiler.RC2.Opts.ConstFold.CafTable` by a PRIOR whole-program fixpoint
 -- round -- resolving the whole chain therefore needs multiple rounds,
 -- not one. If the iteration cap were off by one (too low to let the
 -- chain fully resolve), `main` would still produce the correct answer
@@ -348,7 +348,7 @@ sumFirst (S k) (More x rest) = x + sumFirst k rest
 -- "Main.capB"`/`"Main.capA"` reference instead of `main` applying a
 -- single folded `RCConstPartial` directly (confirmed by hand: with the
 -- cap actually at 4, `Main.capA`/`capB`/`capC` disappear from the dump
--- entirely, pruned by `Compiler.RC2.DeadCode` once nothing calls them
+-- entirely, pruned by `Compiler.RC2.Opts.DeadCode` once nothing calls them
 -- by name anymore).
 
 -- Two fields, not one -- a single-field record is optimised as a
@@ -376,7 +376,7 @@ capC = capB
 -- Section 9: bare point-free (CSE-hoisted) CAF
 --            (was Test78ConstFoldBareClosureAliasCaf)
 -- ============================================================
--- Regression test for Compiler.RC2.ConstFold's `foldConst` on a BARE
+-- Regression test for Compiler.RC2.Opts.ConstFold's `foldConst` on a BARE
 -- closure-alias CAF: upstream idris2-src's own Compiler.Opts.CSE pass
 -- ("move duplicate expressions introduced during autosearch ... to the
 -- top level") hoists the repeated, resolved `decEq` dictionary

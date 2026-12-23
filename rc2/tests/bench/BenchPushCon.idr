@@ -1,7 +1,7 @@
 module Main
 
 -- A `case` on a value whose own branches end in constructors -- the
--- `Either` bind chain `Compiler.RC2.PushCon` pushes the `case` into
+-- `Either` bind chain `Compiler.RC2.Opts.PushCon` pushes the `case` into
 -- (`doc/constructor-escape-analysis.md`, "Rewrite B").
 --
 -- Once `bindE` is inlined, `score` matches on a nested `case` whose

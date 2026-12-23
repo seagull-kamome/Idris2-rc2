@@ -1,4 +1,4 @@
-# Constructors in the stack frame (`Compiler.RC2.StackCon`)
+# Constructors in the stack frame (`Compiler.RC2.Opts.StackCon`)
 
 Disable with `--directive nostackcon`.
 

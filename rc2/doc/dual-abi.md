@@ -1,9 +1,9 @@
-# Dual calling convention (`Compiler.RC2.DualABI`)
+# Dual calling convention (`Compiler.RC2.Opts.DualABI`)
 
 Implementation notes for rc2's dual (Boxed/native) function calling
 convention -- letting a native representation cross an *ordinary*
 function-call boundary, not just a self-tail-call loop's own `goto`
-(that narrower case is `Compiler.RC2.Loop`'s own job, see
+(that narrower case is `Compiler.RC2.Opts.Loop`'s own job, see
 `doc/loop-conversion.md`). Written to let a future session (or a future
 you) regain full context without re-deriving the design or
 re-discovering the bugs already found and fixed here. Corresponds to
@@ -20,7 +20,7 @@ Native type inference (`Compiler.RC2.Types`, `doc/native-type-inference.md`)
 only ever applies *within* one function's own body -- every function
 argument and return value is always Boxed, so a native-eligible value
 gets boxed the moment it crosses a call boundary, and unboxed again the
-moment the callee reads it. `Compiler.RC2.Loop`'s own native-shadow
+moment the callee reads it. `Compiler.RC2.Opts.Loop`'s own native-shadow
 promotion (`doc/loop-conversion.md`) already eliminates this round trip
 for a *loop's own* carried parameters (the boundary between one
 iteration and the next, inside a single C function) -- but an ordinary,
@@ -35,7 +35,7 @@ fib n = if n < 2 then n else fib (n - 1) + fib (n - 2)
 ```
 
 Not tail-recursive (both recursive calls sit inside a `+`), so
-`Compiler.RC2.Loop` never touches it. Every call boxes its argument on
+`Compiler.RC2.Opts.Loop` never touches it. Every call boxes its argument on
 the way in and its result on the way out, even though the *entire*
 function body -- the comparison, the subtraction, the addition -- is
 already native-Rep'd internally, per the existing native-type-inference
@@ -76,7 +76,7 @@ with no cross-function iteration:
 - **A parameter's own eligibility** only depends on how *that
   function's own body* reads it: is it consistently used as a
   native-context `ROp`/`RCmpCase` operand? This is exactly
-  `Compiler.RC2.NativeUse`'s own `nativeArgType` question, just asked about
+  `Compiler.RC2.Opts.NativeUse`'s own `nativeArgType` question, just asked about
   *every* top-level parameter instead of only loop-carried ones.
   Nothing about any other function is relevant.
 - **A tail-position return value's own eligibility** comes from the
@@ -111,7 +111,7 @@ function and per-member wrappers) supplies `RBoxed` uniformly, matching
 the old implicit behaviour exactly -- landed as a pure, byte-identical
 refactor (verified against `master`'s own compiler output, file by
 file) *before* anything actually used the new shape, same discipline as
-`Compiler.RC2.Loop`'s own Stage 1.
+`Compiler.RC2.Opts.Loop`'s own Stage 1.
 
 ### `RAppNameRep` (Stage 3a)
 
@@ -127,10 +127,10 @@ position (`RUnderApp`, or a tail position `tryBuildClosureInto` would
 otherwise defer into a closure) -- a closure's own argument slots can
 only ever hold `IDRIS2RC2_Value *`, so a call needing a native argument
 can never be represented that way. Only ever produced by
-`Compiler.RC2.DualABI`, which runs strictly after `Compiler.RC2.Loop`
+`Compiler.RC2.Opts.DualABI`, which runs strictly after `Compiler.RC2.Opts.Loop`
 (see "Pipeline position" below); no earlier pass constructs or expects
 to see one, and every earlier pass's own exhaustive `RCExp` matches
-(`RC.idr`'s `annotate`, `Compiler.RC2.Rewrite`'s `renameRCExp`) got a
+(`RC.idr`'s `annotate`, `Compiler.RC2.Opts.Rewrite`'s `renameRCExp`) got a
 defensive pass-through case for it, same reasoning as their existing
 `RLoop`/`RLoopContinue` cases.
 
@@ -138,21 +138,21 @@ defensive pass-through case for it, same reasoning as their existing
 
 ```
 Lifted (Compiler.LambdaLift)
-  -> Compiler.RC2.InlineCExp      (whole-program inlining, before lambda lifting)
+  -> Compiler.RC2.Opts.InlineCExp      (whole-program inlining, before lambda lifting)
   -> Compiler.RC2.RC.normalize    (Phase 1: ANF-style, native type inference)
   -> Compiler.RC2.RC.annotate     (Phase 2: ownership -- RDup/RDrop/RFree)
-  -> Compiler.RC2.Reuse           (constructor-reuse-in-place)
-  -> Compiler.RC2.ConAltNative    (native-shadow field caching)
-  -> Compiler.RC2.MutualLoop      (mutual tail recursion -> one merged function)
-  -> Compiler.RC2.Loop            (self-tail-call -> RLoop/RLoopContinue,
+  -> Compiler.RC2.Opts.Reuse           (constructor-reuse-in-place)
+  -> Compiler.RC2.Opts.ConAltNative    (native-shadow field caching)
+  -> Compiler.RC2.Opts.MutualLoop      (mutual tail recursion -> one merged function)
+  -> Compiler.RC2.Opts.Loop            (self-tail-call -> RLoop/RLoopContinue,
                                     plus native-shadow promotion)
-  -> Compiler.RC2.DualABI         (worker/wrapper synthesis, call-site rewrite -- this module)
+  -> Compiler.RC2.Opts.DualABI         (worker/wrapper synthesis, call-site rewrite -- this module)
   -> Compiler.RC2.Emit            (purely mechanical RCExp -> C)
 ```
 
 `DualABI` runs *after* `Loop`, specifically so a self-tail-recursive
 function's own parameter eligibility can be read straight off
-`Compiler.RC2.Loop`'s own already-decided `RLoop.loopParams`, rather
+`Compiler.RC2.Opts.Loop`'s own already-decided `RLoop.loopParams`, rather
 than re-deriving it (see `paramEligibility` below). It also runs after
 `MutualLoop`, and must explicitly exclude that pass's own synthesised
 merged functions from worker synthesis -- see "A finding that changed
@@ -169,13 +169,13 @@ tangled up with ownership-stripping/codegen bugs.
 
 ### `paramEligibility : List Int -> RCExp -> List (Int, Maybe PrimType)`
 
-For a body already `RLoop`-wrapped by `Compiler.RC2.Loop`: reads the
+For a body already `RLoop`-wrapped by `Compiler.RC2.Opts.Loop`: reads the
 answer straight off that loop's own `loopParams`, positionally --
 `RLoop`'s own `initial` always reads each loop param's starting value
 from the *same-position* top-level argument, unconditionally, by
-construction (`Compiler.RC2.Loop.applyLoop`'s own `initial = map RCLoc
+construction (`Compiler.RC2.Opts.Loop.applyLoop`'s own `initial = map RCLoc
 argIds`), so `loopParams`'s own entries already line up with `argIds`
-here, nothing further to check. Otherwise: `Compiler.RC2.Loop`'s own
+here, nothing further to check. Otherwise: `Compiler.RC2.Opts.Loop`'s own
 `nativeArgType` (now `export`ed for this reuse), asked about every
 top-level parameter instead of only loop-carried ones.
 
@@ -200,12 +200,12 @@ Confirmed against the existing test/benchmark suite:
 - `Main.fib` (`tests/bench/BenchFib.idr`) -> `params=[Int] ret=Int` -- the
   marquee non-tail-recursive target this whole effort exists for.
 - `Main.sumTo` (`tests/bench/BenchLoop.idr`) -> `params=[Int, Int] ret=Int`,
-  correctly read straight off `Compiler.RC2.Loop`'s own `RLoop`
+  correctly read straight off `Compiler.RC2.Opts.Loop`'s own `RLoop`
   decision.
 - `Main.countDown`/`Main.collatzLike` (`tests/Test110Loop/SelfTailLoop.idr`) ->
   correct *mixed* eligibility (one native parameter, one Boxed) within
   the same function.
-- `Main.swapLoop`, and every `Compiler.RC2.MutualLoop`-produced
+- `Main.swapLoop`, and every `Compiler.RC2.Opts.MutualLoop`-produced
   per-member wrapper (`Main.isEvenM`/`isOddM`/`stepA`/`stepB` in
   `Test110Loop/SelfTailLoop.idr`) -> nothing eligible, correctly (no
   `ROp`/`RCmpCase` use of their own parameters at all -- a wrapper's own
@@ -220,13 +220,13 @@ shared slot some group member reads natively, even though a
 confirmed directly against `Test110Loop/SelfTailLoop.idr`'s own `stepA`/`stepB`
 group (`{rc2_mutualLoop:0}: params=["1:Boxed", "2:Boxed", "3:Int",
 "4:Int"]`). This is the *exact* shape that already caused two real
-crashes during `Compiler.RC2.Loop`'s own native-shadow promotion (see
+crashes during `Compiler.RC2.Opts.Loop`'s own native-shadow promotion (see
 `doc/loop-conversion.md`'s "Bugs found" #4) -- giving the merged
 function's own *external* signature a native worker too would reopen
 the same hazard at a different boundary. Unlike the wrappers (whose own
 exclusion falls out for free -- nothing eligible to begin with), the
 merged function needed an **explicit** exclusion:
-`Compiler.RC2.DualABI`'s own `isMutualLoopMerged` (matching the
+`Compiler.RC2.Opts.DualABI`'s own `isMutualLoopMerged` (matching the
 `MN "rc2_mutualLoop" _` name pattern `MutualLoop.idr`'s own
 `freshName` mints) skips worker synthesis for it entirely.
 
@@ -253,7 +253,7 @@ every eligible, non-`MutualLoop`-merged function:
 2. `workerArgs`: each parameter promoted to `RNative ty` at the
    eligible positions, `RBoxed` everywhere else -- **reusing the
    original parameter's own id directly, no renaming needed at all**.
-   This is a real simplification over `Compiler.RC2.Loop`'s own
+   This is a real simplification over `Compiler.RC2.Opts.Loop`'s own
    shadow-id trick: that mechanism needed a *fresh* id because it was
    retrofitting a new representation onto an *existing* C parameter
    within the *same* function (declaring `int64_t var_p` a second time,
@@ -264,12 +264,12 @@ every eligible, non-`MutualLoop`-merged function:
    type, in the worker's own signature.
 3. `workerBody`: the original body, verbatim, with the promoted
    parameters' now-stale ownership bookkeeping removed via
-   `Compiler.RC2.Rewrite`'s own `stripOwnership` (now `export`ed) --
+   `Compiler.RC2.Opts.Rewrite`'s own `stripOwnership` (now `export`ed) --
    called directly on the *original* parameter ids (not a renamed
    shadow set, since step 2 needed no renaming). `stripOwnership`'s own
    safety argument ("every value-reading occurrence of an id being
    stripped is already consistently native by this point") holds
-   exactly the same way here as it does for `Compiler.RC2.Loop`'s own
+   exactly the same way here as it does for `Compiler.RC2.Opts.Loop`'s own
    use -- see its own doc comment, updated to describe both call sites.
 4. `workerDef`: `MkRCFun workerArgs retRep workerBody` -- **`retRep` is
    passed through unchanged from the original function** (always
@@ -337,7 +337,7 @@ Promotes a worker's own `retRep` to `RNative ty` when `returnEligibility`
 found one (`synthesizeWorker` now takes `retEligible : Maybe PrimType`
 separately from the wrapper's own `wrapperRetRep`, which stays exactly
 what the original function's `retRep` already was -- see
-`Compiler.RC2.DualABI`'s own updated doc comment). `applyDualABI`'s own
+`Compiler.RC2.Opts.DualABI`'s own updated doc comment). `applyDualABI`'s own
 "should this function even get a worker" test widened from "at least
 one eligible parameter" to "at least one eligible parameter *or* an
 eligible return" -- a function with zero eligible parameters but a
@@ -458,7 +458,7 @@ normalisation could ever hand an `RLet`'s tail: an `ROp`, an
 `RPrimVal`, or one of the transparent wrapper nodes (`RLet`/`RDup`/
 `RDrop`/`RFree`/`RReleaseReuse`) -- never a bare `RV`, since a
 "just copy this other local" `RLet` binding never arises that way. But
-`Compiler.RC2.DualABI`'s own `tailValueReps` (Stage 2) always allowed a
+`Compiler.RC2.Opts.DualABI`'s own `tailValueReps` (Stage 2) always allowed a
 bare tail-position `RV` to count as native (a parameter, or an
 already-native intermediate, returned unchanged) -- and Stage 3b is the
 first thing that actually reaches this case at emission time (`Main.fib`'s
@@ -501,7 +501,7 @@ IDRIS2RC2_Value *Main_fib(IDRIS2RC2_Value * var_0)
 Only this direction (rendering a native worker's own result as Boxed,
 for a wrapper's always-Boxed tail value) is what `emitAppNameRepInto`
 itself does -- at the time Stage 3b landed, that was still the *only*
-producer of this node (`Compiler.RC2.DualABI`'s own wrapper body,
+producer of this node (`Compiler.RC2.Opts.DualABI`'s own wrapper body,
 always feeding a `SinkReturn RBoxed`). A caller wanting `RAppNameRep`'s
 own result rendered *natively* instead (skipping the boxing) turned
 out to be Stage 4's own concern after all -- not by changing
@@ -549,7 +549,7 @@ stage: they're currently rendered via `tryBuildClosureInto`'s own
 closure-deferral (a boxed, trampolined value, letting the *caller's own
 caller* resolve it later -- bounds C stack growth for an
 otherwise-unknown-depth chain of tail calls that aren't self-/
-mutually-recursive in a way `Compiler.RC2.Loop`/`Compiler.RC2.MutualLoop`
+mutually-recursive in a way `Compiler.RC2.Opts.Loop`/`Compiler.RC2.Opts.MutualLoop`
 already convert to a `goto`). Rewriting such a call into a direct,
 non-deferred `RAppNameRep` call could reintroduce that unbounded
 growth, and telling *which* tail-position call sites are safe to
@@ -617,7 +617,7 @@ correctly either way.
 
 ### The promotion: `nativePromotionFor`
 
-Reuses `Compiler.RC2.NativeUse`'s own `nativeArgTypes` (now `export`ed
+Reuses `Compiler.RC2.Opts.NativeUse`'s own `nativeArgTypes` (now `export`ed
 alongside `nativeArgType`) directly -- the same question it already
 asks about a whole function's own top-level parameter, just asked
 about an `RLet`-bound worker-call result instead: does the rest of
@@ -681,7 +681,7 @@ correct" reasoning `nativePromotionFor` itself already relies on.
 `rc2/tests/Test13NativeArgChain.idr`'s own `chainCallArg`/`addAbsCallArg`
 (formerly a separate `Test56NativeCallArgChain.idr`, merged in) is the
 concrete before/after (`addAbsCallArg`'s own body calls an FFI declaration, so
-it's never `Compiler.RC2.InlineCExp`-eligible, and its first parameter is
+it's never `Compiler.RC2.Opts.InlineCExp`-eligible, and its first parameter is
 native only via the nested-`RLet`-body fix this same file's own `chain`
 covers -- both deliberately chosen so the call itself, and a genuinely
 native target argument, both survive to Stage 4 intact):
@@ -704,7 +704,7 @@ as a whole: 90 passed, 0 known, 0 failed.
 ### Extending the promotion to `case` scrutinees
 
 The read source that turned out to matter most in real code.
-`Compiler.RC2.NativeUse`'s own `nativeArgTypes` used to look only at the
+`Compiler.RC2.Opts.NativeUse`'s own `nativeArgTypes` used to look only at the
 *alt bodies* of an `RConstCase`, never at the scrutinee position
 itself, so a worker call whose native result was read *only* as a
 `case` scrutinee matched none of the sources above and stayed
@@ -713,15 +713,15 @@ itself, so a worker call whose native result was read *only* as a
 Nothing was missing on the emission side: `Compiler.RC2.Emit`'s own
 `emitConstCaseInto` has rendered a scrutinee per its own `Rep` (native
 or Boxed, on both its integer-switch and its `Db` equality path) ever
-since `Compiler.RC2.Loop`'s native-shadow promotion needed it. Only
+since `Compiler.RC2.Opts.Loop`'s native-shadow promotion needed it. Only
 the eligibility question was absent.
 
 The scrutinee contribution lives in `nativeArgTypes`/`nativeArgTypesFor`
 themselves, so all three of their consumers get it at once:
-`Compiler.RC2.Loop`'s own param-shadow promotion (which
+`Compiler.RC2.Opts.Loop`'s own param-shadow promotion (which
 `applyLoop`'s own doc comment already said should cover "a countdown's
 own `0` check"), this Stage's `nativePromotionFor`, and
-`Compiler.RC2.LateInline`'s own `loopParamNativeType`. `LateInline`'s
+`Compiler.RC2.Opts.LateInline`'s own `loopParamNativeType`. `LateInline`'s
 companion `hasNonNativeUse` had to stop treating a scrutinee
 occurrence as disqualifying in the same step, against the same shared
 `constAltsNativeType` -- the two must agree, or a value one of them
@@ -778,7 +778,7 @@ if (tmp_22 == UINT8_C(1)) { ... } else { ... }
 is already a variable into `tmp_22`, and compares `var_555` in the `if`.)
 
 `rc2/tests/Test13NativeArgChain.idr`'s own `classify`/`describe` (plus
-the `*Neg` second callers that keep `Compiler.RC2.LateInline`'s own
+the `*Neg` second callers that keep `Compiler.RC2.Opts.LateInline`'s own
 single-caller inlining from splicing the callee away before Stage 4
 ever sees the call) cover both the `Int` and the `Bool` form;
 `verify.sh` re-checks on every run that neither worker's result is
@@ -856,7 +856,7 @@ Generalises Stage 3b from *returns* to *variables*, in three parts:
   is native at the same `ty`. `tailValueReps` gains an `RAppNameRep`
   case for this: only reachable *after* Stage 4's own rewrite, so
   Stage 2's `returnEligibility` (which runs on the original defs, where
-  every call is still a bare `RAppName`) and `Compiler.RC2.LateInline`'s
+  every call is still a bare `RAppName`) and `Compiler.RC2.Opts.LateInline`'s
   own earlier reuse both see exactly what they saw before. The
   `nativePromotionFor` gate over `body` is unchanged, so a branch whose
   result is only ever read in a Boxed position still stays Boxed.
@@ -949,7 +949,7 @@ Narrower than Stages 1-4 in three ways that fall directly out of a
   `char`'s signed range) exists specifically to catch a regression that
   drops the `unsigned char` step and sign-extends instead.
 - **No wrapper rewrite -- the original `MkRCForeign` is untouched.**
-  `Compiler.RC2.DualABI.ffiWorkerTable` only ever *adds* table entries
+  `Compiler.RC2.Opts.DualABI.ffiWorkerTable` only ever *adds* table entries
   (`Name -> (workerName, argReps, retRep)`); it never rewrites the
   `MkRCForeign` itself the way `synthesizeWorker` rewrites a `MkRCFun`
   into a thin wrapper. **Unlike Stage 3a, no standalone worker C
@@ -986,7 +986,7 @@ earlier design did emit one (a second, native-signature C function,
 replaced with splicing the same marshalling logic directly into each
 call site instead, via a new `RAppFFIInline` IR node
 (`Compiler.RC2.RCExp`) and a dedicated pass, `inlineFFIWorkers`
-(`Compiler.RC2.DualABI`), that swaps one for the other.
+(`Compiler.RC2.Opts.DualABI`), that swaps one for the other.
 
 `ffiWorkerTable`'s own single traversal now returns *two* maps built
 from the same data: the first, keyed by the *original* `%foreign` name,
@@ -1002,7 +1002,7 @@ verbatim, everything `RAppFFIInline` needs to render the call directly.
 walk) runs as its own whole-program pass, strictly after Stage 4's
 `applyCallSiteRewrite` -- a separate pass rather than folded into
 `applyCallSiteRewriteBody` itself, for the same reason
-`Compiler.RC2.InlineCExp` is its own pass rather than folded into
+`Compiler.RC2.Opts.InlineCExp` is its own pass rather than folded into
 `Compiler.RC2.RC`: Stage 4's own `RAppName`/`RLet` rewriting logic is
 already involved enough without also needing FFI-specific marshalling
 concerns. It's a purely structural, whole-tree rewrite with no
@@ -1027,7 +1027,7 @@ own always-Boxed-vs-native-context split:
   string, same contract as `emitAppNameRepInto`.
 - **`emitNativeValue`'s own `RAppFFIInline` case** -- the
   native-context counterpart, used instead whenever
-  `Compiler.RC2.DualABI`'s own Stage 4 `RLet` promotion already decided
+  `Compiler.RC2.Opts.DualABI`'s own Stage 4 `RLet` promotion already decided
   this call's own result stays unboxed (exactly the `fib`-shaped
   "skip the box-then-immediately-unbox round trip" case Stage 4 exists
   for, now reachable through an FFI call too).
@@ -1177,18 +1177,18 @@ this shape.
    `countDown`/`collatzLike`: a `-Wall`-clean build failed with
    `comparison between pointer and integer` inside a synthesised
    worker. Root cause: a function that is *both* self-tail-recursive
-   (already `RLoop`-wrapped, with `Compiler.RC2.Loop`'s own
+   (already `RLoop`-wrapped, with `Compiler.RC2.Opts.Loop`'s own
    `declareLoopParam` unconditionally guarding its loop-entry unboxing
    against `MutualLoop`'s own `RCNull` padding -- see
    `doc/loop-conversion.md`'s "Bugs found" #4) *and* dual-ABI-eligible
    ends up with a worker whose own top-level parameter is *already*
-   `RNative` (not `RBoxed`) by the time `Compiler.RC2.Loop`'s own
+   `RNative` (not `RBoxed`) by the time `Compiler.RC2.Opts.Loop`'s own
    `declareLoopParam` runs on it (`Compiler.RC2.Emit`'s `createCFunctions`
    registers it as such before the loop's own declarations run at
    all). `declareLoopParam`'s own NULL guard was written entirely
    under the assumption that `initVal` -- "always one of the enclosing
    function's own top-level (always-Boxed) args" -- can never itself
-   already be native; `Compiler.RC2.DualABI`'s own worker synthesis is
+   already be native; `Compiler.RC2.Opts.DualABI`'s own worker synthesis is
    exactly the case that breaks that assumption. `rcVarToNativeC`
    itself already handled this correctly (an already-native local
    reads back as-is, no conversion emitted) -- but the *guard*
@@ -1222,7 +1222,7 @@ the closest analogue to bug #2 above) passed without any fix needed.
    original Boxed reference alive. `ROp`/`RCmpCase` already handle this
    correctly via their own `annotate`-decided `postDrop` field, but
    `RAppNameRep` had no such field at all, and -- unlike `ROp` --
-   `Compiler.RC2.DualABI`'s own worker/wrapper synthesis never goes
+   `Compiler.RC2.Opts.DualABI`'s own worker/wrapper synthesis never goes
    through `annotate`'s ownership analysis in the first place (it
    builds `RAppNameRep` nodes directly, well after `annotate` is
    already done with the whole definition), so nothing was ever
@@ -1241,7 +1241,7 @@ the closest analogue to bug #2 above) passed without any fix needed.
    1,999,999 blocks definitely lost` for 2,000,000 calls -- essentially
    one leaked allocation *per call*. Fixed by giving `RAppNameRep` its
    own `postDrop : List LocalId` field, mirroring `ROp`'s own exactly:
-   `Compiler.RC2.DualABI`'s own `synthesizeWorker` populates it for
+   `Compiler.RC2.Opts.DualABI`'s own `synthesizeWorker` populates it for
    free (it's exactly the wrapper's own promoted parameter ids, already
    computed as `eligible` for an unrelated purpose), and
    `Compiler.RC2.Emit` gained a dedicated `emitAppNameRepInto`
@@ -1292,11 +1292,11 @@ the closest analogue to bug #2 above) passed without any fix needed.
    bug #4 above, `fib`'s own worker still boxed both recursive calls'
    results (`idris2rc2_mkInt64(idris2rc2_worker_Main_fib_0(...))`) only to
    immediately unbox them again for the `+` -- the promotion itself
-   never fired. `Compiler.RC2.NativeUse`'s own `nativeArgTypes` (reused
+   never fired. `Compiler.RC2.Opts.NativeUse`'s own `nativeArgTypes` (reused
    directly for the promotion decision, see "Stage 4" above)
    deliberately doesn't count a *bare*, not-further-`RLet`-bound
    `ROp`/`RCmpCase` reading a candidate variable -- correctly, for
-   *that pass's own* caller (`Compiler.RC2.Loop.applyLoop`, which
+   *that pass's own* caller (`Compiler.RC2.Opts.Loop.applyLoop`, which
    always runs strictly before any function's own return eligibility
    is decided, so at the time *it* asks, a bare tail genuinely is
    always still Boxed) -- but `v3 + v5` *is* `fib`'s own worker's bare
@@ -1670,7 +1670,7 @@ own `prim__add` still compiles to a wrapper (`Main_prim__add`,
 unchanged Boxed signature, `extractValue`/`packCFType` untouched), but
 there is no longer a standalone worker C function at all -- the test's
 own self-tail-recursive `loop` (already a native `int64_t` goto-loop
-via `Compiler.RC2.Loop`) now calls `idris2rc2_test27_add` (the raw
+via `Compiler.RC2.Opts.Loop`) now calls `idris2rc2_test27_add` (the raw
 `%foreign`-declared C function itself) directly from inside its own
 body, via a `RAppFFIInline` node Stage 5 spliced in, no boxing, no
 unboxing, and no intervening worker function at that call at all.
@@ -1709,7 +1709,7 @@ from Stage 2.
 
 ## Files
 
-- `rc2/src/Compiler/RC2/DualABI.idr` -- `paramEligibility`/
+- `rc2/src/Compiler/RC2/Opts/DualABI.idr` -- `paramEligibility`/
   `returnEligibility`/`tailValueReps` (Stage 2), `synthesizeWorker`/
   `applyDualABI`/`isMutualLoopMerged`/`FreshId` (Stage 3a+3b:
   `synthesizeWorker` now promotes both `workerArgs` and `workerRetRep`
@@ -1739,15 +1739,15 @@ from Stage 2.
   fields verbatim, deliberately un-precomputed unlike `RAppNameRep`'s
   own `argReps`/`retRep`, plus a `postDrop` field always inherited
   unchanged from the `RAppNameRep` it replaces).
-- `rc2/src/Compiler/RC2/NativeUse.idr` -- `nativeArgType`/`nativeArgTypes`
-  now `export`ed for `Compiler.RC2.DualABI`'s own reuse.
-- `rc2/src/Compiler/RC2/Rewrite.idr` -- `stripOwnership` `export`ed for
+- `rc2/src/Compiler/RC2/Opts/NativeUse.idr` -- `nativeArgType`/`nativeArgTypes`
+  now `export`ed for `Compiler.RC2.Opts.DualABI`'s own reuse.
+- `rc2/src/Compiler/RC2/Opts/Rewrite.idr` -- `stripOwnership` `export`ed for
   the same reuse; defensive `RAppNameRep` pass-through case in
   `renameRCExp` (now also renaming `postDrop`).
 - `rc2/src/Compiler/RC2/RC.idr` -- `normalizeDef`/`annotateDef` updated
   for `MkRCFun`'s new shape; defensive `RAppNameRep` pass-through case
   in `annotate`.
-- `rc2/src/Compiler/RC2/MutualLoop.idr` -- updated for `MkRCFun`'s new
+- `rc2/src/Compiler/RC2/Opts/MutualLoop.idr` -- updated for `MkRCFun`'s new
   shape (merged function and per-member wrappers both still always
   `RBoxed`, unconditionally, by this pass's own design).
 - `rc2/src/Compiler/RC2/Emit.idr` -- `createCFunctions` now `Rep`-aware
@@ -1762,7 +1762,7 @@ from Stage 2.
   dispatch entirely into a new, dedicated `emitAppNameRepInto`
   (`emitInto`'s own per-node dispatch, alongside `RCmpCase`/`RConCase`/
   etc.) that discharges its own `postDrop`; `cName` now `export`ed for
-  `Compiler.RC2.DualABI`'s own worker-naming reuse; `nativeCharArgExpr`/
+  `Compiler.RC2.Opts.DualABI`'s own worker-naming reuse; `nativeCharArgExpr`/
   `nativeCharRetExpr` (the explicit `CFChar`-only cast a native
   argument/return needs, now applied inline at each `RAppFFIInline`
   call site -- see "Stage 5" above). Stage 5 itself: `resolveForeignTarget`
@@ -1850,7 +1850,7 @@ from Stage 2.
    in `RAppNameRep`'s own argument handling for a full stage-and-a-half
    (Stage 3a through most of Stage 3b) without ever failing a single
    diff, precisely because it doesn't corrupt any computed value. Any
-   change to `RAppNameRep`'s own emission, or to `Compiler.RC2.DualABI`'s
+   change to `RAppNameRep`'s own emission, or to `Compiler.RC2.Opts.DualABI`'s
    own worker/wrapper synthesis, should also be checked with `valgrind
    --leak-check=full` against `tests/Test174OwnershipLeaks/DualABILeak.idr` (deliberately
    pushes its own promoted parameter's values outside the small-int

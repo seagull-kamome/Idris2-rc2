@@ -38,7 +38,7 @@ module Language.RCExpr.AST
 public export
 data RCLocal : Type where
   RVar        : Int -> RCLocal
-  RUnderscore : RCLocal              -- a `dumprcexpr`-rendered dead RConAlt field (Compiler.RC2.DeadVars), or literally `RCLoc 0`
+  RUnderscore : RCLocal              -- a `dumprcexpr`-rendered dead RConAlt field (Compiler.RC2.Opts.DeadVars), or literally `RCLoc 0`
   RNull       : RCLocal
   RConst      : String -> RCLocal    -- the raw text after `#`, e.g. `"12345.6789"` (with its own quotes), `'x'` (a Char, its quotes kept) or `42`
   ROpaqueCon  : String -> RCLocal    -- `RCEmptyCon`/`RCConstCon`/`RCConstClosure` -- raw text after `#`

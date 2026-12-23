@@ -3,7 +3,7 @@ module Test114Inline.DeadCodeInline
 -- Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
 -- Licensed under the BSD 3-Clause License.
 
--- Regression test for Compiler.RC2.DeadCode: `addTen` is small,
+-- Regression test for Compiler.RC2.Opts.DeadCode: `addTen` is small,
 -- call-free, and called from exactly one place, so Compiler.RC2.Inline
 -- splices its body directly into `main` (see rc2/doc/inlining.md's own
 -- eligibility rules), leaving `addTen`'s own top-level definition with
@@ -14,7 +14,7 @@ module Test114Inline.DeadCodeInline
 --
 -- `addTen`'s own now-orphaned definition doesn't just sit there as one
 -- inert `MkRCFun`, either: nothing downstream of Inline knows it has
--- become dead, so `Compiler.RC2.DualABI`'s Stage 3a still splits it
+-- become dead, so `Compiler.RC2.Opts.DualABI`'s Stage 3a still splits it
 -- into its own (equally uncalled) wrapper+worker pair. Confirmed by
 -- hand (see rc2/doc/dead-code-elim.md): `--directive dumprcexpr` shows
 -- neither `Main.addTen` nor its worker at all with this pass enabled,
@@ -24,7 +24,7 @@ module Test114Inline.DeadCodeInline
 -- Also covers the DualABI-wrapper-shaped side of the same dead-code
 -- gap (formerly a separate Test52DeadCodeDualABIWrapper.idr, merged in
 -- below as `addOne`/`helper`): `helper` has a native-eligible (`Int`)
--- argument and return, so Compiler.RC2.DualABI's Stage 3a synthesizes
+-- argument and return, so Compiler.RC2.Opts.DualABI's Stage 3a synthesizes
 -- it an always-Boxed wrapper plus a native-calling-convention worker.
 -- `helper`'s own one and only call site (`helper 5 + 0`, a non-tail-
 -- position operand of `+`) gets rewritten by Stage 4 to call the

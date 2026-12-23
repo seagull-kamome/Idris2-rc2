@@ -1,4 +1,4 @@
-# スタックフレーム上のコンストラクタ (`Compiler.RC2.StackCon`)
+# スタックフレーム上のコンストラクタ (`Compiler.RC2.Opts.StackCon`)
 
 (原文: `doc/stack-con.md`。内容が乖離した場合は原文を正とする。)
 

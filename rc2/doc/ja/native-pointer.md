@@ -84,11 +84,11 @@ termuiのDemoには`mkPointer`の箇所が4つあるが、どれもループの�
 
 ネイティブ化: `Rep`の`RNative`/`RInlineNative`は`NativeTy`(`TPrim PrimType | TPtr`)を持つ。`cfTypeNativeTy`は`CFPtr`と`CFStruct`を`TPtr`に対応させるので、`%foreign`呼び出しのポインタ引数と戻り値はネイティブになる(`ffiWorkerTable`)。本体がFFIの結果をネイティブの位置で読む場合(`callArgNativeReads`)、`nativePromotionFor`は`let`で束縛されたその結果を`Native Ptr`にする。IRではこれは`Native Ptr`と表示される。Cでは`IDRIS2RC2_Raw *`として宣言され、ボックス化されたワードとは`mkPtr`/`toPtr`で相互に変換され、呼び出しの箇所で`void *`に変換される。`CFGCPtr`はボックス化されたままである。
 
-関数のパラメータもネイティブになる(`Compiler.RC2.Loop`の`ptrCalleeTable`、`ptrParams`)。すべての使用が、`%foreign`宣言の`TPtr`の位置、または別の関数のポインタのパラメータ(一定回数のラウンドで見つける)の位置への呼び出し引数であるパラメータは、その関数のワーカーで`Native Ptr`になる。変換はボックス化されたラッパが行う。`Rewrite.stripOwnership`は、ワーカー呼び出しの`postDrop`から昇格したローカルも取り除くようになった。`postDrop`は、昇格より前に構造体返却(`doc/struct-return.md`)が埋める。これを取り除かないと、不透明な`IDRIS2RC2_Raw *`に対する古い`idris2rc2_drop`が残り、Cコンパイラがそれを拒否した。
+関数のパラメータもネイティブになる(`Compiler.RC2.Opts.Loop`の`ptrCalleeTable`、`ptrParams`)。すべての使用が、`%foreign`宣言の`TPtr`の位置、または別の関数のポインタのパラメータ(一定回数のラウンドで見つける)の位置への呼び出し引数であるパラメータは、その関数のワーカーで`Native Ptr`になる。変換はボックス化されたラッパが行う。`Rewrite.stripOwnership`は、ワーカー呼び出しの`postDrop`から昇格したローカルも取り除くようになった。`postDrop`は、昇格より前に構造体返却(`doc/struct-return.md`)が埋める。これを取り除かないと、不透明な`IDRIS2RC2_Raw *`に対する古い`idris2rc2_drop`が残り、Cコンパイラがそれを拒否した。
 
-ループ変数もネイティブになる。`Compiler.RC2.Loop`は、生のポインタとしてだけ読まれるループのパラメータ(`Loop.ptrParams`)を、`PrimType`のパラメータと同じように`Native Ptr`でシャドウする。`nativePromotionFor`は、そのようなスロットへのcontinueの引数をネイティブの読み取りとして数える。この解析は`Loop.callArgNativeReadsFor`で、`Loop`と`DualABI`が共有し、`NativeTy`の位置を記録した`CalleeTable`の上で動く。`BenchPtrWalk.idr`(反復ごとにポインタを進める): 0.41 sから0.116 sになった。
+ループ変数もネイティブになる。`Compiler.RC2.Opts.Loop`は、生のポインタとしてだけ読まれるループのパラメータ(`Loop.ptrParams`)を、`PrimType`のパラメータと同じように`Native Ptr`でシャドウする。`nativePromotionFor`は、そのようなスロットへのcontinueの引数をネイティブの読み取りとして数える。この解析は`Loop.callArgNativeReadsFor`で、`Loop`と`DualABI`が共有し、`NativeTy`の位置を記録した`CalleeTable`の上で動く。`BenchPtrWalk.idr`(反復ごとにポインタを進める): 0.41 sから0.116 sになった。
 
-`Compiler.RC2.MutualLoop`は、`callArgOrOpNativeTy`が各パラメータに与えるネイティブ型(いまは`NativeTy`)でスロットを共有する。そのため、互いに末尾呼び出しする関数をマージしたグループは、ポインタを`Native Ptr`のスロットで運ぶ(`BenchPtrMutual.idr`、2億ステップで0.125 s)。あるメンバーが使わないスロットにはnullポインタを入れる。`rcVarToNativeC`はスカラーに対して`RCNull`を`0`として出力するが、`IDRIS2RC2_Raw *`はそれを受け付けないからである。
+`Compiler.RC2.Opts.MutualLoop`は、`callArgOrOpNativeTy`が各パラメータに与えるネイティブ型(いまは`NativeTy`)でスロットを共有する。そのため、互いに末尾呼び出しする関数をマージしたグループは、ポインタを`Native Ptr`のスロットで運ぶ(`BenchPtrMutual.idr`、2億ステップで0.125 s)。あるメンバーが使わないスロットにはnullポインタを入れる。`rcVarToNativeC`はスカラーに対して`RCNull`を`0`として出力するが、`IDRIS2RC2_Raw *`はそれを受け付けないからである。
 
 関数のすべての末尾の葉がネイティブであれば、戻り値もネイティブになる。末尾の葉とは、ネイティブのローカルかオペランド、またはネイティブの戻り値を持つ`%foreign`宣言への、素の飽和した末尾呼び出しである(`DualABI.tailValueRepsWith`、`returnEligibility`)。Stage 4は、まさにそのような末尾呼び出しを、ネイティブの戻り値を持つワーカー呼び出しに書き換える。そのため、そうした呼び出しで終わる関数(`BenchPtrFn.idr`の`at`)は、ボックス化せずに`Native Int`や`Native Ptr`を返す(3.25 sから0.99 s)。これはポインタだけでなくスカラーにも当てはまる。以前のStage 2は、すべての呼び出しを`Nothing`とみなしていた。ほかの関数への通常の末尾呼び出しは、ボックス化された戻り値のままである(`doc/dual-abi.md`のスタック成長の境界)。
 

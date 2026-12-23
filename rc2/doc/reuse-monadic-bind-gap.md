@@ -1,6 +1,6 @@
 # Constructor reuse doesn't reach across a monadic-bind continuation (investigated, not pursued)
 
-Write-up of an investigation into why `Compiler.RC2.Reuse` (see
+Write-up of an investigation into why `Compiler.RC2.Opts.Reuse` (see
 `rc2/doc/reuse-analysis.md`) fails to fire on a real, benchmark-dominant
 piece of code, and why the fix that first looked promising turned out
 not to apply here. No code changed as a result of this investigation --
@@ -9,7 +9,7 @@ of it.
 
 ## Motivation
 
-After `Compiler.RC2.ConAltNative` shipped (`rc2/doc/con-alt-native.md`),
+After `Compiler.RC2.Opts.ConAltNative` shipped (`rc2/doc/con-alt-native.md`),
 re-measuring the external `idris2-missing-containers` package's
 `benchmarkHashMap` benchmark showed almost no change (rc2 ran ~36%
 faster than RefC post-`ConAltNative`, vs. ~31% pre -- within likely
@@ -127,8 +127,8 @@ def Main.replaceL2  (fun args=["v0:Boxed", ..., "v4:Boxed"] ret=Boxed)
 ```
 
 `v4` (the list cell) is dropped unconditionally, never offered for
-reuse. `Compiler.RC2.Reuse`'s eligibility check
-(`resolveAlt` in `rc2/src/Compiler/RC2/Reuse.idr`) requires
+reuse. `Compiler.RC2.Opts.Reuse`'s eligibility check
+(`resolveAlt` in `rc2/src/Compiler/RC2/Opts/Reuse.idr`) requires
 `usedConstructorsR` to find a literal `RCon` of the matching name
 somewhere in the alt's own body (`RCExp.idr:436-451`) -- and
 `usedConstructorsR` returns `empty` for every call form (`RApp`,

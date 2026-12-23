@@ -1,4 +1,4 @@
-# Folding constants in the inlining (`Compiler.RC2.NamedFold`)
+# Folding constants in the inlining (`Compiler.RC2.Opts.NamedFold`)
 
 On by default; `--directive noconstfold` turns it off with the rest of the constant folding.
 

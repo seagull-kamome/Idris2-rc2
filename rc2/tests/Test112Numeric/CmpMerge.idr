@@ -2,7 +2,7 @@ module Test112Numeric.CmpMerge
 
 -- Two nested comparisons of the same operands become one: `x < y` then
 -- `x == y` with equal branches is `x <= y`, likewise `>`/`>=`, in either
--- order and either operand order (Compiler.RC2.CmpMerge,
+-- order and either operand order (Compiler.RC2.Opts.CmpMerge,
 -- rc2/doc/native-type-inference.md "Merging nested comparisons"). Int,
 -- Integer (immediate and heap), String, Char, Double (with NaN,
 -- infinities and -0.0) and Nat; the `compare`-based `<=`/`>=`; shapes that

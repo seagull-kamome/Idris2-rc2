@@ -1,7 +1,7 @@
 # Instructions for reviewing this repository
 
-rc2 is an independent C code generator backend for Idris 2 (`rc2/src/Compiler/RC2/*.idr` is the
-compiler, `rc2/support/rc2/*.c|*.h` the runtime, `libs/` Idris and C libraries,
+rc2 is an independent C code generator backend for Idris 2 (`rc2/src/Compiler/RC2/` is the
+compiler and its `Opts/` the optimisation passes, `rc2/support/rc2/*.c|*.h` the runtime, `libs/` Idris and C libraries,
 `rc2/tests/` the regression suite, `rc2/doc/*.md` one design note per pass). `idris2-src/` is an
 untouched upstream checkout and is not part of a change.
 

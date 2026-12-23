@@ -411,10 +411,10 @@ in what got collected.
   `freeLocalsR`/`countUsesR`/`foldRCNamesL`.
 - `rc2/src/Compiler/RC2/RC.idr` -- Phase 1 `normalize`'s `LApp` clause
   (`collectAppChain`, new), Phase 2 `annotate`'s `RApp` clause.
-- `rc2/src/Compiler/RC2/ConstFold.idr`, `Sink.idr`, `ConAltNative.idr`,
+- `rc2/src/Compiler/RC2/Opts/ConstFold.idr`, `Sink.idr`, `ConAltNative.idr`,
   `Pretty.idr`, `LateInline.idr`, `Loop.idr` --
   mechanical operand-list widening, no logic change.
-- `rc2/src/Compiler/RC2/SpecClosure.idr` -- `chainArgs` simplification
+- `rc2/src/Compiler/RC2/Opts/SpecClosure.idr` -- `chainArgs` simplification
   (see above).
 - `rc2/src/Compiler/RC2/Emit.idr` -- `RApp`'s codegen, `applyClosure`
   vs. `applyClosureN` dispatch on `length args`.

@@ -161,7 +161,7 @@ mutual
 ||| `collectLazyCAFs`, built off `CompileData.namedDefs` -- see that
 ||| function's own doc comment) -- purely an observational annotation
 ||| for this dump, not consumed by any other pass or by codegen: by the
-||| time a definition reaches `RCDef`, `Compiler.RC2.LazyCaf` has taken
+||| time a definition reaches `RCDef`, `Compiler.RC2.Opts.LazyCaf` has taken
 ||| such a CAF's `Delay` off and left its memoization to `RMemoize`
 ||| (doc/lazy-memoization.md), so this is the only point left where
 ||| "this was a `delay` CAF" can still be printed at all.

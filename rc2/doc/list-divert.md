@@ -1,4 +1,4 @@
-# Upstream's tail-recursive list functions, replaced (`Compiler.RC2.ListDivert`)
+# Upstream's tail-recursive list functions, replaced (`Compiler.RC2.Opts.ListDivert`)
 
 Off by default; `--directive listdivert` (or `%cg rc2 listdivert` in the program) turns it on.
 Whole-program compiles only.
@@ -15,7 +15,7 @@ ones, with `%transform` rules, for the backends whose stack a long list would ov
 | `filter p xs` | `filterTR`: `filterAppend` then `<>>` | 2 | 2k |
 | `mapMaybe f xs` | `mapMaybeTR` | 2 | 2k |
 
-rc2 has `Compiler.RC2.Trmc` (`trmc.md`): the naive `x :: f xs` is one loop that fills the
+rc2 has `Compiler.RC2.Opts.Trmc` (`trmc.md`): the naive `x :: f xs` is one loop that fills the
 hole of each cell, n cells, constant stack. Under rc2 the upstream rules only double the
 allocation and the `teardown` of every `++`, `map`, `filter` and `mapMaybe`. In the case
 trees of `rc2-norepl` the `++` shape appears 815 times, `mapAppend` 2,086, `mapMaybeAppend`
@@ -234,7 +234,7 @@ rc2_length_f f0 n xs        -- length of filter f0 xs, `n` the count so far
 A stage that drops the element (`filter` false, `mapMaybe` `Nothing`) goes on to the rest of the
 list; one that keeps it passes its result to the next stage; after the last, the element is
 emitted (consed, folded in, counted). The recursive call of the `++` and chain loops is the last
-field of the `::`, which is what `Compiler.RC2.Trmc` turns into a loop; `foldl` and `length` are
+field of the `::`, which is what `Compiler.RC2.Opts.Trmc` turns into a loop; `foldl` and `length` are
 tail calls, which `Loop` does; `foldr` is as deep as upstream's.
 
 **Left as they are:**

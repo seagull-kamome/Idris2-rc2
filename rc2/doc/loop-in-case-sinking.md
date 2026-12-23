@@ -34,7 +34,7 @@ Three fields, each batched `x2` (two downstream uses each) -- six
 effective increments every single iteration, for a `case` whose
 scrutinee (`v1`, the `HashAlgorithm` state) never actually changes
 across iterations of the *enclosing* per-character loop in the real
-caller. `Compiler.RC2.Loop`'s existing loop-invariant-parameter
+caller. `Compiler.RC2.Opts.Loop`'s existing loop-invariant-parameter
 elision already keeps `v1` itself out of the loop's own carried
 params -- but the `case` re-matching it, and the `dup`s reading its
 fields back out, still re-run every iteration regardless.
@@ -78,7 +78,7 @@ def go(v0, ...params...):
 ```
 
 Each alt that actually contains a tail self-call gets its own `RLoop`,
-built by the *same* machinery `Compiler.RC2.Loop.applyLoop` already
+built by the *same* machinery `Compiler.RC2.Opts.Loop.applyLoop` already
 has (shadow promotion, invariant hoisting, `RLoopContinue`
 construction, `fillLoopContinuePostDrop`) -- just invoked once per alt
 instead of once for the whole function, with that alt's own
@@ -104,7 +104,7 @@ alt's loop -- they live in disjoint branches of the same `case`, exactly
 one of which ever executes at runtime. At any point in the generated
 tree, there is still at most one *enclosing* loop active. This means:
 
-- `Compiler.RC2.DualABI`'s `loopContinueNativeReads` (currently a
+- `Compiler.RC2.Opts.DualABI`'s `loopContinueNativeReads` (currently a
   single `Maybe (List (Int, Rep))` slot for "the enclosing loop's own
   `loopParams`") does **not** need to become a stack. A stack is only
   needed when an `RLoopContinue` found while walking one loop's body
@@ -164,7 +164,7 @@ nesting.
 
 ## Open questions / risks, not yet resolved
 
-- **Interaction with `Compiler.RC2.MutualLoop`**: that pass also
+- **Interaction with `Compiler.RC2.Opts.MutualLoop`**: that pass also
   operates on tail-recursive shapes (merging mutually-recursive
   functions into one). Pipeline ordering (`RC2.idr`'s `toRCDefs`:
   `MutualLoop` runs before `Loop`) suggests no direct conflict, but this
@@ -172,7 +172,7 @@ nesting.
   particular, whether a function `MutualLoop` has already merged could
   ever present the case-sink shape in a way this transform should (or
   should not) also apply to.
-- **Layering `Compiler.RC2.ConAltNative` on top**: `case-hoisting-scope.md`'s
+- **Layering `Compiler.RC2.Opts.ConAltNative` on top**: `case-hoisting-scope.md`'s
   own "related gap" section already flagged this as a natural
   follow-on (a native shadow surviving across the loop's own
   iterations, instead of being re-cached every time) -- still true
@@ -191,15 +191,15 @@ nesting.
 
 Prompted by the same conversation this design came out of: once a
 function can produce more than one `RLoop`, does that also open the
-door to `Compiler.RC2.InlineCExp` splicing a small function whose *entire*
+door to `Compiler.RC2.Opts.InlineCExp` splicing a small function whose *entire*
 body is itself a self-tail-recursive loop into a caller that is itself
 looping? Today it cannot: `Inline`'s Criterion A (`rc2/doc/inlining.md`)
 requires a call-free callee, and a self-tail-recursive function always
 contains at least one call (to itself) at the point `Inline` runs
-(before `Compiler.RC2.Loop` has turned that self-call into an
+(before `Compiler.RC2.Opts.Loop` has turned that self-call into an
 `RLoopContinue`) -- so such a function is never Inline-eligible today,
 regardless of size, the same disjointness `rc2/doc/caf-memoization.md`'s
-own "Interaction with Compiler.RC2.InlineCExp" section already found for
+own "Interaction with Compiler.RC2.Opts.InlineCExp" section already found for
 CAFs.
 
 This is a genuinely different shape from the sinking transform above:
@@ -207,7 +207,7 @@ splicing a callee's own loop into a call site sitting *inside* the
 caller's own loop body produces one `RLoop` truly **nested** inside
 another -- not siblings. That *is* exactly the shape `TODO.md`'s
 "Future: nested self-tail-recursive loops" entry already warns needs
-`Compiler.RC2.DualABI`'s `loopContinueNativeReads` to become a real
+`Compiler.RC2.Opts.DualABI`'s `loopContinueNativeReads` to become a real
 stack (keyed to the innermost enclosing loop), plus every one of
 `Loop.idr`'s own per-body helpers listed above to be audited for
 correctly stopping at (not reaching through) a nested inner loop's own
@@ -239,14 +239,14 @@ scoping an implementation.
 - `rc2/doc/case-hoisting-scope.md` -- the mirror-image transform this
   document's own "Relationship" section builds on; its own "related
   gap" section on `ConAltNative` remains open here too.
-- `rc2/src/Compiler/RC2/Loop.idr` -- `applyLoop` (starting at its own
+- `rc2/src/Compiler/RC2/Opts/Loop.idr` -- `applyLoop` (starting at its own
   `mapTailAppNames` call), the machinery this design proposes invoking
   once per case-alt instead of once per function.
-- `rc2/src/Compiler/RC2/DualABI.idr` -- `loopContinueNativeReads`, the
+- `rc2/src/Compiler/RC2/Opts/DualABI.idr` -- `loopContinueNativeReads`, the
   field confirmed *not* needing a stack for this document's own narrow
   (sibling-only) scope, but which would for the "related, larger idea"
   section's own loop-inlining shape.
-- `rc2/src/Compiler/RC2/InlineCExp.idr` -- Criterion A (`isCallFree`), the
+- `rc2/src/Compiler/RC2/Opts/InlineCExp.idr` -- Criterion A (`isCallFree`), the
   reason a loop-only function is never spliced today; relevant only to
   this document's own "related, larger idea" section.
 - `rc2/BENCHMARKS.md` -- idris2-missing-containers' `MurMur3` example,

@@ -1,13 +1,13 @@
 module Test117ConAltNative.ConAltNative
 
 -- Regression/smoke test for constructor-destructured field native
--- shadowing (Compiler.RC2.ConAltNative, see TODO.md's "Native
+-- shadowing (Compiler.RC2.Opts.ConAltNative, see TODO.md's "Native
 -- representation for constructor-destructured fields").
 
 data Acc = MkAcc Int Int
 
 -- Destructures and immediately reconstructs the same shape -- exercises
--- Compiler.RC2.Reuse's constructor-reuse-in-place path interacting with
+-- Compiler.RC2.Opts.Reuse's constructor-reuse-in-place path interacting with
 -- native-promoted fields (the whole reason the first, reverted
 -- implementation attempt leaked).
 step : Acc -> Acc

@@ -7,7 +7,7 @@ name="$2"
 pass() { echo "PASS  $name ($1)"; }
 fail() { echo "FAIL  $name ($1)"; }
 
-# Section 4 is the suite's ONLY exercise of Compiler.RC2.DupMerge's
+# Section 4 is the suite's ONLY exercise of Compiler.RC2.Opts.DupMerge's
 # `cancelDupDrop` peephole -- no other test's dump has a cancellable
 # pair. An output diff can't see the peephole at all, so without this
 # it could stop firing and the suite would still pass. Re-derives the
@@ -105,7 +105,7 @@ else
     fail "DupMerge left $aliases alias let(s) dropped right away in $TMP/${name}_rc2.rcexpr"
 fi
 
-# Section 6 (Compiler.RC2.PushDown): a refcount-only run `dup v; ...;
+# Section 6 (Compiler.RC2.Opts.PushDown): a refcount-only run `dup v; ...;
 # drop [parent]` right above `case v of` is moved into the arms, so no
 # dup of the scrutinee is left in front of a case that has an arm opening
 # with a drop of it (a dup no arm drops, e.g. a NIL arm that consumes it, is
@@ -149,7 +149,7 @@ else
     fail "PushDown left $hoisted dup(s) of a scrutinee above its case in $TMP/${name}_rc2.rcexpr"
 fi
 
-# Section 7: Compiler.RC2.DeadVars blanks the binder of a constructor
+# Section 7: Compiler.RC2.Opts.DeadVars blanks the binder of a constructor
 # field nothing in the arm refers to (printed `_`). An output diff can't
 # see it; with the pass off the same alts read `[vA, vB, vC]`.
 first="$(grep -c 'Main.MkTriple .* args= \[v[0-9]*, _, _\] ->' "$TMP/${name}_rc2.rcexpr" || true)"

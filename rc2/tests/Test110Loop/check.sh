@@ -9,7 +9,7 @@ fail() { echo "FAIL  $name ($1)"; }
 
 d="$TMP/${name}_rc2.rcexpr"
 
-# Compiler.RC2.MutualLoop (doc/loop-conversion.md): a group of two or
+# Compiler.RC2.Opts.MutualLoop (doc/loop-conversion.md): a group of two or
 # more mutually tail-recursive functions becomes ONE function
 # `{rc2_mutualLoop:N}` that dispatches on a leading tag and then loops,
 # and each member shrinks to `call {rc2_mutualLoop:N} [#tag, ...]`. The

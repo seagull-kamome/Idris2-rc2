@@ -1,4 +1,4 @@
-# 枝ローカルなsinking(`Compiler.RC2.Sink`)
+# 枝ローカルなsinking(`Compiler.RC2.Opts.Sink`)
 
 (原文: `doc/branch-sinking.md`。内容が乖離した場合は原文を正とする。)
 
@@ -8,30 +8,30 @@
 
 このパスを見つけたきっかけは、`tests/Test110Loop/LoopInvariantParam.idr`のダンプを読んだことだった。このテストには、かつての`Test21BoxedInvariantNotHoisted.idr`が吸収されている。これは`rc2/doc/loop-conversion.md`の「ループ不変式のホイスト」節で、意図的にホイストしないネガティブケースとして扱っている。ダンプには`let v5 = MkCtx tag extra in (ループ自身の脱出チェック) then v5 else (v5 を使わない) ...`という形が現れる。`v5`はループの脱出側の枝でしか読まれない。それにもかかわらず、ループが続く反復のたびに`v5`を構築し、使わずにすぐdropしていた。
 
-**`Compiler.RC2.Loop`に統合しなかったのは意図的である。** ホイストと違って、この書き換えは`value`がループ不変かどうかを問わない。`v5`のフィールドがループを回るたびに変わる値であっても、同じ移動は正しい。移動によって`value`の計算回数が減るだけだからである(必要とする1つの枝に、そこへ到達したときにだけ計算するようになる)。動機となったパターン(`let X = ... in case/cmp ...`で、`X`を読む枝と読まない枝がある)は、ループとは完全に無関係である。`tests/Test22BranchSinking.idr`は、ループが一切ない通常の非再帰関数でこのパターンを検査している。
+**`Compiler.RC2.Opts.Loop`に統合しなかったのは意図的である。** ホイストと違って、この書き換えは`value`がループ不変かどうかを問わない。`v5`のフィールドがループを回るたびに変わる値であっても、同じ移動は正しい。移動によって`value`の計算回数が減るだけだからである(必要とする1つの枝に、そこへ到達したときにだけ計算するようになる)。動機となったパターン(`let X = ... in case/cmp ...`で、`X`を読む枝と読まない枝がある)は、ループとは完全に無関係である。`tests/Test22BranchSinking.idr`は、ループが一切ない通常の非再帰関数でこのパターンを検査している。
 
-**sinkingとホイストは、向きが逆で、守備範囲が互いに補い合う。** `Compiler.RC2.Loop`のループ不変式のホイスト(`rc2/doc/loop-conversion.md`を参照)は、計算をループの*外*へ出して、反復ごとではなく呼び出しごとに1回だけ実行する。このパスは、計算を必要とする1つの枝の*中*へ入れて、その枝に実際に到達したときにだけ実行する。回数はさらに少なくなる。実際には、両者が同じ候補を奪い合うことはない。ホイストが見るのは、ループ本体の、分岐より前にある無条件の先頭部分だけである。sinkingが働くのは、`let`の直後に分岐が続く場合だけである。2つの分岐のあいだにある`let`で、後ろの分岐の枝の1つだけが使うものは、先にsinkされる(このパスは`Compiler.RC2.Loop`の後に走る。後述の「パイプライン上の位置」を参照)。沈められる値がたまたまループ不変だったかどうかは、判定に関係しない。
+**sinkingとホイストは、向きが逆で、守備範囲が互いに補い合う。** `Compiler.RC2.Opts.Loop`のループ不変式のホイスト(`rc2/doc/loop-conversion.md`を参照)は、計算をループの*外*へ出して、反復ごとではなく呼び出しごとに1回だけ実行する。このパスは、計算を必要とする1つの枝の*中*へ入れて、その枝に実際に到達したときにだけ実行する。回数はさらに少なくなる。実際には、両者が同じ候補を奪い合うことはない。ホイストが見るのは、ループ本体の、分岐より前にある無条件の先頭部分だけである。sinkingが働くのは、`let`の直後に分岐が続く場合だけである。2つの分岐のあいだにある`let`で、後ろの分岐の枝の1つだけが使うものは、先にsinkされる(このパスは`Compiler.RC2.Opts.Loop`の後に走る。後述の「パイプライン上の位置」を参照)。沈められる値がたまたまループ不変だったかどうかは、判定に関係しない。
 
 ## アルゴリズム
 
-`Compiler.RC2.Sink.applySinkExp`は、木全体を最も内側から外側へ向かって走査する。`RLet`自身をsinkできるか試す前に、その`body`を完全にsinkし終える。そのため、`let a = .. in let b = f a in <branch>`のような連鎖が、1回の走査で解決する。まず`b`が、それを使う1つの枝へ沈む。次に`a`が沈む。このとき`a`は、すでに沈んだ`let b = ...`を持つ同じ枝からしか到達できなくなっているので、その真後ろの同じ場所へ沈む。不動点まで繰り返す必要はない。これは`Compiler.RC2.Loop`の`hoistInvariantPrefix`と同じ理屈(その関数自身のdocコメントを参照)を、1段階上で使っている。向きだけが逆である(ループの外ではなく、分岐の中へ入る)。
+`Compiler.RC2.Opts.Sink.applySinkExp`は、木全体を最も内側から外側へ向かって走査する。`RLet`自身をsinkできるか試す前に、その`body`を完全にsinkし終える。そのため、`let a = .. in let b = f a in <branch>`のような連鎖が、1回の走査で解決する。まず`b`が、それを使う1つの枝へ沈む。次に`a`が沈む。このとき`a`は、すでに沈んだ`let b = ...`を持つ同じ枝からしか到達できなくなっているので、その真後ろの同じ場所へ沈む。不動点まで繰り返す必要はない。これは`Compiler.RC2.Opts.Loop`の`hoistInvariantPrefix`と同じ理屈(その関数自身のdocコメントを参照)を、1段階上で使っている。向きだけが逆である(ループの外ではなく、分岐の中へ入る)。
 
 ### 何段でも深く沈める
 
 sinkに成功したら、その結果をそのまま返さず、もう一度`applySinkExp`に通す。再走査が意味を持つのは、`var`が沈んだ先の枝自身が、さらに別の分岐で始まっていて、`var`がその片側でしか読まれない場合である。最初のsinkのあと、`var`の`RLet`はその枝の先頭に来て、分岐ノードを包む形になる。これはまさに、`applySinkExp`の`RLet`ケースが探す形である。したがって、これを再び走査すれば、`trySinkInto`が2回目も働き、`var`はさらに一段深く沈む。
 
-使用が1つの枝に限られる分岐は、いくらネストしていても、同じ1回の走査で連鎖して処理できる。別途、不動点のドライバを用意する必要はない。成功するたびに、`var`の束縛が、有限の木のより小さい部分木へ厳密に移るので、再帰は必ず止まる。この性質の専用テストは、`tests/Test22BranchSinking.idr`の`deepSinkable`である。`ctx`は、*2つ*のネストしたフラグがどちらも`True`のときにだけ読まれ、1回の`Compiler.RC2.Sink`の実行で両方の分岐を通って沈む。
+使用が1つの枝に限られる分岐は、いくらネストしていても、同じ1回の走査で連鎖して処理できる。別途、不動点のドライバを用意する必要はない。成功するたびに、`var`の束縛が、有限の木のより小さい部分木へ厳密に移るので、再帰は必ず止まる。この性質の専用テストは、`tests/Test22BranchSinking.idr`の`deepSinkable`である。`ctx`は、*2つ*のネストしたフラグがどちらも`True`のときにだけ読まれ、1回の`Compiler.RC2.Opts.Sink`の実行で両方の分岐を通って沈む。
 
 ### `value`が候補になるかの判定(`sinkEligible`)
 
-候補になるのは、素の`ROp`/`RCon`/`RAppName`/`RStructGet`/`RUnderApp`/`RDelay`である(先頭にある`RDup`/`RDrop`/`RFree`/`RReleaseReuse`のラッパを剥がしたあとの形で判定する。剥がすラッパの種類は、類似の理由で`Compiler.RC2.Loop.isInvariantExpr`が剥がすものと同じである)。除外条件も、当てはまるものは、その関数と同じ理由で同じにする。これは導出し直さず、意図的に同期させている。
+候補になるのは、素の`ROp`/`RCon`/`RAppName`/`RStructGet`/`RUnderApp`/`RDelay`である(先頭にある`RDup`/`RDrop`/`RFree`/`RReleaseReuse`のラッパを剥がしたあとの形で判定する。剥がすラッパの種類は、類似の理由で`Compiler.RC2.Opts.Loop.isInvariantExpr`が剥がすものと同じである)。除外条件も、当てはまるものは、その関数と同じ理由で同じにする。これは導出し直さず、意図的に同期させている。
 
 - `ROp`/`RAppName`の`lazy`フィールドは`Nothing`でなければならない。遅延された演算は、評価の*タイミング*自体が観測可能だからである。
 - `RCon`の`reuseFrom`は`Nothing`でなければならない。特定の`RReuseOffer`が持つ、枝ごとの実行時一意性チェックのプロトコルと絡み合っており、このパスが動かしてよいものではない。
 
-**`RAppName`(名前付きの通常の呼び出し)は、`Compiler.RC2.Loop`のホイストでは意図的に除外しているが、ここでは候補になる。** ホイストでその除外が必要なのは、ホイスト固有の事情による。ホイストは、計算を無条件に、呼び出しごとに1回、ループの前へ移す。ループが1度も回らない経路では、本来その計算は一切行われなかったはずである(`rc2/doc/loop-conversion.md`の「ループ不変式のホイスト」節を参照)。これに対してsinkingは、`value`を実行する回数を減らすだけである(それを必要とする1つの枝に実際に到達したときだけにする)。もともと必ず実行された呼び出しは、移動後も必ず実行される。実際の使用箇所のすぐ近くに来て、そこへ到達したときにだけ実行されるようになるだけである。「実行されない」経路が「実行される」経路に変わることはない。パス全体がこの同じ安全性の論拠に立っている。`RApp`(クロージャの適用)は対象外である。`RUnderApp`/`RDelay`は、後述の「クロージャ」で扱う。`RExtPrim`(`%World`を受け渡す本物の副作用)は、沈めても沈めなくても、候補にならない。
+**`RAppName`(名前付きの通常の呼び出し)は、`Compiler.RC2.Opts.Loop`のホイストでは意図的に除外しているが、ここでは候補になる。** ホイストでその除外が必要なのは、ホイスト固有の事情による。ホイストは、計算を無条件に、呼び出しごとに1回、ループの前へ移す。ループが1度も回らない経路では、本来その計算は一切行われなかったはずである(`rc2/doc/loop-conversion.md`の「ループ不変式のホイスト」節を参照)。これに対してsinkingは、`value`を実行する回数を減らすだけである(それを必要とする1つの枝に実際に到達したときだけにする)。もともと必ず実行された呼び出しは、移動後も必ず実行される。実際の使用箇所のすぐ近くに来て、そこへ到達したときにだけ実行されるようになるだけである。「実行されない」経路が「実行される」経路に変わることはない。パス全体がこの同じ安全性の論拠に立っている。`RApp`(クロージャの適用)は対象外である。`RUnderApp`/`RDelay`は、後述の「クロージャ」で扱う。`RExtPrim`(`%World`を受け渡す本物の副作用)は、沈めても沈めなくても、候補にならない。
 
-呼び出しを沈めるために、このパスはそれまで不要だった基盤を1つ追加した。`Sink.idr`は`SortedMap Int Rep`(`reps`)を、`applySinkExp`/`trySinkInto`/`trySinkIntoArms`に通して受け渡す。初期値は空である(トップレベルの引数は、すべて本当に`RBoxed`である。これは`localRepIn`の「IDがなければ`RBoxed`とみなす」という規約に沿っており、`Compiler.RC2.DualABI`の同名の関数をそのまま写した)。すべての`RLet`(その`Rep`の宣言)と`RLoop`(その`loopParams`)で拡張する。`Compiler.RC2.Loop.fillLoopContinuePostDrop`や`Compiler.RC2.DualABI.applyCallSiteRewriteBody`がすでに受け渡している形と同じである。これは`consumedOperands`のためだけにある。`ROp`は、どのオペランドがBoxedかを`postDrop`がすでに正確に列挙している。しかし`RAppName`にはそのようなフィールドがなく、呼び出しが走った時点で、引数は*すべて*無条件に消費される(所有権が呼び出し先へ移る)。そのため`consumedOperands`は、`addOperandDrops`に渡す前に、引数リスト全体から、`reps`が実際に`RBoxed`だと確認したものだけを選び出す必要がある。すでにネイティブな引数が`RDrop`の`vars`に現れてはならない。専用のテストは`tests/Test22BranchSinking.idr`の`callSinkable`である。`buildMsg tag n`の呼び出しは、その結果を読む1つの枝へ沈み、もう一方の枝には、代わりに明示的な`drop [tag, n]`が入る。
+呼び出しを沈めるために、このパスはそれまで不要だった基盤を1つ追加した。`Sink.idr`は`SortedMap Int Rep`(`reps`)を、`applySinkExp`/`trySinkInto`/`trySinkIntoArms`に通して受け渡す。初期値は空である(トップレベルの引数は、すべて本当に`RBoxed`である。これは`localRepIn`の「IDがなければ`RBoxed`とみなす」という規約に沿っており、`Compiler.RC2.Opts.DualABI`の同名の関数をそのまま写した)。すべての`RLet`(その`Rep`の宣言)と`RLoop`(その`loopParams`)で拡張する。`Compiler.RC2.Opts.Loop.fillLoopContinuePostDrop`や`Compiler.RC2.Opts.DualABI.applyCallSiteRewriteBody`がすでに受け渡している形と同じである。これは`consumedOperands`のためだけにある。`ROp`は、どのオペランドがBoxedかを`postDrop`がすでに正確に列挙している。しかし`RAppName`にはそのようなフィールドがなく、呼び出しが走った時点で、引数は*すべて*無条件に消費される(所有権が呼び出し先へ移る)。そのため`consumedOperands`は、`addOperandDrops`に渡す前に、引数リスト全体から、`reps`が実際に`RBoxed`だと確認したものだけを選び出す必要がある。すでにネイティブな引数が`RDrop`の`vars`に現れてはならない。専用のテストは`tests/Test22BranchSinking.idr`の`callSinkable`である。`buildMsg tag n`の呼び出しは、その結果を読む1つの枝へ沈み、もう一方の枝には、代わりに明示的な`drop [tag, n]`が入る。
 
 ### 枝ごとの分類(`stripIfUnused`、`genuinelyUsedR`)
 
@@ -49,7 +49,7 @@ sinkingが働くのは、**Usedの枝が一部にあり、すべてではない*
 
 ### 書き換え本体と、正しくするまでに見つかった2つ目の本物のバグ
 
-形の上でsinkが安全だと確認できたら、`value`(`var`/`rep`とともに)を、Usedの枝の先頭で再び`RLet`に束縛する。DropOnlyの枝では、その枝の`RDrop`の`vars`リストから`var`を取り除く(リストが空になるなら、ノードごと取り除く)。`removeVarDrop`が探すのは、先頭のラッパを剥がした位置だけではなく、枝の*全体*である。このパスは`Compiler.RC2.Reuse`と`Compiler.RC2.Loop`の両方の後に走るからである。`Compiler.RC2.ConAltNative`の`peelWrappers`は、どちらよりも前に走るので、もっと浅い位置にあると仮定できる。
+形の上でsinkが安全だと確認できたら、`value`(`var`/`rep`とともに)を、Usedの枝の先頭で再び`RLet`に束縛する。DropOnlyの枝では、その枝の`RDrop`の`vars`リストから`var`を取り除く(リストが空になるなら、ノードごと取り除く)。`removeVarDrop`が探すのは、先頭のラッパを剥がした位置だけではなく、枝の*全体*である。このパスは`Compiler.RC2.Opts.Reuse`と`Compiler.RC2.Opts.Loop`の両方の後に走るからである。`Compiler.RC2.Opts.ConAltNative`の`peelWrappers`は、どちらよりも前に走るので、もっと浅い位置にあると仮定できる。
 
 **`value`が消費するオペランドにも、同じ扱いが必要である。これは、`value`を沈めなかったすべての枝について必要になる**(`consumedOperands`、`addOperandDrops`)。これは、このパスを作る過程で見つかった、`valgrind`で確認済みの2つ目の本物のバグである。`tests/Test110Loop/SelfTailLoop.idr`は、`Prelude.Types.getAt`を推移的に取り込む。この関数は、sinkingの前は`let v4 = op -Integer [v0, #1] postDrop=[v0] in case v1 of Cons ... => ...v4...; Nil => (v4 は未使用なので `drop [v4]`)`という形をしている。`postDrop=[v0]`は、`value`の計算自身が`v0`を解放することを意味する。この解放は、以前はループ本体の無条件の先頭部分の一部として、反復のたびに無条件に行われていた。`v4`の束縛を`Cons`の枝に沈めるときに、この点に対処しないと、`v0`が解放されるのは、その枝を実際に通った反復だけになる。`Nil`の枝では`v0`は読まれず(そこに`v4`への言及はなく、`v0`は`v4`を計算するときにしか到達できなかった)、解放もされない。これは本物のリークである。
 
@@ -91,19 +91,19 @@ sinkによってクロージャはその`apply`の隣に移り、`applyFoldAppli
 
 ## パイプライン上の位置
 
-このパスは、`Compiler.RC2.Loop`(自己末尾呼び出しの変換)の後、`Compiler.RC2.DualABI`の前に走る(`RC2.idr`の`toRCDefs`を参照)。`RLoop`/`RLoopContinue`ノードがすでに最終的な形になっている程度には遅い。そのおかげで、この1つのパスが、ループ本体の内側にも、ループを含まない通常の関数にも、同じように届く。一方、`DualABI`が木の形について考える必要が生じる前でもある。`genuinelyUsedR`/`removeVarDrop`が、どちらも`RLoop`/`RLoopContinue`のケースを持つのは、このためである。このコードベースのほかの木の走査はすべて、パイプライン上で`Compiler.RC2.Loop`より前にあるので、これらのケースが要らなかった。`--directive nosink`を指定すると、この段階だけが無効になる。ほかの任意の段階と同じ規約である(`RC2.idr`の`toRCDefs`のdocコメントを参照)。
+このパスは、`Compiler.RC2.Opts.Loop`(自己末尾呼び出しの変換)の後、`Compiler.RC2.Opts.DualABI`の前に走る(`RC2.idr`の`toRCDefs`を参照)。`RLoop`/`RLoopContinue`ノードがすでに最終的な形になっている程度には遅い。そのおかげで、この1つのパスが、ループ本体の内側にも、ループを含まない通常の関数にも、同じように届く。一方、`DualABI`が木の形について考える必要が生じる前でもある。`genuinelyUsedR`/`removeVarDrop`が、どちらも`RLoop`/`RLoopContinue`のケースを持つのは、このためである。このコードベースのほかの木の走査はすべて、パイプライン上で`Compiler.RC2.Opts.Loop`より前にあるので、これらのケースが要らなかった。`--directive nosink`を指定すると、この段階だけが無効になる。ほかの任意の段階と同じ規約である(`RC2.idr`の`toRCDefs`のdocコメントを参照)。
 
 ## ファイル
 
-- `rc2/src/Compiler/RC2/Sink.idr`: パス全体。
+- `rc2/src/Compiler/RC2/Opts/Sink.idr`: パス全体。
   - `genuinelyUsedR`/`removeVarDrop`/`stripIfUnused`: 枝の分類と書き換え。
   - `consumedOperands`/`addOperandDrops`: 上記の2つ目のバグの修正。
   - `sinkEligible`/`isDecidingOperand`: 適用条件のガード。
   - `trySinkInto`/`trySinkIntoArms`/`applySinkExp`/`applySink`: 書き換えと木全体の走査。
 - `rc2/tests/Test159SinkClosure`: クロージャを、それを返す1つの枝へ沈める(`check.sh`がIRを調べる)。
 - `rc2/src/Compiler/RC2/RC2.idr`: `toRCDefs`のパイプラインへの組み込み。
-- `rc2/src/Compiler/RC2/ConAltNative.idr`: `peelWrappers`。「先頭のラッパを剥がしてから分岐に入る」という、このパスのラッパを剥がすケースが写している慣用形である。
-- `tests/Test110Loop/LoopInvariantParam.idr`に吸収された、かつての`Test21BoxedInvariantNotHoisted.idr`のケース: 動機となったケースである。自己末尾呼び出しのループの中にあり、`Compiler.RC2.Loop`のループ不変式のホイストとは、そのネガティブケースとして共有している。
+- `rc2/src/Compiler/RC2/Opts/ConAltNative.idr`: `peelWrappers`。「先頭のラッパを剥がしてから分岐に入る」という、このパスのラッパを剥がすケースが写している慣用形である。
+- `tests/Test110Loop/LoopInvariantParam.idr`に吸収された、かつての`Test21BoxedInvariantNotHoisted.idr`のケース: 動機となったケースである。自己末尾呼び出しのループの中にあり、`Compiler.RC2.Opts.Loop`のループ不変式のホイストとは、そのネガティブケースとして共有している。
 - `tests/Test22BranchSinking.idr`: ループとは無関係な一般のケース。
   - sinkできる例が1つ。
   - sinkしてはならない例が1つ(`var`が両方の枝で読まれる)。

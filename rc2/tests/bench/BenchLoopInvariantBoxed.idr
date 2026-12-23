@@ -1,6 +1,6 @@
 module Main
 
--- Measures Compiler.RC2.Loop's own "reuse the original Boxed value for
+-- Measures Compiler.RC2.Opts.Loop's own "reuse the original Boxed value for
 -- a surviving Boxed-context read of a loop-invariant parameter"
 -- optimisation (see rc2/doc/loop-conversion.md's own "Loop-invariant
 -- parameter elision" section): `limit` here is loop-invariant, read

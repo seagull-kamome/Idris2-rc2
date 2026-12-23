@@ -1,4 +1,4 @@
-# Branch-local sinking (`Compiler.RC2.Sink`)
+# Branch-local sinking (`Compiler.RC2.Opts.Sink`)
 
 ## What this pass does, and why it's separate from loop conversion
 
@@ -18,7 +18,7 @@ else (doesn't use v5) ...` rebuilds `v5` -- and immediately drops it,
 unused -- on every single iteration that keeps looping, even though
 it's only ever read on the loop's own exit arm.
 
-**Deliberately not folded into `Compiler.RC2.Loop`.** Unlike hoisting,
+**Deliberately not folded into `Compiler.RC2.Opts.Loop`.** Unlike hoisting,
 this rewrite doesn't care whether `value` is loop-invariant at all --
 `v5`'s own fields could be varying loop-carried values and the same
 move would still be correct, since it only ever *reduces* how many
@@ -30,7 +30,7 @@ it in an ordinary non-recursive function, with no loop anywhere in
 sight.
 
 **Sinking versus hoisting -- opposite directions, complementary
-scopes.** `Compiler.RC2.Loop`'s own loop-invariant expression hoisting
+scopes.** `Compiler.RC2.Opts.Loop`'s own loop-invariant expression hoisting
 (see `rc2/doc/loop-conversion.md`) moves a computation *out* of a loop
 so it runs once per call instead of once per iteration; this pass moves
 one *into* the one arm that needs it so it runs only when that arm is
@@ -39,19 +39,19 @@ same candidates in practice: hoisting only ever looks at a loop body's
 own unconditional prefix (before any branch); sinking only ever fires
 on a `let` immediately followed by a branch. A `let` sitting *between*
 two branches, used by only one of the second branch's own arms, is
-sunk first (this pass runs after `Compiler.RC2.Loop`, see "Pipeline
+sunk first (this pass runs after `Compiler.RC2.Opts.Loop`, see "Pipeline
 position" below) -- whether the value being sunk happened to be
 loop-invariant or not never enters into it.
 
 ## Algorithm
 
-`Compiler.RC2.Sink.applySinkExp` walks the whole tree, innermost-first:
+`Compiler.RC2.Opts.Sink.applySinkExp` walks the whole tree, innermost-first:
 an `RLet`'s own `body` is fully sunk *before* trying to sink the `RLet`
 itself, so a chain `let a = .. in let b = f a in <branch>` resolves in
 one pass -- `b` sinks into its one using arm first, then `a` (now only
 reachable through that same arm's own already-sunk `let b = ...`) sinks
 into the very same place right behind it. No fixed-point iteration
-needed, mirroring `Compiler.RC2.Loop`'s own `hoistInvariantPrefix`
+needed, mirroring `Compiler.RC2.Opts.Loop`'s own `hoistInvariantPrefix`
 reasoning one level up (see that function's own doc comment) -- just in
 the opposite direction (into a branch, not out of a loop).
 
@@ -70,13 +70,13 @@ strictly relocates `var`'s own binding into a strictly smaller
 subtree of a finite tree, so the recursion always terminates.
 `tests/Test22BranchSinking.idr`'s own `deepSinkable` is the dedicated
 test for this -- `ctx` is read only when *two* nested flags are both
-`True`, and sinks through both branches in one `Compiler.RC2.Sink` run.
+`True`, and sinks through both branches in one `Compiler.RC2.Opts.Sink` run.
 
 ### Deciding whether `value` is even a candidate (`sinkEligible`)
 
 A bare `ROp`/`RCon`/`RAppName`/`RStructGet`/`RUnderApp`/`RDelay` (after peeling the same leading `RDup`/
 `RDrop`/`RFree`/`RReleaseReuse` wrapper shapes
-`Compiler.RC2.Loop.isInvariantExpr` already peels for an analogous
+`Compiler.RC2.Opts.Loop.isInvariantExpr` already peels for an analogous
 reason), with the same exclusions that function uses and for the same
 reasons where they apply (kept in sync deliberately, not re-derived):
 
@@ -87,7 +87,7 @@ reasons where they apply (kept in sync deliberately, not re-derived):
   protocol, not this pass's to relocate.
 
 **`RAppName` (an ordinary, named call) is eligible here even though
-`Compiler.RC2.Loop`'s own hoisting deliberately excludes it.** That
+`Compiler.RC2.Opts.Loop`'s own hoisting deliberately excludes it.** That
 exclusion is specific to *hoisting*: moving a computation to run
 unconditionally, once per call, ahead of a loop that might otherwise
 have skipped it entirely on a path that never iterates (see
@@ -107,10 +107,10 @@ didn't previously need: `Sink.idr` now threads a `SortedMap Int Rep`
 (`reps`) through `applySinkExp`/`trySinkInto`/`trySinkIntoArms` --
 seeded empty (every top-level argument is genuinely `RBoxed`, matching
 `localRepIn`'s own "missing id defaults to `RBoxed`" convention,
-mirrored directly from `Compiler.RC2.DualABI`'s own function of the
+mirrored directly from `Compiler.RC2.Opts.DualABI`'s own function of the
 same name), extended at every `RLet` (its own declared `Rep`) and
 `RLoop` (its own `loopParams`) -- the same shape
-`Compiler.RC2.Loop.fillLoopContinuePostDrop`/`Compiler.RC2.DualABI
+`Compiler.RC2.Opts.Loop.fillLoopContinuePostDrop`/`Compiler.RC2.Opts.DualABI
 .applyCallSiteRewriteBody` already thread. It exists purely for
 `consumedOperands`' own benefit: unlike `ROp`, whose `postDrop` already
 lists exactly which of its own operands are Boxed, `RAppName` has no
@@ -163,8 +163,8 @@ Once sinking is confirmed safe shape-wise, `value` (with its own `var`/
 arm has `var` stripped from its own `RDrop`'s `vars` list (the whole
 node removed if that empties it -- `removeVarDrop` walks the *whole*
 arm to find it, not just a leading-wrapper peel, since this pass runs
-after both `Compiler.RC2.Reuse` and `Compiler.RC2.Loop`, unlike
-`Compiler.RC2.ConAltNative`'s own `peelWrappers`, which can assume a
+after both `Compiler.RC2.Opts.Reuse` and `Compiler.RC2.Opts.Loop`, unlike
+`Compiler.RC2.Opts.ConAltNative`'s own `peelWrappers`, which can assume a
 shallower position because it runs before either).
 
 **`value`'s own consumed operands need the same treatment, in every arm
@@ -308,21 +308,21 @@ right after Sink (`--directive noapplyfold` turns it off).
 
 ## Pipeline position
 
-Runs after `Compiler.RC2.Loop` (self-tail-call conversion), before
-`Compiler.RC2.DualABI` (see `RC2.idr`'s own `toRCDefs`) -- late enough
+Runs after `Compiler.RC2.Opts.Loop` (self-tail-call conversion), before
+`Compiler.RC2.Opts.DualABI` (see `RC2.idr`'s own `toRCDefs`) -- late enough
 that `RLoop`/`RLoopContinue` nodes are already in their final shape (so
 this one pass reaches both inside a loop's own body and any ordinary,
 non-looping function uniformly), but before `DualABI` ever needs to
 reason about the tree's own shape. `genuinelyUsedR`/`removeVarDrop`
 both have `RLoop`/`RLoopContinue` cases for exactly this reason --
-every other tree-walk in this codebase predates `Compiler.RC2.Loop` in
+every other tree-walk in this codebase predates `Compiler.RC2.Opts.Loop` in
 the pipeline and so never needed one. `--directive nosink` disables
 this stage alone, same convention as every other optional stage (see
 `RC2.idr`'s own doc comment on `toRCDefs`).
 
 ## Files
 
-- `rc2/src/Compiler/RC2/Sink.idr` -- the whole pass:
+- `rc2/src/Compiler/RC2/Opts/Sink.idr` -- the whole pass:
   `genuinelyUsedR`/`removeVarDrop`/`stripIfUnused` (arm classification
   and rewriting), `consumedOperands`/`addOperandDrops` (the second bug
   fix above), `sinkEligible`/`isDecidingOperand` (eligibility guards),
@@ -330,12 +330,12 @@ this stage alone, same convention as every other optional stage (see
   rewrite and whole-tree walk).
 - `rc2/tests/Test159SinkClosure` -- a closure sunk into the one arm that returns it (`check.sh` looks at the IR).
 - `rc2/src/Compiler/RC2/RC2.idr` -- `toRCDefs`'s own pipeline wiring.
-- `rc2/src/Compiler/RC2/ConAltNative.idr` -- `peelWrappers`, the
+- `rc2/src/Compiler/RC2/Opts/ConAltNative.idr` -- `peelWrappers`, the
   "leading-wrapper-then-branch" idiom this pass's own wrapper-peeling
   cases mirror.
 - `tests/Test110Loop/LoopInvariantParam.idr`'s own absorbed former
   `Test21BoxedInvariantNotHoisted.idr` case -- the motivating case,
-  inside a self-tail loop (shared with `Compiler.RC2.Loop`'s own
+  inside a self-tail loop (shared with `Compiler.RC2.Opts.Loop`'s own
   loop-invariant expression hoisting as its negative case).
 - `tests/Test22BranchSinking.idr` -- the general, loop-independent
   case: one sinkable example, one that must *not* sink (`var` read on

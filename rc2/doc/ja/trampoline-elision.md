@@ -2,7 +2,7 @@
 
 (原文: `doc/trampoline-elision.md`。内容が乖離した場合は原文を正とする。)
 
-`Compiler.RC2.Pending`が担い、`Compiler.RC2.Emit`がその結果を使う。これを無効にするdirectiveはない。`--directive dumppending`は、その結果を`.pending`ファイルに書き出す。
+`Compiler.RC2.Opts.Pending`が担い、`Compiler.RC2.Emit`がその結果を使う。これを無効にするdirectiveはない。`--directive dumppending`は、その結果を`.pending`ファイルに書き出す。
 
 ## 問題
 

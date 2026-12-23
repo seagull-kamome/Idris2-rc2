@@ -1,6 +1,6 @@
 # Direct tail calls out of a cycle-free callee set
 
-`Compiler.RC2.LeafTail`, the pass just before dead-variable erasure.
+`Compiler.RC2.Opts.LeafTail`, the pass just before dead-variable erasure.
 Disable with `--directive noleaftail`.
 
 ## The problem

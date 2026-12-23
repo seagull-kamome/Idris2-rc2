@@ -4,7 +4,7 @@
 |||   * `RDrop`: Decrement refcount, recursively free if zero.
 |||   * `RFree`: Unconditionally free, used for provably unshared fresh values.
 |||
-||| Optimization note: Constructor reuse is decided by `Compiler.RC2.Reuse`
+||| Optimization note: Constructor reuse is decided by `Compiler.RC2.Opts.Reuse`
 ||| and encoded directly on this IR.
 ||| `Compiler.RC2.Emit` mechanically lowers this IR to C.
 |||
@@ -61,7 +61,7 @@ data IsAnyConstLocal : RCLocal -> Type
 ||| other zero-arg constructors into C's NULL/a tagged integer, rather
 ||| than a genuine heap constructor. `RCConstCon` folds a constructor
 ||| application whose fields are themselves all constant (see
-||| `Compiler.RC2.ConstFold`) into a single value staged once as a
+||| `Compiler.RC2.Opts.ConstFold`) into a single value staged once as a
 ||| file-scope static (`Compiler.RC2.Emit.Util`'s `ConstConDef`), immortal
 ||| the same way a small-int-cache/`ConstDef` value is -- never a
 ||| freshly-allocated heap constructor.
@@ -88,20 +88,20 @@ data RCLocal : Type where
      ||| still use it to rule out the `RCLoc` case in
      ||| `constConFieldExpr`'s coverage check, without this proof
      ||| existing at runtime at all. Only ever constructed by
-     ||| `Compiler.RC2.ConstFold`.
+     ||| `Compiler.RC2.Opts.ConstFold`.
      RCConstCon : Name -> ConInfo -> (tag : Maybe Int)
                -> (args : List RCLocal) -> {0 argsConst : All IsAnyConstLocal args}
                -> RCLocal
      ||| A closure over a named top-level function that has captured
      ||| constants only (`partial f missing caps`, every element of `caps`
      ||| one of `RCLocal`s constant forms, possibly none):
-     ||| `Compiler.RC2.ConstFold` folds it to one immortal static
+     ||| `Compiler.RC2.Opts.ConstFold` folds it to one immortal static
      ||| (`doc/const-closure-fold.md`).
      RCConstPartial : Name -> (missing : Nat) -> (caps : List RCLocal)
                    -> {0 capsConst : All IsAnyConstLocal caps}
                    -> RCLocal
 
-||| The id `Compiler.RC2.DeadVars` leaves in a binder that nothing reads (a
+||| The id `Compiler.RC2.Opts.DeadVars` leaves in a binder that nothing reads (a
 ||| constructor alt's field, say). `Compiler.RC2.Util`'s `VarId` counter
 ||| starts at 1, so no genuine variable has it, and no `RCLoc deadId` is ever
 ||| built for display: it sits in an `RConAlt`'s `args : List LocalId`, and
@@ -155,7 +155,7 @@ data IsConstPartialLocal : RCLocal -> Type where
 ||| can manufacture this proof for a variable reference. Used
 ||| wherever a value just needs to be "not a live variable" without
 ||| narrowing further (`RCConstCon`'s own `args`,
-||| `Compiler.RC2.ConstFold`'s `Env`); `constConFieldExpr`
+||| `Compiler.RC2.Opts.ConstFold`'s `Env`); `constConFieldExpr`
 ||| (`Compiler.RC2.Emit.Util`) rebuilds the narrower `IsConstLocal` it
 ||| needs for its own `RCConstCon` case directly, rather than
 ||| unwrapping one of these.
@@ -438,9 +438,9 @@ data RCExp : Type where
      RAppName   : FC -> (lazy : Maybe LazyReason) -> Name -> List RCLocal -> RCExp
      ||| Direct call to `name`'s dual-ABI worker variant, or, with every
      ||| `argReps` entry `RBoxed`, to a boxed entry that
-     ||| `Compiler.RC2.LeafTail` calls directly from a tail position.
+     ||| `Compiler.RC2.Opts.LeafTail` calls directly from a tail position.
      ||| Never valid in a closure-building position. Produced by
-     ||| `Compiler.RC2.DualABI` and `Compiler.RC2.LeafTail`.
+     ||| `Compiler.RC2.Opts.DualABI` and `Compiler.RC2.Opts.LeafTail`.
      ||| `postDrop`: see `ROp`'s own doc below.
      ||| See `doc/dual-abi.md`'s Bugs found #3.
      |||
@@ -454,7 +454,7 @@ data RCExp : Type where
      ||| standalone C function. `ccs`/`fargs`/`ret`/`postDrop`/args are
      ||| all inherited verbatim from the `RAppNameRep` this replaces.
      ||| Never valid in a closure-building position. Only produced by
-     ||| `Compiler.RC2.DualABI`'s FFI-inline pass.
+     ||| `Compiler.RC2.Opts.DualABI`'s FFI-inline pass.
      RAppFFIInline : FC -> (ccs : List String) -> (fargs : List CFType) -> (ret : CFType)
                   -> (postDrop : List LocalId) -> List RCLocal -> RCExp
      RUnderApp  : FC -> Name -> (missing : Nat) -> List RCLocal -> RCExp
@@ -472,18 +472,18 @@ data RCExp : Type where
      RLet       : FC -> (var : LocalId) -> Rep -> RCExp -> RCExp -> RCExp
      ||| `reuseFrom`: if `Just loc`, may reuse `loc`'s storage (an offer
      ||| from an enclosing `RReuseOffer`). Decided by
-     ||| `Compiler.RC2.Reuse`, always `Nothing` before it runs. See
+     ||| `Compiler.RC2.Opts.Reuse`, always `Nothing` before it runs. See
      ||| `doc/reuse-analysis.md`.
      RCon       : FC -> Name -> ConInfo -> (tag : Maybe Int) -> List RCLocal -> (reuseFrom : Maybe RCLocal) -> RCExp
      ||| A constructor of at most four fields returned by value as an
      ||| `IDRIS2RC2_Ret<n>` (`doc/struct-return.md`): only ever a tail of
      ||| a function whose `retRep` is `RRet`, and only produced by
-     ||| `Compiler.RC2.DualABI`. The fields are consumed like `RCon`
+     ||| `Compiler.RC2.Opts.DualABI`. The fields are consumed like `RCon`
      ||| arguments; `[]` is a nullary constructor.
      RRetPack   : FC -> Name -> (tag : Int) -> List RCLocal -> RCExp
      ||| A tagged constructor of at most twenty fields built in the stack frame,
      ||| not on the heap, with an immortal header. Only produced by
-     ||| `Compiler.RC2.StackCon`, last before `Emit`: its value is read by a
+     ||| `Compiler.RC2.Opts.StackCon`, last before `Emit`: its value is read by a
      ||| `case` and by callees that do not let it escape (`doc/stack-con.md`).
      RStackCon  : FC -> Name -> ConInfo -> (tag : Int) -> List RCLocal -> RCExp
      ||| `postDrop`: Boxed operands to drop once read, one entry per
@@ -509,7 +509,7 @@ data RCExp : Type where
      ||| (`doc/trmc.md`). The old content is a hole and is not dropped;
      ||| `value` is consumed; `cell` is only borrowed, so `postDrop` only
      ||| ever means "drop `cell`", as for `RStructSet`. Only produced by
-     ||| `Compiler.RC2.Trmc`.
+     ||| `Compiler.RC2.Opts.Trmc`.
      ||| `field` is the hole's index: a constant, or a local holding it when
      ||| one TRMC twin fills holes at several (doc/trmc.md); `fieldOk` says
      ||| which.
@@ -535,7 +535,7 @@ data RCExp : Type where
      ||| increment), then continue -- what a borrowed use lowers to.
      ||| `S extra`, not a plain `Nat`, makes a no-op `RDup`
      ||| unrepresentable at the type level. `RC` and the passes after it
-     ||| make single increments (`extra = 0`); `Compiler.RC2.DupMerge`
+     ||| make single increments (`extra = 0`); `Compiler.RC2.Opts.DupMerge`
      ||| batches several into one `extra > 0` call (`idris2rc2_dup_n`).
      RDup       : FC -> LocalId -> (extra : Nat) -> RCExp -> RCExp
      ||| Cleanup of owned variables dead at this point. Lowers to
@@ -552,7 +552,7 @@ data RCExp : Type where
      ||| repeatedly until an `RLoopContinue` starts the next iteration
      ||| or anything else exits. `prologueDrop`: top-level args dead in
      ||| Boxed form once their native shadow is declared. Only produced
-     ||| by `Compiler.RC2.Loop`'s `applyLoop` -- see `doc/loop-conversion.md`.
+     ||| by `Compiler.RC2.Opts.Loop`'s `applyLoop` -- see `doc/loop-conversion.md`.
      |||
      ||| `sameLen`: one starting value per carried local. Erased, so every
      ||| pass that rebuilds an `RLoop` must keep the two lists in step,
@@ -571,7 +571,7 @@ data RCExp : Type where
      ||| reserved; otherwise every `dupOnShared` entry is `dup`'d before
      ||| `sc` drops normally. `dropOnUnique`: fields needing an explicit
      ||| drop only on the unique path, where `sc` itself isn't dropped.
-     ||| Only inserted by `Compiler.RC2.Reuse`'s `resolveAlt` -- see
+     ||| Only inserted by `Compiler.RC2.Opts.Reuse`'s `resolveAlt` -- see
      ||| `doc/reuse-analysis.md`.
      RReuseOffer : FC -> (sc : LocalId) -> (dupOnShared : List LocalId) -> (dropOnUnique : List LocalId) -> RCExp -> RCExp
      ||| Wraps a top-level 0-argument definition's *entire* body,
@@ -595,7 +595,7 @@ data RCExp : Type where
      ||| (`idris2rc2_force`). Borrows `v`; `postDrop` as on `ROp`.
      RForce : FC -> LazyReason -> (v : RCLocal) -> (postDrop : List LocalId) -> RCExp
      ||| A join point: `scope`, whose tail positions may jump to `body` under
-     ||| `label`, binding `params`. Only produced by `Compiler.RC2.JoinPoints`,
+     ||| `label`, binding `params`. Only produced by `Compiler.RC2.Opts.JoinPoints`,
      ||| the last pass (`doc/join-points.md`). The walks written on `nodeRefs` and `childScopes` (`freeLocalsR`,
      ||| `mentionsLocal`, `countUsesR`, `mentionedLocals`) look inside one: `params` bind in `body`, `scope` binds nothing.
      RJoin : FC -> (label : Nat) -> (params : List (LocalId, Rep)) -> (scope : RCExp) -> (body : RCExp) -> RCExp
@@ -608,7 +608,7 @@ data RConAlt : Type where
 
 public export
 data RConstAlt : Type where
-     ||| The constants the alternative is for, at least one: `1 | 2 -> body` is made by `Compiler.RC2.CmpMerge` from alternatives
+     ||| The constants the alternative is for, at least one: `1 | 2 -> body` is made by `Compiler.RC2.Opts.CmpMerge` from alternatives
      ||| with equal bodies (`doc/native-type-inference.md`, "Merging the alternatives of a case").
      |||
      ||| The constants of all the alternatives of one case are pairwise different (by `==`, so a `Double` `0.0` and `-0.0` are one):
@@ -641,7 +641,7 @@ mkConstCase fc _ [] Nothing = RCrash fc noAlternativesMsg
 
 ||| `MkRCFun`'s own top-level parameters/`retRep`: the dual (Boxed/
 ||| native) calling convention foundation (`doc/dual-abi.md`).
-||| `isWorker` marks a `Compiler.RC2.DualABI`-synthesized worker,
+||| `isWorker` marks a `Compiler.RC2.Opts.DualABI`-synthesized worker,
 ||| reachable only through a direct `RAppNameRep` call, never stored in
 ||| a `Closure`/dispatched via `idris2rc2_dispatchClosure` -- decides
 ||| `Compiler.RC2.Emit`'s `createCFunctions`'s own C declaration shape.
@@ -685,7 +685,7 @@ mapLoop fc loopParams initial pf inf prologueDrop body =
           prologueDrop body
 
 ||| An `RFill` or an `RStructSet`, after any leading dups and drops: a
-||| store, whose result is unit (C `NULL`). `Compiler.RC2.DeadVars` binds
+||| store, whose result is unit (C `NULL`). `Compiler.RC2.Opts.DeadVars` binds
 ||| one nothing reads to `deadId`, and `Emit` writes only its statement.
 export
 isStore : RCExp -> Bool
@@ -864,7 +864,7 @@ isUse _ = True
 -- (`nodeRefs`, `childScopes` and `isUse` come first: the walks below are written on them.)
 
 -- Structural analyses used by RC.idr (ownership annotation) and
--- Compiler.RC2.Reuse (constructor-reuse-in-place bookkeeping).
+-- Compiler.RC2.Opts.Reuse (constructor-reuse-in-place bookkeeping).
 
 ||| The locals `e` uses that it does not bind itself (`isUse` kinds; a binder hides its local from the
 ||| scope it is the binder of, `childScopes`). The set grows along one walk that carries the binders in
@@ -904,7 +904,7 @@ mentionedLocalsAcc acc e =
 ||| Every `RCLocal` named anywhere in `e`, in a position of any `RefKind` (`nodeRefs`): operands and
 ||| the ownership positions alike, a `postDrop` entry included. `freeLocalsR`, `mentionsLocal` and `countUsesR`
 ||| count only the `isUse` kinds and respect binders; this one is for the caller that asks "is it named at
-||| all" (`Compiler.RC2.DeadVars`, at the very end of the pipeline; also `DualABI`, `StackCon` and `JoinPoints`).
+||| all" (`Compiler.RC2.Opts.DeadVars`, at the very end of the pipeline; also `DualABI`, `StackCon` and `JoinPoints`).
 |||
 ||| Deliberately *not* subtracting binders is what lets a caller ask
 ||| the question once for a whole definition instead of once per
@@ -976,7 +976,7 @@ ownedUsedGo targets wanted st@(_, found) e =
     step (RReuseOffer _ sc dupOnShared dropOnUnique body) =
         ownedUsedGo targets wanted (hits (hits (hit st (RCLoc sc)) (map RCLoc dupOnShared)) (map RCLoc dropOnUnique)) body
     -- `Compiler.RC2.RC` never sees either (both are built later, by
-    -- `Compiler.RC2.Loop`); they are covered here so that this walk stays
+    -- `Compiler.RC2.Opts.Loop`); they are covered here so that this walk stays
     -- right for a tree that has one.
     step (RLoop _ _ initial prologueDrop body) =
         ownedUsedGo targets wanted (hits (hits st initial) (map RCLoc prologueDrop)) body
@@ -1070,7 +1070,7 @@ usedConstructorsR _ = empty
 ------------------------------------------------------------------------
 -- Generic `Name`-collecting fold
 --
--- `Compiler.RC2.DeadCode`'s reachability walk and
+-- `Compiler.RC2.Opts.DeadCode`'s reachability walk and
 -- `Compiler.RC2.Emit.ExternRefs`'s two forward-declaration walks are
 -- the same exhaustive `RCExp`/`RCLocal` recursion, differing only in
 -- which name-bearing nodes they care about. That recursion is written
@@ -1186,8 +1186,8 @@ foldRCNamesD _  (MkRCCon _ _ _)      = neutral
 foldRCNamesD _  (MkRCForeign _ _ _)  = neutral
 
 ------------------------------------------------------------------------
--- Generic post-RC walks, shared by Compiler.RC2.PushCon and
--- Compiler.RC2.DualABI's struct return.
+-- Generic post-RC walks, shared by Compiler.RC2.Opts.PushCon and
+-- Compiler.RC2.Opts.DualABI's struct return.
 
 ||| The operands a node reads itself, leaving out the positions that
 ||| only release or reuse a local (`drop`, `reuseOffer`'s scrutinee,

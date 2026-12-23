@@ -484,7 +484,7 @@ natively. Upstream types the comparison `Int`; a native `Bits8` 0 or 1 read
 where an `Int` is expected has the same value, boxed or not
 (`doc/immediate-ints.md`). `Test205NativeCmpResult`.
 
-### Merging nested comparisons (`Compiler.RC2.CmpMerge`)
+### Merging nested comparisons (`Compiler.RC2.Opts.CmpMerge`)
 
 `compare x y /= GT` is `x <= y`, but once the callee-first inliner
 (`doc/inlining.md`) has expanded `compare`, the result is two nested
@@ -496,7 +496,7 @@ cmp <T  [x, y] then A  else  cmp ==T [x, y] then A' else B     -- A' equals A
 cmp <=T [x, y] then A  else  B
 ```
 
-`Compiler.RC2.CmpMerge` rewrites this, on the `RCExp` before the dup/drop
+`Compiler.RC2.Opts.CmpMerge` rewrites this, on the `RCExp` before the dup/drop
 annotation (after the early-inline refold, so it sees the splices as
 well; the `postDrop` fields are still `[]`). `--directive nocmpmerge`
 turns it off.
@@ -532,7 +532,7 @@ and on Double take 9.86s instead of 10.48s (about 6%); a String insertion
 sort through `compare x y /= GT` takes 0.134s instead of 0.139s, one
 `strcmp` fewer per comparison.
 
-### Merging the alternatives of a case (`Compiler.RC2.CmpMerge`)
+### Merging the alternatives of a case (`Compiler.RC2.Opts.CmpMerge`)
 
 The same pass folds the alternatives of an `RConCase`/`RConstCase` whose bodies are equal, by the same
 equality (`eqExp`). Inlining and the merges above leave such cases (`0 -> 10; 1 -> 10; _ -> 10`); a
@@ -703,7 +703,7 @@ half of that; TODO.md keeps the producer half.
 
 The check above only vetoes when a contradiction is visible. The strict mode adds the positive
 side: a value is held natively across a function boundary only where its declared type shows the
-representation. Everything else is unknown and stays boxed. It is opt-in (`Compiler.RC2.StrictNative`).
+representation. Everything else is unknown and stays boxed. It is opt-in (`Compiler.RC2.Opts.StrictNative`).
 
 **The table.** `StrictNative.declarations` reads each function's declared type (`lookupCtxtExact`, normalized
 with the binders instantiated with `Erased`, so a type that depends on one is stuck) and classifies
@@ -891,7 +891,7 @@ counting rules are not switched): for measuring only. Under `strictnative` it do
    "The `natives` set" above) were correct from the start. But two
    dual-ABI-related code paths added a couple of days later, each
    synthesising its own always-Boxed wrapper function, never consulted
-   it: (1) `Compiler.RC2.DualABI`'s `synthesizeWorker` (Stage 3a, the
+   it: (1) `Compiler.RC2.Opts.DualABI`'s `synthesizeWorker` (Stage 3a, the
    always-Boxed wrapper a dual-ABI-eligible ordinary function gets
    rewritten into) -- its `wrapperPostDrop` unconditionally dropped
    every natively-promoted parameter regardless of `PrimType`; (2)
@@ -940,7 +940,7 @@ counting rules are not switched): for measuring only. Under `strictnative` it do
   `nativeCmpExpr`, `emitNativeValue`, `InlineMap`/`tryInlineNativeOp`,
   `RepMap`; also `alwaysUnboxedDropVar` (bug 6 above), consulted by
   `emitGenericForeignWrapper`'s own `removeVarsArgList`.
-- `rc2/src/Compiler/RC2/DualABI.idr` -- not otherwise part of this
+- `rc2/src/Compiler/RC2/Opts/DualABI.idr` -- not otherwise part of this
   document's own Phase 1/2 machinery, but `synthesizeWorker`'s
   `wrapperPostDrop` is a second, separate consumer of
   `Types.alwaysUnboxed` (bug 6 above), filtering its own dual-ABI

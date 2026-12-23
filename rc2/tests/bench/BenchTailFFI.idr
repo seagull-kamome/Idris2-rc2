@@ -1,6 +1,6 @@
 module Main
 
--- Measures Compiler.RC2.DualABI's Stage 4b (rc2/doc/dual-abi.md): a
+-- Measures Compiler.RC2.Opts.DualABI's Stage 4b (rc2/doc/dual-abi.md): a
 -- function whose entire body is a tail call straight into a %foreign
 -- declaration used to be deferred through the same boxed
 -- closure/trampoline scheme as an ordinary RC2-to-RC2 tail call, even

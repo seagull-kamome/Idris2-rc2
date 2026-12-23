@@ -2,7 +2,7 @@
 
 (原文: `doc/null-params.md`。内容が乖離した場合は原文を正とする。)
 
-worldトークンとerasedな値は、常にCの`NULL`である(`doc/world-erased-marks.md`)。`Compiler.RC2.NullParams`は、そのどちらかしか保持しえないパラメータを見つける。`DualABI`は、そのような各パラメータにネイティブな型を与えるので、ワーカーはそれに対して参照カウントの操作をしない。
+worldトークンとerasedな値は、常にCの`NULL`である(`doc/world-erased-marks.md`)。`Compiler.RC2.Opts.NullParams`は、そのどちらかしか保持しえないパラメータを見つける。`DualABI`は、そのような各パラメータにネイティブな型を与えるので、ワーカーはそれに対して参照カウントの操作をしない。
 
 ## 型
 

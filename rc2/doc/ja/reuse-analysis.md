@@ -1,8 +1,8 @@
-# コンストラクタのインプレース再利用解析(`Compiler.RC2.Reuse`)
+# コンストラクタのインプレース再利用解析(`Compiler.RC2.Opts.Reuse`)
 
 (原文: `doc/reuse-analysis.md`。内容が乖離した場合は原文を正とする。)
 
-IRレベルの再利用パスの実装ノートである。後続のセッション(将来の自分を含む)が、設計を一から導き直したり、すでに見つけて直したバグを再発見したりせずに、全体の文脈を取り戻せるように書いている。コミット`92078f8`("Elevate constructor-reuse-in-place analysis to a dedicated IR pass")に対応する。`Compiler/RC2/Reuse.idr`のファイルレベルのモジュールコメントが正式な要約であり、本書はそこに収まらない「なぜそう設計したか」と「途中で何を間違えたか」を記録する。
+IRレベルの再利用パスの実装ノートである。後続のセッション(将来の自分を含む)が、設計を一から導き直したり、すでに見つけて直したバグを再発見したりせずに、全体の文脈を取り戻せるように書いている。コミット`92078f8`("Elevate constructor-reuse-in-place analysis to a dedicated IR pass")に対応する。`Compiler/RC2/Opts/Reuse.idr`のファイルレベルのモジュールコメントが正式な要約であり、本書はそこに収まらない「なぜそう設計したか」と「途中で何を間違えたか」を記録する。
 
 ## 最適化の内容
 
@@ -14,15 +14,15 @@ IRレベルの再利用パスの実装ノートである。後続のセッショ
 
 ```
 Lifted (Compiler.LambdaLift)
-  -> Compiler.RC2.InlineCExp      (whole-program inlining, before lambda lifting)
+  -> Compiler.RC2.Opts.InlineCExp      (whole-program inlining, before lambda lifting)
   -> Compiler.RC2.RC.normalize    (Phase 1: ANF-style, native type inference)
   -> Compiler.RC2.RC.annotate     (Phase 2: ownership -- RDup/RDrop/RFree)
-  -> Compiler.RC2.Reuse.resolveReuse   (this pass)
-  -> Compiler.RC2.ConAltNative    (native-shadow field caching)
-  -> Compiler.RC2.MutualLoop      (mutual tail recursion -> one merged function)
-  -> Compiler.RC2.Loop            (self-tail-call -> RLoop/RLoopContinue)
-  -> Compiler.RC2.Sink            (branch-local sinking, see doc/branch-sinking.md)
-  -> Compiler.RC2.DualABI         (worker/wrapper synthesis, call-site rewrite)
+  -> Compiler.RC2.Opts.Reuse.resolveReuse   (this pass)
+  -> Compiler.RC2.Opts.ConAltNative    (native-shadow field caching)
+  -> Compiler.RC2.Opts.MutualLoop      (mutual tail recursion -> one merged function)
+  -> Compiler.RC2.Opts.Loop            (self-tail-call -> RLoop/RLoopContinue)
+  -> Compiler.RC2.Opts.Sink            (branch-local sinking, see doc/branch-sinking.md)
+  -> Compiler.RC2.Opts.DualABI         (worker/wrapper synthesis, call-site rewrite)
   -> Compiler.RC2.Emit            (purely mechanical RCExp -> C)
 ```
 
@@ -199,7 +199,7 @@ idris2-lsp(17,549個の定義)で、スイッチの有無を比べて計測し�
 
 ## ファイル
 
-- `rc2/src/Compiler/RC2/Reuse.idr`: パス本体(新規モジュール)。
+- `rc2/src/Compiler/RC2/Opts/Reuse.idr`: パス本体(新規モジュール)。
 - `rc2/src/Compiler/RC2/RCExp.idr`: `RCon.reuseFrom`、`RReleaseReuse`、`RReuseOffer.dropOnUnique`(上記の`dropOnUnique`補遺を参照)。
 - `rc2/src/Compiler/RC2/RC.idr`: Phase 1/2は、新しいフィールドを必要に応じて`Nothing`/`[]`にしておくだけである。所有権のロジックには変更がない。
 - `rc2/src/Compiler/RC2/Emit.idr`: `reuseVarName`、`emitReuseOffer`、`branchBody`(後から追加したRUnderApp/RAppNameのクロージャ構築の特別扱い(コミット`22ade30`)は再利用とは無関係で、たまたま同じ関数にあるだけである)。
