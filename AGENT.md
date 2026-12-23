@@ -32,8 +32,26 @@ history, not there.
   standalone tool consuming rc2's own output lives at the repo root
   (e.g. `tools/rcexpr-lint`, moved out of `rc2/tools/` for exactly
   this reason), and a support library a program compiled with rc2 can
-  depend on lives under `libs/` (`rc2base`, `control-async`, `web`, `notcurses`,
-  `text-re2`, `termui`).
+  depend on lives under `libs/`.
+  - `rc2/src/Compiler/RC2/` — the compiler: the driver (`RC2.idr`,
+    `Stage.idr`, `CC.idr`, `LibraryFiles.idr`), the IR and its lowering
+    (`RCExp.idr`, `RC.idr`, `Types.idr`, ...), the C emitter (`Emit.idr`,
+    `Emit/`) and the `%foreign` handling (`ForeignSpec.idr`,
+    `ForeignDivert.idr`). The optimisation passes and the analyses only
+    they use are in `Opts/`. `rc2/src/Main.idr` is the executable.
+  - `rc2/rc2.ipkg` builds `idris2-rc2`; `rc2/rc2api.ipkg` lists the same
+    modules but has no `main`/`executable` or runtime build hooks, so it
+    installs as a library; `rc2/rc2-norepl.ipkg` with
+    `rc2/src_norepl/` builds `idris2-rc2-norepl`, the driver without a
+    REPL (`rc2/doc/norepl.md`).
+  - `rc2/support/rc2/` — the C runtime.
+  - `rc2/tests/` — `verify.sh` and the `Test*/` regression tests, plus
+    `bench.sh` and `bench/`, `refc-suite/`, `unit/`, `pool/`, `library/`,
+    `tsan.sh`, `selfhost.sh` (`rc2/tests/README.md`).
+  - `rc2/bootstrap/` — the C of `idris2-rc2-norepl` built by rc2 itself,
+    the seed that builds rc2 without an Idris compiler
+    (`rc2/doc/self-hosting.md`).
+  - `rc2/BENCHMARKS.md` — the benchmark log.
 - `rc2/doc/` — implementation deep-dives, one file per pass or subsystem
   (`ls rc2/doc/*.md`), meant to let a future session regain context
   without re-deriving the design. `reading-the-ir.md` is the practical
@@ -50,6 +68,21 @@ history, not there.
 - `env.sh` / `gen-env.sh` — environment setup; `source env.sh` before
   building/running rc2 or plain `idris2`. Also puts the self-built
   `install/bin` first on `PATH`, so plain `idris2` resolves to it.
+- `libs/` — libraries for programs compiled with rc2, one package each:
+  `rc2base`, `control-async`, `web`, `notcurses`, `text-re2`, `termui`.
+- `tools/` — standalone tools: `rcexpr-lint` (reference-count checker
+  over an IR dump), `rcexpr-diff` (compares two IR dumps), `c-split`
+  (splits a generated C file), `idris2-browser` (a terminal browser
+  for the installed Idris 2 packages).
+- `Makefile` — `all`, `install` and `clean` build rc2 with `idris2`,
+  then upstream's prelude/base/contrib and the `libs/` packages with
+  `idris2-rc2`. `pack.toml` declares `libs/rc2base` for pack.
+- `code-style.md`, `code-style-Idris2.md`, `code-style-C.md` — the
+  coding conventions (see below).
+- `.claude/` — the `rc2-implementer` agent and the project skills.
+  `.github/` — CI
+  (`.github/ci/README.md`), the Claude and Copilot review workflows and
+  `copilot-instructions.md`. `CLAUDE.md` and `GEMINI.md` only point here.
 
 ## Policy: don't use nixpkgs' idris2 for rc2 work
 
