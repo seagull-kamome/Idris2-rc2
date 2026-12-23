@@ -255,14 +255,12 @@ rc2は上流の構文木（case tree）を受け取り、独自のANF中間表�
 ```
 rc2/
 ├── rc2.ipkg           Idris2パッケージ設定。実行ファイル idris2-rc2 をビルド
-├── src/Compiler/RC2/  最適化パスは下の「パイプラインの順序」に順番どおり並べる。それ以外は次のとおり:
+├── rc2api.ipkg        同じモジュールを持つが、実行ファイルとランタイムのビルドフックがなく、ライブラリとしてインストールする
+├── rc2-norepl.ipkg    REPL を持たないドライバ idris2-rc2-norepl をビルド（src_norepl/）
+├── src/Compiler/RC2/  コンパイラ本体。最適化パス（下の「パイプラインの順序」に順番どおり並べる）は Opts/ にある
 │   ├── RCExp.idr        IR定義。ANF正規化され所有権注釈を持つ式構造
 │   ├── Util.idr         依存の少ない共通ユーティリティ（import循環を防ぐ末端設計）
-│   ├── Rewrite.idr      複数のパスが共有する木全体の書き換え
 │   ├── Types.idr        native / boxed 表現の推論（Rep）
-│   ├── NativeUse.idr    式がどの局所変数を native として読むか
-│   ├── CalleeTable.idr  呼び出し先が引数ごとに native で読むかの表（呼び出し側が使う）
-│   ├── Pending.idr      未完了のクロージャを返しうる関数の判定（トランポリン省略用）
 │   ├── WorkerName.idr   rc2 が合成する関数の名前
 │   ├── Stage.idr        `--directive no<stage>` で止められるステージの一覧
 │   ├── ForeignSpec.idr  %foreign 規約文字列（C:/RefC:/RC2:/CExpr:/C__collect_safe:）のパーサ
@@ -273,15 +271,21 @@ rc2/
 │   ├── Pretty.idr       RCExp ダンプ出力（--directive dumprcexpr）
 │   ├── CC.idr           C コンパイラ起動とリンク処理
 │   ├── LibraryFiles.idr 静的・共有ライブラリと一緒に書き出すファイル
-│   └── RC2.idr          バックエンドエントリポイントとパイプライン登録
+│   ├── RC2.idr          バックエンドエントリポイントとパイプライン登録
+│   └── Opts/            最適化パスと、パスが共有する解析:
+│       ├── Rewrite.idr      複数のパスが共有する木全体の書き換え
+│       ├── NativeUse.idr    式がどの局所変数を native として読むか
+│       ├── CalleeTable.idr  呼び出し先が引数ごとに native で読むかの表（呼び出し側が使う）
+│       └── Pending.idr      未完了のクロージャを返しうる関数の判定（トランポリン省略用）
 ├── support/rc2/       ランタイムライブラリ（libidris2rc2.a）
-├── doc/               各最適化パスの詳細な設計ノート（索引は AGENT.md 参照）
-└── tests/             回帰テスト・ベンチマークスイート
+├── doc/               設計ノート。パスやサブシステムごとに1ファイル
+├── tests/             回帰テスト・ベンチマークスイート
+└── bootstrap/         rc2 自身がビルドした idris2-rc2-norepl の C コード。セルフホストの種
 ```
 
 ### パイプラインの順序
 
-プログラム全体をコンパイルするとき、`Compiler.RC2.RC2` が各ステージを走らせる順番です。ステージ名から設計ドキュメント（英語版）へ飛べます。多くのステージは、最後の列のディレクティブで止められます（[`rc2/doc/directives.md`](rc2/doc/directives.md)）。「opt-in」と書いたステージは、そのディレクティブを指定したときだけ走ります。インクリメンタルモードでは、最初に上流の CSE（`IncCse`）が走ります。また、プログラム全体を見るステージ（部分木の共通化、読まれない定数フィールドの除去、関数の重複除去）は走りません。
+プログラム全体をコンパイルするとき、`Compiler.RC2.RC2` が各ステージを走らせる順番です。ステージ名から設計ドキュメント（英語版）へ飛べます。モジュールは `Compiler.RC2.Opts` の下にあります。ただし `RC`、`ForeignDivert`、`Emit`、`CC` は `Compiler.RC2` の直下です。多くのステージは、最後の列のディレクティブで止められます（[`rc2/doc/directives.md`](rc2/doc/directives.md)）。「opt-in」と書いたステージは、そのディレクティブを指定したときだけ走ります。インクリメンタルモードでは、最初に上流の CSE（`IncCse`）が走ります。また、プログラム全体を見るステージ（部分木の共通化、読まれない定数フィールドの除去、関数の重複除去）は走りません。
 
 | # | ステージ | モジュール | 内容 | ディレクティブ |
 |---|---|---|---|---|

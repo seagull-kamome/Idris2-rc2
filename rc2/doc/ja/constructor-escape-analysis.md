@@ -112,6 +112,8 @@ idris2-lspで`--directive noknowncon`(オフ)とオンを比較した結果は�
 
 フィールドの束縛は、ここでリネームせず書き換えAに任せる。これでBは、Aのnativeフィールドの規則(「ボックス化は1回」)をそのまま引き継げる。
 
+**何も読まないフィールド。** ANFでコンストラクタを作る末尾`let f = x + 1 in let c = Yes [f] in c`は、畳み込みが`c`を取り除いた後も`let f`を残す。行き着いたaltがそのフィールドを読まなければ、`f`は無駄に計算され、Boxedな値ならRC注釈の後に`dup`と`drop`も付く。`foldConstDef`は最後に`dropUnreadOps`を行う。`ROp`の`let`は、定義のどのノードもそのローカルを名指ししておらず(`mentionedLocals`。定義ごとに1つの集合)、演算が失敗しえない場合(`Util`の`opCannotFail`。Loopの巻き上げも使う判定で、変数による除算はトラップしうるので残す)に取り除く。対象は`postDrop`が空の非lazyな`ROp`に限るので、この処理はRC注釈の後に走るPushConでも成り立つ。そこでは、読まれないBoxedなローカルもまだ`drop`に名指しされているので、残る。これが表に出たのは`Data.Fin.natToFin`である。`%transform "isLTENat"`の下での`isLT`の証明`Yes (x + 1)`がそれにあたる(`tests/Test204DeadFieldOp`)。
+
 **コードサイズ。** コンシューマの各部分は、それに行き着く末端ごとに1回コピーされる。未知の末端は、*すべての*部分に行き着く。典型的な`Core`の連鎖では、コストはほとんどかからない。内側の`case`には、`Left`を伝播する末端がN個と、`Right`の末端が1個ある。したがって、コンシューマの小さな`Left`のaltはN回、大きな`Right`のaltはちょうど1回コピーされる。次の条件がすべて成り立たない限り、書き換えは行わない(`pushOk`)。
 
 - 少なくとも1つの末端が既知で、実際に何かが畳み込まれる。
@@ -292,4 +294,5 @@ idris2-lspで`--directive noearlyinline`(オフ)とオンを比較した結果�
 ## テストとベンチマーク
 
 - `tests/Test88KnownConFold`は、書き換えAを扱う(`bump`: nativeフィールドを持つ、エスケープしない1つの`Just`に対する2回のマッチ。`keep`: マッチした`Just`を作り直して返す)。`verify.sh`には、`bump`が`Just`を作らないことのアサーションがある。その`score`は、書き換えBのケースである(インライン化された`Either`のbindの連鎖が、すぐにマッチされる)。こちらにも、連鎖の結果が作られないことのアサーションがある。`useHalf`と`M`モナドの連鎖は、出力の確認のみである。これらが形状Bになるのは`LateInline`の後だけで、クロージャを通る場合は形状Bにすらならない。
+- `tests/Test204DeadFieldOp`は`dropUnreadOps`を確かめる。その`check.sh`は、`drop`されるためだけに束縛された`Integer`の加算があると失敗する。
 - `tests/bench/BenchKnownCon.idr`と`tests/bench/BenchPushCon.idr`が、2つの書き換えを測る(数値は上記)。Bのベンチマークとして、最初に`IO (Either String a)`上の`M`モナドと、`%inline`の`io_bind`ベースのbindを試した。しかし、idris2-lspの形は再現しなかった。継続がラムダリフティングされたクロージャのままで、コンストラクタと`case`が1つの関数の中で出会うことがないからである。

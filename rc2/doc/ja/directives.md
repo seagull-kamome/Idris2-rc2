@@ -70,6 +70,7 @@ A/Bの回帰切り分けのための機能である。たとえば「この差�
 | `nofwdalias` | `Compiler.RC2.Opts.FwdAlias`。自分のパラメータを順にそのまま渡して別の関数を呼ぶだけの関数が残り、それを名指すクロージャもすべて残る。`fwd-alias.md`を参照する。 |
 | `noconstalias` | `Compiler.RC2.Opts.DeadVars`による、`let x = <constant>`と`x`の`dup`/`drop`の除去(代わりにその定数を直接読む)。`dead-vars.md`の "Constant aliases" を参照する。 |
 | `noreusenested` | `Compiler.RC2.Opts.Reuse`による、`let`の*値*(`case`/`let`の木)の中での同名コンストラクタの探索。本体が何も確保を主張していない場合に働く。無効にすると、再利用のパスは従来どおりに動く(`doc/reuse-analysis.md`の "Nested let values")。 |
+| `nodropspec` | `Compiler.RC2.Opts.Reuse`による、同名のコンストラクタを作らない選択肢へフィールドがすべて移る scrutinee へのオファー。無効にすると、そのような scrutinee は従来どおり、各フィールドの`dup`とセルの`drop`で分解される(`doc/reuse-analysis.md`の "Unpacking a unique scrutinee")。 |
 | `noreuserecheck` | `Compiler.RC2.Opts.Reuse.recheckReuse`。`DualABI`の後に走るパスで、死んだオファー(内側のオファーがそのコンストラクタを確保したため、先頭で解放されたもの)に、`DualABI`の構造体返却が内側の確保を取り除いた場合、確保の権利を与え直す。無効にすると、再利用の結果は`Reuse`が残したままになる(`doc/reuse-analysis.md`の "Re-checking dead offers after DualABI")。 |
 
 この一覧に入りそうで、入らないディレクティブがある。
@@ -101,7 +102,7 @@ A/Bの回帰切り分けのための機能である。たとえば「この差�
 いずれも`directiveList`を共有する。検査は、`toRCDefs`がすでに結果を生成した*あと*に行われる(第2節の段階の無効化は、`toRCDefs`自身が走る*前*に参照する必要があり、この点が異なる)。
 
 - **`dumprcexpr`**: 無効にされなかったすべてのパイプライン段階を経た最終的な`RCExp`を、`.c`の出力の隣の`.rcexpr`ファイルにダンプする。形式のリファレンスと読み方は`doc/reading-the-ir.md`を参照する。
-- **`dumpnamed`**: `lowerProgram`がこれからラムダリフティングする名前付きのcase tree(`NamedDef`。上流の`--dumpcases`の形式)を、インライン化、デッド引数の除去、アリティの引き上げの後の状態で、`.named`ファイルにダンプする(プログラム全体のコンパイルでのみ)。`noinline`と組み合わせると、インライン化の前の状態を見られる。
+- **`dumpnamed`**: `lowerProgram`がこれからラムダリフティングする名前付きのcase tree(`NamedDef`。上流の`--dumpcases`の形式で、整数リテラルには`reading-the-ir.md`の "Literal types" と同じ型が付く)を、インライン化、デッド引数の除去、アリティの引き上げの後の状態で、`.named`ファイルにダンプする(プログラム全体のコンパイルでのみ)。`noinline`と組み合わせると、インライン化の前の状態を見られる。
 - **`dumpdualabi`**: `Compiler.RC2.Opts.DualABI`のStage 2の適格性解析を、`.dualabi`ファイルにダンプする。仕組みは`dumprcexpr`と同じである。`doc/dual-abi.md`を参照する。1行目には、値で返す資格のある関数の数が出力され、そのような関数の行は、末尾が` ret1`で終わる(`doc/struct-return.md`)。
 - **`staticlib`**、**`sharedlib`**: `%export`した関数を、実行ファイルの代わりに`lib<name>.a` / `lib<name>.so`にビルドし、その隣に`<name>.h`(プロトタイプ)と`<name>.link`(リンクフラグ)を書き出す。`nomain`を暗黙に含み、互いに排他である。プログラム全体のコンパイルでのみ使える。`doc/library-output.md`を参照する。
 - **`sharedruntime`**: 実行ファイルのリンク、または静的ライブラリの`.link`の出力を、ランタイムのアーカイブではなく`shared/libidris2rc2.so`に対して行う。rc2でビルドした共有ライブラリをプログラムが使うための方法である。`doc/library-output.md`を参照する。

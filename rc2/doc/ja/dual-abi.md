@@ -519,7 +519,7 @@ Stage 3b(ネイティブな戻り値)では、新しいバグは見つからな�
 
 次の条件をすべて満たす関数が、プランに入る。
 
-1. すべての本物の末尾(`tailLeaves`。したがって`RLoopContinue`は含まない)が、*producer*であるか、別の`MkRCFun`定義への飽和した非lazyの`RAppName`である。producerとは、`tailValueReps`が`Bits8`についてすでに受け入れていたものである。つまり、`B8`リテラル、ネイティブな`Bits8`のローカルまたはパラメータ、`Bits8`の演算である。比較プリミティブは、それ自身では末尾にならない。フロントエンドが`a < b`を`case prim__lt a b of 0 => False; _ => True`と書くので、正規化の後の末尾は`B8`リテラルになるからである。ネイティブなオペランドなら`RCmpCase`になり、`Integer`/`String`ならBoxedの比較`let`に続く`case`になる。したがって新しい規則は要らない。
+1. すべての本物の末尾(`tailLeaves`。したがって`RLoopContinue`は含まない)が、*producer*であるか、別の`MkRCFun`定義への飽和した非lazyの`RAppName`である。producerとは、`tailValueReps`が`Bits8`についてすでに受け入れていたものである。つまり、`B8`リテラル、ネイティブな`Bits8`のローカルまたはパラメータ、比較を含む`Bits8`の演算である(`doc/native-type-inference.md`の "A comparison's result as a value")。フロントエンドは`a < b`を`case prim__lt a b of 0 => False; _ => True`と書くので、その末尾は`B8`リテラルになる。比較がそのまま末尾になるのは、上流のnatHack(`Nat`の`==`)から来る場合である。
 2. 集合は最大不動点である。末尾が(1)に収まる関数がすべて入っていると仮定し、外にある関数への呼び出しを持つものを取り除く。これを繰り返す(`shrink`。`structReturnPlan`と共有している)。
 3. 末尾呼び出しをたどって、少なくとも1つのproducerに到達できる(`reach`)。producerで終わる委譲の連鎖は条件を満たす。producerのない呼び出しの循環は何も証明しないので、Boxedのままになる。
 4. メンバーのうち、メンバー間の末尾呼び出しの循環(Tarjan。自己辺を含む)に入っているものがない。循環するメンバーを取り除くと、それを末尾で呼ぶ関数が取り残されることがある。そのため、循環するものを除外して計算をやり直し、循環するものがなくなるまで繰り返す。自己末尾呼び出しは、通常はすでにループ(`RLoopContinue`)になっている。したがってこの規則が落とすのは、呼び出しを介した本物の再帰(`MutualLoop`がマージしなかった相互再帰)だけである。

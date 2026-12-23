@@ -70,9 +70,9 @@ static IDRIS2RC2_ConstConstructor2 const constcon_7 = {
 
 根本原因は次のとおり。`RC.idr`の`bindOne`には、`RCConst`を生成するのは、`litRep`が対象にする(ネイティブ対象の)`Constant`だけだ、という不変条件が文書化されている。`BI`/`Str`は、常に本物の`RCLoc`の背後に残る。これは、`Compiler.RC2.RC`の`annotate`が、それらの所有権を通常どおり追跡し続けるためである。`annotate`の`isBoxedOperand`/`splitBorrows`/`dropIfLastUse`は、**どの** `RCConst`も、無条件で非Boxedとして扱う(この不変条件のもとでは正しい。ネイティブのスカラーには、参照カウント操作が要らない)。ところが`ConstFold`の`RLet`のケースは、畳み込まれた*あらゆる* `RPrimVal`について`(var, RCConst c)`を`env`に挿入し、その`env`のエントリを、ほかのノードの`args`に差し込み始めた(修正 #1)。これがこの不変条件を壊した。`BI`(や`Str`)の定数が、素の`RCConst`のオペランドとして`annotate`に届き、「dropは不要」と分類されてしまう。その背後にある本物のヒープ割り当て(`idris2rc2_mkIntegerLiteral`の`mpz_t`)が、リークした。
 
-**修正**: `env`に、`RPrimVal`で畳み込まれたエントリを追加するのは、`litRep c`が`Just _`(ネイティブ対象)の場合だけにした。畳み込まれた`BI`/`Str`の定数は、`bindOne`の不変条件がもともと求めているとおり、`RLet`(とほかの場所での`RCLoc`の使用)を保つ。`asConstLocal`(`RCon`のフィールドが、`RCConstCon`に畳み込めるほど「十分に定数」かを判定する)には、同じ根本的な理由による、しかし仕組みが異なる2つ目の独立した除外がある。具体的には`RCConst (BI _)`である。即値の範囲を超える`BI`のCへの出力(`idris2rc2_mkIntegerLiteral`)は、本物の関数呼び出しであり、staticの初期化子が保持できるコンパイル時の定数式には決してならない。リークを別にしても、これは除外する必要がある。
+**修正**: `env`に、`RPrimVal`で畳み込まれたエントリを追加するのは、どの読み取りにもコストがかからない定数だけにした。ネイティブの定数(`litRep c`が`Just _`)か、`staticConst`の定数(`Str`か`BI`)である。このバグを見つけた時点では、即値の範囲を超える`BI`は`idris2rc2_mkIntegerLiteral`の呼び出しとして出力され、読むたびに新しいmpzを作っていた。そのため`annotate`が`drop`できるように、`RLet`と`RCLoc`を保つ必要があった。`bindOne`、`asConstLocal`(`RCon`のフィールドを`RCConstCon`に畳み込めるかの判定)、`DeadVars.safeConst`も、同じ理由でそれを除外していた。現在、そのようなリテラルは読み取り専用のGMPの静的データ(`Emit/Util.idr`の`CDInt`)で、`Str`と同じく解放されないので、どれもそれを受け入れる。
 
-2つの除外は、それぞれ独立に必要である。`env`への登録のガード(上記)は`annotate`の所有権の追跡を守り、`asConstLocal`の`BI`の除外はC出力の段階を守る。片方だけを残してもう片方を外すと、最適化が劣化するだけでなく、本物のバグがまた現れる。
+読むときに割り当てを行う他の定数については、このガードは今も必要である。そのような定数を差し込むと、リークがまた現れる。
 
 発見の経緯は次のとおり。拡張した回帰テストをゼロからvalgrindにかけたところ、存在するはずのないリークが報告された。`git stash`でこのブランチ以前のベースラインと比べて二分探索した(`f x = x + 1; main = printLn (f 100)`。`RCConstCon`はまったく関係しない)。その結果、このリークが新しく入ったものであると確認できた。さらに、`ConstFold.idr`に一時的に`Debug.Trace`を入れて、どの`RLet`が`RCLoc`を失っているかを突き止めた。
 

@@ -255,14 +255,12 @@ rc2 consumes upstream case trees, transforms them through its proprietary ANF in
 ```
 rc2/
 ├── rc2.ipkg           Idris2 package configuration; builds idris2-rc2 executable
-├── src/Compiler/RC2/  The passes are listed in pipeline order below; besides them:
+├── rc2api.ipkg        The same modules, no executable or runtime hooks: installs as a library
+├── rc2-norepl.ipkg    Builds idris2-rc2-norepl, the driver without a REPL (src_norepl/)
+├── src/Compiler/RC2/  The compiler; the passes, listed in pipeline order below, are in Opts/
 │   ├── RCExp.idr        IR definition: ANF-normalized expressions with ownership annotations
 │   ├── Util.idr         Shared leaf-level helpers (designed to avoid import cycles)
-│   ├── Rewrite.idr      Whole-tree rewrites several passes share
 │   ├── Types.idr        native / boxed representation inference (Rep)
-│   ├── NativeUse.idr    Which locals an expression reads natively
-│   ├── CalleeTable.idr  What each callee reads natively per argument, for its callers
-│   ├── Pending.idr      Which functions can return a pending closure (trampoline elision)
 │   ├── WorkerName.idr   Names of the functions rc2 synthesises
 │   ├── Stage.idr        The stages `--directive no<stage>` turns off
 │   ├── ForeignSpec.idr  %foreign convention strings (C:/RefC:/RC2:/CExpr:/C__collect_safe:) parser
@@ -273,15 +271,21 @@ rc2/
 │   ├── Pretty.idr       Human-readable RCExp dumper (--directive dumprcexpr)
 │   ├── CC.idr           C compiler driver and linker orchestration
 │   ├── LibraryFiles.idr The files written next to a static or shared library
-│   └── RC2.idr          Backend entry point and codegen pipeline registration
+│   ├── RC2.idr          Backend entry point and codegen pipeline registration
+│   └── Opts/            The optimisation passes and the analyses they share:
+│       ├── Rewrite.idr      Whole-tree rewrites several passes share
+│       ├── NativeUse.idr    Which locals an expression reads natively
+│       ├── CalleeTable.idr  What each callee reads natively per argument, for its callers
+│       └── Pending.idr      Which functions can return a pending closure (trampoline elision)
 ├── support/rc2/       Runtime library (libidris2rc2.a)
-├── doc/               Detailed per-pass design notes (see index in AGENT.md)
-└── tests/             Regression and benchmark suites
+├── doc/               Detailed design notes, one per pass or subsystem
+├── tests/             Regression and benchmark suites
+└── bootstrap/         The C of idris2-rc2-norepl built by rc2 itself, the self-hosting seed
 ```
 
 ### Pipeline Order
 
-The stages in the order `Compiler.RC2.RC2` runs them on a whole program, each linked to its design notes. Most can be turned off with the directive in the last column ([`rc2/doc/directives.md`](rc2/doc/directives.md)); an *opt-in* stage runs only when that directive is given. In incremental mode upstream's CSE (`IncCse`) runs first, and the whole-program stages (shared subtrees, unread constant fields, function dedup) do not run.
+The stages in the order `Compiler.RC2.RC2` runs them on a whole program, each linked to its design notes. The modules are under `Compiler.RC2.Opts`, except `RC`, `ForeignDivert`, `Emit` and `CC` directly under `Compiler.RC2`. Most can be turned off with the directive in the last column ([`rc2/doc/directives.md`](rc2/doc/directives.md)); an *opt-in* stage runs only when that directive is given. In incremental mode upstream's CSE (`IncCse`) runs first, and the whole-program stages (shared subtrees, unread constant fields, function dedup) do not run.
 
 | # | Stage | Module | What it does | Directive |
 |---|---|---|---|---|
