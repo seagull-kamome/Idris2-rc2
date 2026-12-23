@@ -136,7 +136,7 @@ inferring it from Chez's behaviour:
   struct-name/field-name string literals against it. This is a
   different shape from most optimization passes rc2 has today (which
   transform one `RCDef` at a time, independently) -- but it's exactly
-  the shape `Compiler.RC2.InlineCExp` already establishes: `buildEligible
+  the shape `Compiler.RC2.Opts.InlineCExp` already establishes: `buildEligible
   lds : SortedMap Name Eligible` scans every definition once to build a
   lookup table, then `applyInlineLifted lds = traverse (inlineDef
   (buildEligible lds)) lds` traverses the whole program again using
@@ -616,11 +616,11 @@ others (`prim__readIORef`, `prim__arrayGet`, `prim__os`, `prim__codegen`) keep n
   slot, never an aliased read of an already-Boxed value, so no `dup`
   is needed on the read side at all (unlike a constructor's own
   destructured field, which *is* a direct alias into Boxed storage --
-  `Compiler.RC2.ConAltNative`'s own problem, not this one). Native
+  `Compiler.RC2.Opts.ConAltNative`'s own problem, not this one). Native
   (unboxed) reads/writes of a scalar field, bypassing the
   `packCFType`/`extractValue` round-trip for a value that's about to be
   used in a native context anyway, remains plausible future work (the
-  same shape `Compiler.RC2.ConAltNative` already does for an ordinary
+  same shape `Compiler.RC2.Opts.ConAltNative` already does for an ordinary
   constructor-destructured field, `rc2/doc/con-alt-native.md`) but is a
   performance optimization on top of a working, always-Boxed version,
   not a prerequisite for one.
@@ -681,7 +681,7 @@ fallthrough correctly covers the two new nodes. Two real gaps found
 and fixed:
 - `Rewrite.idr`'s `stripOwnership` filters `ids` out of `ROp`/`RCmpCase`/
   `RLoopContinue`/`RLoop`'s own `postDrop`/`prologueDrop` fields (used
-  by `Compiler.RC2.ConAltNative`/`Compiler.RC2.DualABI` when promoting
+  by `Compiler.RC2.Opts.ConAltNative`/`Compiler.RC2.Opts.DualABI` when promoting
   a local to a native shadow) but fell through its own wildcard for
   `RStructGet`/`RStructSet`, which have the identical kind of
   `postDrop` field -- a native-promoted local surviving there would

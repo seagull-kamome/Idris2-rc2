@@ -2,7 +2,7 @@
 
 (原文: `doc/world-arity-raising.md`。内容が乖離した場合は原文を正とする。)
 
-状態: 2026-09-26から実装済みで、デフォルトで有効(case tree上の`Compiler.RC2.ArityRaiseCExp`と`RCExp`上の`Compiler.RC2.ArityRaise`。`--directive noarityraise`で無効にできる)。`struct-return.md`の未解決の問い「`apply` tails」から派生した。
+状態: 2026-09-26から実装済みで、デフォルトで有効(case tree上の`Compiler.RC2.Opts.ArityRaiseCExp`と`RCExp`上の`Compiler.RC2.Opts.ArityRaise`。`--directive noarityraise`で無効にできる)。`struct-return.md`の未解決の問い「`apply` tails」から派生した。
 
 ## 問題
 
@@ -109,9 +109,9 @@ RCExpの実行で引き上げられた関数 / 引き上げられた呼び出し
 
 worldのアリティ引き上げは、パイプラインの3か所で行われる(`Compiler.RC2.RC2`の`compileExprWhole`と`toRCDefs`)。最初の2つは関数を引き上げる実行で、3つ目はfoldである。
 
-1. **名前付きcase tree上、ラムダリフトの前**(`Compiler.RC2.ArityRaiseCExp`の`raiseNamed`)。`LazyCaf`、`InlineCExp`、未使用引数の除去(`DeadArgs`)の後で、ラムダリフトとRC normalizeの直前に置く。case treeはローカルを名前で表現するので、何も振り直さずにパラメータを足せる。末尾位置のラムダはその場で`let`に変わるため、本体は、引き上げ後の関数が呼び出すリフト済みの定義ではなく、引き上げ後の関数の中に置かれる。インクリメンタルコンパイル(`--inc rc2`、`incCompile`)でもこの実行は行われるが、インライン化の後に動き、未使用引数の除去は行わない。
-2. **RCより前の`RCExp`上**(`Compiler.RC2.ArityRaise.applyArityRaise`)。`toRCDefs`の中で、early inlineとlazy foldの後、TRMC、`ClosureCtx`、CAFのメモ化、RC annotateの前に置く。1回目が見られなかった箇所(たとえば`%inline`関数の`bind`は、early inlineで初めて展開される)を見つける。また、1回目で引き上げられた関数は、この時点では引き上げ後の版の単なるラッパーになっているので、新しい箇所はそれを直接呼ぶ。この時点ではまだ`dup`/`drop`が存在しないので、書き換えは純粋に構造的なものである。新しい呼び出しの所有権は、他の呼び出しと同様に`annotate`が決める。
-3. **RC後のfold**(`Compiler.RC2.ArityRaise.applyFoldApplied`)。annotate済みでループ変換済みの`RCExp`上、`LateInline`の直後、RC後の`PushCon`(任意)、`Sink`、DualABIの前に置く。下の「RC後のfold」を参照。
+1. **名前付きcase tree上、ラムダリフトの前**(`Compiler.RC2.Opts.ArityRaiseCExp`の`raiseNamed`)。`LazyCaf`、`InlineCExp`、未使用引数の除去(`DeadArgs`)の後で、ラムダリフトとRC normalizeの直前に置く。case treeはローカルを名前で表現するので、何も振り直さずにパラメータを足せる。末尾位置のラムダはその場で`let`に変わるため、本体は、引き上げ後の関数が呼び出すリフト済みの定義ではなく、引き上げ後の関数の中に置かれる。インクリメンタルコンパイル(`--inc rc2`、`incCompile`)でもこの実行は行われるが、インライン化の後に動き、未使用引数の除去は行わない。
+2. **RCより前の`RCExp`上**(`Compiler.RC2.Opts.ArityRaise.applyArityRaise`)。`toRCDefs`の中で、early inlineとlazy foldの後、TRMC、`ClosureCtx`、CAFのメモ化、RC annotateの前に置く。1回目が見られなかった箇所(たとえば`%inline`関数の`bind`は、early inlineで初めて展開される)を見つける。また、1回目で引き上げられた関数は、この時点では引き上げ後の版の単なるラッパーになっているので、新しい箇所はそれを直接呼ぶ。この時点ではまだ`dup`/`drop`が存在しないので、書き換えは純粋に構造的なものである。新しい呼び出しの所有権は、他の呼び出しと同様に`annotate`が決める。
+3. **RC後のfold**(`Compiler.RC2.Opts.ArityRaise.applyFoldApplied`)。annotate済みでループ変換済みの`RCExp`上、`LateInline`の直後、RC後の`PushCon`(任意)、`Sink`、DualABIの前に置く。下の「RC後のfold」を参照。
 
 1回目の実行より後のパスは、すべて直接呼び出しを見られる。`ConstFold`、`PushCon`、各種の特殊化、各種のインライナーがそうである。小さな引き上げ後の関数は呼び出し元にインライン化される可能性があり、そこから返る既知のコンストラクタは畳み込まれる可能性がある。DualABIは、その後引き上げ後の関数に、他の関数と同様にネイティブのパラメータとstruct returnを与える。
 
@@ -202,7 +202,7 @@ idris2-missing-containers(こうした箇所が2つ。交互に6回実行して�
 
 ## case tree上で(2026-09-29)
 
-最初の実行を、ラムダリフトの前(`Compiler.RC2.ArityRaiseCExp`)、インライン化と未使用引数の除去の後(上の「配置」を参照)に移した。もとはRCより前の`RCExp`上で動いていた。そのときcase treeがde Bruijnインデックスで表現されていたためだが、rc2は今ではそれらを名前で読む。
+最初の実行を、ラムダリフトの前(`Compiler.RC2.Opts.ArityRaiseCExp`)、インライン化と未使用引数の除去の後(上の「配置」を参照)に移した。もとはRCより前の`RCExp`上で動いていた。そのときcase treeがde Bruijnインデックスで表現されていたためだが、rc2は今ではそれらを名前で読む。
 
 すべての末尾がラムダ、crash、または同様の別の関数への飽和した末尾呼び出しである関数に対して、worldの`w`を最後のパラメータとして取る`rc2_raised_f`を作る。末尾のラムダ`\x => b`は`let x = w in b`になる。そのため本体は、それが呼び出していたリフト済みの定義ではなく、引き上げ後の関数の中に置かれる。`f`は`\w => rc2_raised_f args w`になり、すべての`(f xs) w`は`rc2_raised_f`を直接呼ぶ。early inlineの後の実行は、RCより前の`RCExp`上のままである。
 

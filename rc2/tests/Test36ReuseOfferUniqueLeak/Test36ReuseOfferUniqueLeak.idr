@@ -7,7 +7,7 @@ import Data.String
 import System.Concurrency
 import System.Concurrency.RC2
 
--- Regression test for a leak in Compiler.RC2.Reuse's constructor
+-- Regression test for a leak in Compiler.RC2.Opts.Reuse's constructor
 -- reuse-in-place offer (RReuseOffer): a destructured-but-unreferenced
 -- field of the reuse candidate `sc` used to never get dropped on the
 -- *unique* path (where `sc` itself is repurposed in place rather than

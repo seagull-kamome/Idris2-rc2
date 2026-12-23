@@ -2,7 +2,7 @@
 
 (原文: `doc/const-con-fold.md`。内容が乖離した場合は原文を正とする。)
 
-フィールドが、再帰的にすべてコンパイル時定数であるコンストラクタ(`[1,2,3,4,5]`、`Just 42`、CAFの本体全体)は、このパスができるまで、評価のたびに新しいヒープ割り当てとして再構築されていた。たとえば`Main.constList`は、値が決して変わらないのに、読まれるたびに5つの`Cons`セルを割り当てていた。`Compiler.RC2.ConstFold`は、算術、比較、定数に対するcaseをすでに畳み込んでいたが、`RCon`自体は畳み込んでいなかった。
+フィールドが、再帰的にすべてコンパイル時定数であるコンストラクタ(`[1,2,3,4,5]`、`Just 42`、CAFの本体全体)は、このパスができるまで、評価のたびに新しいヒープ割り当てとして再構築されていた。たとえば`Main.constList`は、値が決して変わらないのに、読まれるたびに5つの`Cons`セルを割り当てていた。`Compiler.RC2.Opts.ConstFold`は、算術、比較、定数に対するcaseをすでに畳み込んでいたが、`RCon`自体は畳み込んでいなかった。
 
 本書は、設計と、構築中に見つけて修正した2つのバグを扱う。設計の中心は、`RCLocal`の新しい`RCConstCon`ケースである。これは畳み込まれ、不死(immortal)のファイルスコープstaticとしてステージングされる。2つのバグのうち、1つは畳み込みを黙って無効にしており、もう1つは実際のメモリリークだった。
 
@@ -16,15 +16,15 @@
 RCConstCon : Name -> ConInfo -> (tag : Maybe Int) -> List RCLocal -> RCLocal
 ```
 
-不変条件: `args`のすべての要素は、それ自身がこの5つの定数形式のいずれかである(再帰的に成り立つ)。素の`RCLoc`が現れることはない。この不変条件は`Compiler.RC2.ConstFold`だけが保つ。これが唯一の生成元だからである。
+不変条件: `args`のすべての要素は、それ自身がこの5つの定数形式のいずれかである(再帰的に成り立つ)。素の`RCLoc`が現れることはない。この不変条件は`Compiler.RC2.Opts.ConstFold`だけが保つ。これが唯一の生成元だからである。
 
-### 畳み込み(`Compiler.RC2.ConstFold`)
+### 畳み込み(`Compiler.RC2.Opts.ConstFold`)
 
 `foldConst`は、算術を`RPrimVal`に畳み込むのと同じやり方で、`RCon`を畳み込む。すべてのフィールドが定数形式に解決できる場合(直接解決できる場合と、`env`経由で解決できる場合の両方を含む)、`RCon`全体が`RV fc (RCConstCon ...)`になる。`env`は、このパスがすでに定数だと証明した変数の表であり、以前は単なる`Constant`の表だったが、今は`SortedMap Int RCLocal`として追跡する。外側の`RLet`のケースは、`RV`の`RCConstCon`という畳み込み結果を、畳み込まれた`RPrimVal`と同じように扱う。`env`に挿入し、`body`のどこにもその変数への参照が残らなくなったら、その`RLet`を完全に取り除く。
 
 設計上の要点が2つある。
 
-- **`reuseFrom`を持つ構築は畳み込まない。** すでに再利用の確保を主張している`RCon`は、動的なまま残す(`Compiler.RC2.Reuse`はPhase 1/2の後に走るので、Phase 2より前にこれが起きることは実際にはない。ただし、パターンマッチは`reuseFrom = Nothing`の場合にしか一致しない)。畳み込むと、確保が意味を失うからである。
+- **`reuseFrom`を持つ構築は畳み込まない。** すでに再利用の確保を主張している`RCon`は、動的なまま残す(`Compiler.RC2.Opts.Reuse`はPhase 1/2の後に走るので、Phase 2より前にこれが起きることは実際にはない。ただし、パターンマッチは`reuseFrom = Nothing`の場合にしか一致しない)。畳み込むと、確保が意味を失うからである。
 - **引数0個の`RCon`は除外する。** NIL/NOTHING/ZERO/UNITは、`RCon`自身の`emitRC`のケースに到達する前に、すでに専用の`RCNull`の経路をたどる。そのため、本当に引数が0個の`RCon`がこのパスに届くと、ステージングされたstaticに長さ0のC配列が必要になる。素のCではこれは許されない(理論上の話にとどまらず、実際に問題になった理由は「見つかったバグ #1」を参照)。
 
 **部分的な畳み込み**: すべてのフィールドが解決できたわけではない`RCon`は、動的なまま残る。ただし、解決できたフィールドは、すべてその場で書き換える。たとえば`partialConst x = x :: constList`は、`x`のための本物の実行時`Cons`の割り当てを残す。しかし2番目のフィールドは、すでにステージングされた`constList`のstaticを直接参照する。死んだ変数を読み直すことはない。
@@ -47,7 +47,7 @@ static IDRIS2RC2_ConstConstructor2 const constcon_7 = {
 
 `IDRIS2RC2_STOCKVAL`は、小さな整数のキャッシュや`ConstDef`の値がすでに使っている、不死の参照カウントのマーカー(`IDRIS2RC2_REFCOUNT_MAX`)と同じものである。**このおかげで、コンパイラのそれ以外の所有権解析(`Compiler.RC2.RC`の`annotate`)には、変更がまったく要らない**。`idris2rc2_dup`/`idris2rc2_drop`には`REFCOUNT_MAX`のガードがすでにあり、ステージングされた値に対するdup/dropは、実行時には何もしない。したがってannotateは、通常のBoxedな値に対して生成するのと同じdup/dropの呼び出しを、そのまま生成し続けてよい。
 
-ただし、`annotate`が内部で使う補助関数のうち3つ(`RC.idr`の`splitBorrows`、`dropIfLastUse`、`boxedOperands`)は、dup/dropの呼び出しを出力する以外の目的でも、オペランドがboxedかどうかを*分類*している。たとえば、ある使用にdupが要るかどうかの判断や、`ROp`などの`postDrop`リストの決定である。これらには、既存の`RCConst`/`RCNull`/`RCEmptyCon`のケースと並べて、`RCConstCon`の明示的なケースが必要だった。理由は同じで、不死の値は、所有している変数や借用している変数のように追跡する必要がないからである。`Compiler.RC2.Sink`/`Compiler.RC2.DualABI`の、並行して存在する`localRepIn`補助関数にも、同じ1行の追加が必要だった(`RCEmptyCon`と同じく、常に`RBoxed`とする)。
+ただし、`annotate`が内部で使う補助関数のうち3つ(`RC.idr`の`splitBorrows`、`dropIfLastUse`、`boxedOperands`)は、dup/dropの呼び出しを出力する以外の目的でも、オペランドがboxedかどうかを*分類*している。たとえば、ある使用にdupが要るかどうかの判断や、`ROp`などの`postDrop`リストの決定である。これらには、既存の`RCConst`/`RCNull`/`RCEmptyCon`のケースと並べて、`RCConstCon`の明示的なケースが必要だった。理由は同じで、不死の値は、所有している変数や借用している変数のように追跡する必要がないからである。`Compiler.RC2.Opts.Sink`/`Compiler.RC2.Opts.DualABI`の、並行して存在する`localRepIn`補助関数にも、同じ1行の追加が必要だった(`RCEmptyCon`と同じく、常に`RBoxed`とする)。
 
 ## 見つかったバグ
 
@@ -81,16 +81,16 @@ static IDRIS2RC2_ConstConstructor2 const constcon_7 = {
 **以下の2つの制限は、今ではどちらも解決済みである。** `rc2/doc/const-caf-fold.md`を参照する。CAFの境界をまたぐ制限は、プログラム全体の`CafTable`の不動点ループが解消する。2つ目の制限は、`RConCase`のスクルーティニーを解決する仕組みが解消する。以下は、その後の拡張が入る前の畳み込みがどうなっていたかという、歴史的な経緯のために、書かれたままで残してある。
 
 - **ほかのトップレベルCAFを通した畳み込みはしない。** 別のCAFを参照する`RAppName`は、そのCAFの本体が完全に畳み込まれる場合でも、決して定数として扱われない。扱うには、プログラム全体の依存関係の解決(2つのCAFが互いを参照する場合に、どちらを先に畳み込むか)が必要になる。このパスは、それをまだ意図的に試みていない。畳み込まれるのは、*1つの定義の本体の中*にある、リテラルのコンストラクタのネストだけである。
-- **`RConCase`/`RConstCase`のスクルーティニー(`sc`)は解決しない。** `sc`が、畳み込まれた`RCConstCon`だと証明できる場合でも、このパスは、一致する分岐を静的に選ぼうとしない。`sc`は`RCLoc`の参照(あるいはもともとの形)のままである。そのため、既知の定数のスクルーティニーに対するcaseは、完全に畳み込まれて消えることなく、本物の実行時ディスパッチにコンパイルされる。`RCon`の`emitRC`のケースと、`Compiler.RC2.Reuse`の確保のロジックは、どちらも今のところ、スクルーティニーを本物のヒープ上の`RCLoc`としてしか理解しない。ここで`sc`を解決するなら、それらの利用側にも、`RCConstCon`のスクルーティニーを扱えるように教える必要がある。それはこのパスの範囲外である。
+- **`RConCase`/`RConstCase`のスクルーティニー(`sc`)は解決しない。** `sc`が、畳み込まれた`RCConstCon`だと証明できる場合でも、このパスは、一致する分岐を静的に選ぼうとしない。`sc`は`RCLoc`の参照(あるいはもともとの形)のままである。そのため、既知の定数のスクルーティニーに対するcaseは、完全に畳み込まれて消えることなく、本物の実行時ディスパッチにコンパイルされる。`RCon`の`emitRC`のケースと、`Compiler.RC2.Opts.Reuse`の確保のロジックは、どちらも今のところ、スクルーティニーを本物のヒープ上の`RCLoc`としてしか理解しない。ここで`sc`を解決するなら、それらの利用側にも、`RCConstCon`のスクルーティニーを扱えるように教える必要がある。それはこのパスの範囲外である。
 
 ## ファイル
 
 - `rc2/src/Compiler/RC2/RCExp.idr`: `RCLocal`の新しい`RCConstCon`のケース、`Eq`/`Ord`/`Show`のインスタンス(`List`を通して自分自身を参照するコンストラクタが、全域性検査の対象に入ったので、3つとも`covering`の注釈が必要になった。インスタンスの見出しを参照)。
-- `rc2/src/Compiler/RC2/ConstFold.idr`: 畳み込みそのもの(`RLet`で拡張した`case value' of`、単独の`RCon`のケース、`RAppName`などのオペランド解決のケース)、`asConstLocal`の`BI`の除外。
+- `rc2/src/Compiler/RC2/Opts/ConstFold.idr`: 畳み込みそのもの(`RLet`で拡張した`case value' of`、単独の`RCon`のケース、`RAppName`などのオペランド解決のケース)、`asConstLocal`の`BI`の除外。
 - `rc2/src/Compiler/RC2/Emit/Util.idr`: `ConstConDef`の状態、`boxedConstConExpr`/`constConFieldExpr`、`RCLocal`を受け取る補助関数(`varName`/`repOfLocal`/`inlineExprFor`)に追加した`RCConstCon`のケース。
 - `rc2/src/Compiler/RC2/Emit.idr`: `header`関数のstatic定義リストの出力。
 - `rc2/src/Compiler/RC2/RC.idr`: `annotate`の`splitBorrows`/`dropIfLastUse`/`isBoxedOperand`/`(RV fc v)`のケースを拡張し、`RCConstCon`を不死として扱う(dup/dropを追跡する必要がない)ようにした。
-- `rc2/src/Compiler/RC2/Sink.idr`、`rc2/src/Compiler/RC2/DualABI.idr`: `localRepIn`の`RCConstCon`のケース(常に`RBoxed`)。
+- `rc2/src/Compiler/RC2/Opts/Sink.idr`、`rc2/src/Compiler/RC2/Opts/DualABI.idr`: `localRepIn`の`RCConstCon`のケース(常に`RBoxed`)。
 - `rc2/support/rc2/idris2rc2_datatypes.h`: `IDRIS2RC2_Constructor`のレイアウト(参照するだけで、変更していない)と、`IDRIS2RC2_STOCKVAL`/`IDRIS2RC2_REFCOUNT_MAX`(そのまま再利用)。
 - `rc2/tests/Test17ConstFold.idr`: 回帰テスト(そのファイルの末尾に統合した)。完全な畳み込み(`constList`/`constMaybe`/`nestedConst`)、部分的な畳み込み(`partialConst`)、同じ不死の値を複数の箇所で分解するケース(`headOf`/`tailOf`/`unwrapMaybe`。それぞれ複数回呼ぶ)を含む。最後のケースは、dup/dropが何もしないという安全性の性質を直接検査する。
 - `rc2/tests/bench/BenchConstConFold.idr`: 定数の10要素のリストを300万回合計する。畳み込みを元に戻した同じrc2のビルドより約3.4倍速く、本物のRefCより約4.5倍速い。
@@ -100,4 +100,4 @@ static IDRIS2RC2_ConstConstructor2 const constcon_7 = {
 1. 再現コードに`--directive dumprcexpr`(`rc2/doc/reading-the-ir.md`を参照)を付けると、`RCConstCon`の値が`#Name@tag(args)`の形で表示される(`Show RCLocal`自身の表示)。生成されたCを見る前に、ある定義が完全に畳み込まれたか、部分的か、まったく畳み込まれなかったかを確認する、いちばん速い方法である。
 2. 生成されたC自身のstatic定義の節を読む(`.c`の出力で`constcon_`をgrepする)。依存関係の順序(子が親より前)と、`IDRIS2RC2_STOCKVAL`が、いちばん外側だけでなく、ステージングされたすべての値にあることを確認する。
 3. **畳み込み対象の`Constant`のケース(あるいはノード)を、`env`から差し込むものに増やすときは、必ず、ゼロから作った再現コードをvalgrindにかけること。** 上記のバグ #2が示すとおり、失敗の形は、クラッシュでも誤った答えでもなく、黙ったリークである。通常の出力のdiffには現れない。リークの出所が自明でない場合は、変更前のビルドと比べて二分探索する(ソースの変更を`git stash`し、再ビルドして、同じ再現コードをもう一度実行する)。このパスを拡張している最中に見つけたリークを、確認せずに、以前からあったものだと決めつけるわけにはいかない。
-4. 将来、`RConCase`/`RConstCase`の`sc`を`env`に対して解決する場合(上記のスコープの制限を外す場合)、`Compiler.RC2.Reuse`と`Emit.idr`の`emitConCaseInto`/`emitConstCaseInto`は、どちらも現状では、スクルーティニーを本物のヒープ上の`RCLoc`だと仮定している。畳み込みそのものだけでなく、この両方を監査してから制限を緩めること。
+4. 将来、`RConCase`/`RConstCase`の`sc`を`env`に対して解決する場合(上記のスコープの制限を外す場合)、`Compiler.RC2.Opts.Reuse`と`Emit.idr`の`emitConCaseInto`/`emitConstCaseInto`は、どちらも現状では、スクルーティニーを本物のヒープ上の`RCLoc`だと仮定している。畳み込みそのものだけでなく、この両方を監査してから制限を緩めること。

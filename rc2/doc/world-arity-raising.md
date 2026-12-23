@@ -1,8 +1,8 @@
 # Raising a closure-returning function's arity (world arity raising)
 
 Status: implemented and on by default since 2026-09-26
-(`Compiler.RC2.ArityRaiseCExp` on the case trees and
-`Compiler.RC2.ArityRaise` on `RCExp`; `--directive noarityraise` turns it
+(`Compiler.RC2.Opts.ArityRaiseCExp` on the case trees and
+`Compiler.RC2.Opts.ArityRaise` on `RCExp`; `--directive noarityraise` turns it
 off).
 Grew out of `struct-return.md`'s "`apply` tails" open question.
 
@@ -201,7 +201,7 @@ World arity raising happens at three points of the pipeline
 raising functions and the third a fold:
 
 1. **On the named case trees, before lambda lifting**
-   (`Compiler.RC2.ArityRaiseCExp`, `raiseNamed`): after `LazyCaf`,
+   (`Compiler.RC2.Opts.ArityRaiseCExp`, `raiseNamed`): after `LazyCaf`,
    `InlineCExp` and dead-argument removal (`DeadArgs`), right before
    lambda lifting and RC normalization. The case trees name locals by
    name, so a parameter can be added without renumbering anything. A
@@ -210,7 +210,7 @@ raising functions and the third a fold:
    that the raised function calls. An incremental compile (`--inc rc2`,
    `incCompile`) runs it too, after inlining but without dead-argument
    removal.
-2. **On the pre-RC `RCExp`** (`Compiler.RC2.ArityRaise.applyArityRaise`),
+2. **On the pre-RC `RCExp`** (`Compiler.RC2.Opts.ArityRaise.applyArityRaise`),
    in `toRCDefs` after the early inline and the lazy fold, before TRMC,
    `ClosureCtx`, CAF memoization and RC annotation. It catches what the
    first run could not see (an `%inline` function's `bind` is only
@@ -219,7 +219,7 @@ raising functions and the third a fold:
    sites call that directly. No `dup`/`drop` exists yet at this point, so
    the rewrite is purely structural and `annotate` decides ownership for
    the new calls as for any other.
-3. **Post-RC fold** (`Compiler.RC2.ArityRaise.applyFoldApplied`), on the
+3. **Post-RC fold** (`Compiler.RC2.Opts.ArityRaise.applyFoldApplied`), on the
    annotated, loop-converted `RCExp`, right after `LateInline` and before
    the optional post-RC `PushCon`, `Sink` and DualABI. See "Post-RC fold"
    below.
@@ -408,7 +408,7 @@ idris2-lsp cannot reach C generation.
 
 ## On the case trees (2026-09-29)
 
-The first run moved before lambda lifting (`Compiler.RC2.ArityRaiseCExp`),
+The first run moved before lambda lifting (`Compiler.RC2.Opts.ArityRaiseCExp`),
 after inlining and dead-argument removal (see "Placement" above). It used to
 run on the pre-RC `RCExp`, because the case trees were then de Bruijn
 indexed; rc2 now reads them by name. A function whose every tail is a

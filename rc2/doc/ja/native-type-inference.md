@@ -155,7 +155,7 @@ idris2-lspで、同じコンパイラを使い、`--directive noboolfield`を既
 
 形の条件は、上のものと同じである(比較そのものが、二分岐のスクルーティニーである)。それより前に比較へ`let`束縛された変数に対する`case`は、融合されない。
 
-### ネストした比較のマージ(`Compiler.RC2.CmpMerge`)
+### ネストした比較のマージ(`Compiler.RC2.Opts.CmpMerge`)
 
 `compare x y /= GT`は`x <= y`である。しかし、calleeを先に処理するインライナー(`doc/inlining.md`)が`compare`を展開すると、同じ分岐を2回持つ、ネストした2つの比較になる。
 
@@ -165,7 +165,7 @@ cmp <T  [x, y] then A  else  cmp ==T [x, y] then A' else B     -- A' equals A
 cmp <=T [x, y] then A  else  B
 ```
 
-`Compiler.RC2.CmpMerge`は、dup/dropの注釈より前の`RCExp`に対して、これを書き換える。early inlineの再畳み込みの後に動くので、展開された箇所も見える。この時点では`postDrop`のフィールドはまだ`[]`である。`--directive nocmpmerge`で無効にできる。
+`Compiler.RC2.Opts.CmpMerge`は、dup/dropの注釈より前の`RCExp`に対して、これを書き換える。early inlineの再畳み込みの後に動くので、展開された箇所も見える。この時点では`postDrop`のフィールドはまだ`[]`である。`--directive nocmpmerge`で無効にできる。
 
 - **組み合わせ。** `{<, ==}`は`<=`に、`{>, ==}`は`>=`になる。厳密な比較は外側でも内側でもよく、オペランドの順序はどちらでもよい(`a > b`は`b < a`として読む。`==`は対称である)。2つの比較は、同じオペランド型を持たなければならない。その型は、そもそも融合できるもの(`nativeEligible`または`Types.boxedCmpEligible`。つまり`Int`とほかの固定幅の型、`Char`、`Double`、`Integer`、`String`)である。マージされたノードは、厳密な比較のオペランドを引き継ぐ。
 - **分岐が等しい場合。** 2つの`then`の分岐は、ソース位置の違いと、その内側で束縛されたローカル変数の名前の違い(`RLet`の変数とコンストラクタaltのフィールドは、順に対応付ける)を除いて、等しくなければならない。等価性が扱わないコンストラクタは、等しくないものとして比較される。その場合、マージの機会を逃すだけである。`Db`の定数は、表示した形で比較する。したがって、`==`が等しいとみなす`0.0`と`-0.0`は、区別されたままになる。
@@ -244,7 +244,7 @@ go acc n = if n == 0 then acc else go (acc + n) (n - 1)
 
 ## strictモード(`--directive strictnative`)
 
-上の検査は、矛盾が目に見えるときにだけ拒否する。strictモードは肯定的な側を加える。値を関数境界を越えてネイティブに保つのは、宣言された型が表現を示している場合だけにする。それ以外はすべて未知として、ボックス化のままにする。これはオプトインである(`Compiler.RC2.StrictNative`)。
+上の検査は、矛盾が目に見えるときにだけ拒否する。strictモードは肯定的な側を加える。値を関数境界を越えてネイティブに保つのは、宣言された型が表現を示している場合だけにする。それ以外はすべて未知として、ボックス化のままにする。これはオプトインである(`Compiler.RC2.Opts.StrictNative`)。
 
 **表。** `StrictNative.declarations`は、各関数の宣言された型を読み(`lookupCtxtExact`。束縛変数を`Erased`で具体化して正規化するので、それに依存する型は止まったままになる)、コンパイルされた各引数と結果を分類する。
 
@@ -321,7 +321,7 @@ strictモードは、宣言された型が示さないものをすべて拒否�
 5. **`keepBoxedLocals`のフィルタの反転**(`postDrop`フィールドの導入より前からあり、RDup/RFreeの作業と並行して発見された)。フィルタの条件が逆だった。本来は本当に`RNative`の`Rep`を持つものだけを除外するつもりだったのに、「`RepMap`に登録済み(つまりlet束縛されている)」ものを除外していた。そのため、let束縛された*ボックス化*のローカル変数もdropのリストから誤って除外され、リークしていた。`RepMap`に含まれるかどうかではなく、`Rep`の値そのもの(`RNative _`のみ)でフィルタするように修正した。
 6. **`alwaysUnboxed`の省略を、その後に追加された2つのラッパー生成経路が見落としていた。**この省略は、本書を最初に書いた時点から`RC.idr`の`annotate`パスに組み込まれていた。上記の仕組みに欠陥があったわけではない。`Types.alwaysUnboxed`自体も、`annotate`からの参照(`alwaysUnboxedBoxedLocalsR`。上の「`natives`集合」を参照)も、最初から正しかった。ところが、その数日後に追加された二重ABI関連の2つのコード経路は、それぞれ独自に、常にボックス化されるラッパー関数を合成していながら、この省略を参照していなかった。
 
-   (1) `Compiler.RC2.DualABI`の`synthesizeWorker`(Stage 3a。二重ABIの対象となる通常の関数が書き換えられて得る、常にボックス化されるラッパー)。その`wrapperPostDrop`は、ネイティブに昇格したすべてのパラメータを、`PrimType`に関係なく無条件にdropしていた。(2) `Compiler.RC2.Emit`の`emitGenericForeignWrapper`(通常の`%foreign`宣言のための、常にボックス化されるCのラッパースタブ)。その`removeVarsArgList`は、FFIの引数をすべて変数名だけでdropしており、dropするかどうかの判断の前に、引数自身の`CFType`が捨てられていた。
+   (1) `Compiler.RC2.Opts.DualABI`の`synthesizeWorker`(Stage 3a。二重ABIの対象となる通常の関数が書き換えられて得る、常にボックス化されるラッパー)。その`wrapperPostDrop`は、ネイティブに昇格したすべてのパラメータを、`PrimType`に関係なく無条件にdropしていた。(2) `Compiler.RC2.Emit`の`emitGenericForeignWrapper`(通常の`%foreign`宣言のための、常にボックス化されるCのラッパースタブ)。その`removeVarsArgList`は、FFIの引数をすべて変数名だけでdropしており、dropするかどうかの判断の前に、引数自身の`CFType`が捨てられていた。
 
    どちらも正しさのバグではなかった。`alwaysUnboxed`の値に対する`idris2rc2_drop`は、構成上、ランタイムで何もしないことが保証されている(上の`alwaysUnboxed`の項目を参照)。そのため、出力されたCは誤ったものではなく、無駄なものだっただけである。ただし、この2つの経路に限っては、`alwaysUnboxed`が存在する意義そのものを損なっていた。
 
@@ -335,7 +335,7 @@ strictモードは、宣言された型が示さないものをすべて拒否�
 - `rc2/src/Compiler/RC2/RC.idr`: フェーズ1(`repOf`を呼ぶ`bindOne`/`bindCompound`)と、フェーズ2(`nativeLocalsR`、`alwaysUnboxedBoxedLocalsR`、`definitionNatives`、`splitBorrows`、`boxedOperands`)。比較融合の別経路である`tryFuseCompare`もここにある。
 - `rc2/src/Compiler/RC2/RCExp.idr`: `Rep`、`RLet.rep`、`ROp.postDrop`、`RCLocal.RCConst`、`RCmpCase`。
 - `rc2/src/Compiler/RC2/Emit.idr`: `nativeCType`/`nativeMk`/`nativeUnbox`、`rcVarToNativeC`/`rcVarToBoxedC`、`cOp`/`nativeOpExpr`/`nativeCmpExpr`、`emitNativeValue`、`InlineMap`/`tryInlineNativeOp`、`RepMap`。あわせて`alwaysUnboxedDropVar`(上のバグ6)もあり、`emitGenericForeignWrapper`の`removeVarsArgList`が参照する。
-- `rc2/src/Compiler/RC2/DualABI.idr`: 本書のフェーズ1/2の仕組みの一部ではないが、`synthesizeWorker`の`wrapperPostDrop`が、`Types.alwaysUnboxed`の2つ目の、独立した利用者である(上のバグ6)。通常の関数に対する`annotate`の`alwaysUnboxedBoxedLocalsR`と同じやり方で、二重ABIのラッパーのdropリストをフィルタする。
+- `rc2/src/Compiler/RC2/Opts/DualABI.idr`: 本書のフェーズ1/2の仕組みの一部ではないが、`synthesizeWorker`の`wrapperPostDrop`が、`Types.alwaysUnboxed`の2つ目の、独立した利用者である(上のバグ6)。通常の関数に対する`annotate`の`alwaysUnboxedBoxedLocalsR`と同じやり方で、二重ABIのラッパーのdropリストをフィルタする。
 
 ## 検証方法
 

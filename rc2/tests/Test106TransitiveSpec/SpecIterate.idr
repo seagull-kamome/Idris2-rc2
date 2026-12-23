@@ -1,7 +1,7 @@
 module Test106TransitiveSpec.SpecIterate
 
 -- Iterating the specialization passes to a fixpoint
--- (`Compiler.RC2.SpecClosure.applySpecRounds`, see
+-- (`Compiler.RC2.Opts.SpecClosure.applySpecRounds`, see
 -- `doc/speculative-closure-specialization.md`, "Iteration"). One round
 -- of closure-then-constant-constructor specialization is not enough
 -- here:

@@ -3,12 +3,12 @@ module Test110Loop.LoopCallArgNativeShadow
 %foreign "C:labs,libc,stdlib.h"
 prim__labs : Int -> Int
 
--- Regression test for Compiler.RC2.Loop's call-argument-based native-
+-- Regression test for Compiler.RC2.Opts.Loop's call-argument-based native-
 -- shadow eligibility (closes rc2/doc/loop-conversion.md's "Known
 -- limitation" gap): a loop-carried parameter passed only as an
 -- argument to a plain (non-FFI) helper now gets a native shadow too,
 -- once the helper's own corresponding parameter is independently
--- native-eligible by Compiler.RC2.Loop's own (unchanged)
+-- native-eligible by Compiler.RC2.Opts.Loop's own (unchanged)
 -- `nativeArgType`.
 --
 -- `step`'s own body is deliberately `(acc * 2) + n`, not
@@ -28,7 +28,7 @@ prim__labs : Int -> Int
 -- `Compiler.RC2.Inline`'s `isCallFree` check on `step`'s body False.
 -- Without it, `step`'s tiny, entirely call-free arithmetic body would
 -- be spliced directly into `loop` by the Inline pass (which runs
--- before Compiler.RC2.MutualLoop/Loop even see the program) well
+-- before Compiler.RC2.Opts.MutualLoop/Loop even see the program) well
 -- before Loop conversion ever runs -- leaving no `RAppName` call to
 -- `step` for `buildCalleeTable`/`callArgNativeTypes` to find at all,
 -- and defeating the entire point of this regression test (silently
@@ -43,7 +43,7 @@ prim__labs : Int -> Int
 --   valgrind --leak-check=full ./build/exec/Test110Loop/LoopCallArgNativeShadow.idr
 -- and expect "definitely lost: 0 bytes in 0 blocks".
 --
--- Also covers Compiler.RC2.DualABI's own `nativePromotionFor`
+-- Also covers Compiler.RC2.Opts.DualABI's own `nativePromotionFor`
 -- recognizing an `RLoopContinue` argument position as a native context
 -- (formerly a separate Test58LoopContinueNativePromotion.idr, merged
 -- in below -- closes rc2/doc/loop-conversion.md's former "Known

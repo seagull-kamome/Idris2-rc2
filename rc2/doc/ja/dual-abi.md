@@ -1,12 +1,12 @@
-# デュアル呼び出し規約(`Compiler.RC2.DualABI`)
+# デュアル呼び出し規約(`Compiler.RC2.Opts.DualABI`)
 
 (原文: `doc/dual-abi.md`。内容が乖離した場合は原文を正とする。)
 
-rc2のデュアル(Boxed/ネイティブ)関数呼び出し規約の実装ノートである。目的は、ネイティブ表現を通常の関数呼び出しの境界でも受け渡せるようにすることにある。自己末尾呼び出しのループ内で`goto`を使う場合は、すでに`Compiler.RC2.Loop`が扱っている(`doc/loop-conversion.md`参照)。本書が対象とするのは、それよりも広い範囲である。将来のセッション(あるいは将来の自分)が、設計を一から導き直したり、すでに見つけて直したバグを再発見したりせずに、全体の文脈を取り戻せるように書いている。ブランチ`dual-abi`に対応する。後続のStageが入るたびに更新する生きた文書であり、現時点で何が実装済みで何が計画段階かは、末尾近くの「ステータス」を参照。
+rc2のデュアル(Boxed/ネイティブ)関数呼び出し規約の実装ノートである。目的は、ネイティブ表現を通常の関数呼び出しの境界でも受け渡せるようにすることにある。自己末尾呼び出しのループ内で`goto`を使う場合は、すでに`Compiler.RC2.Opts.Loop`が扱っている(`doc/loop-conversion.md`参照)。本書が対象とするのは、それよりも広い範囲である。将来のセッション(あるいは将来の自分)が、設計を一から導き直したり、すでに見つけて直したバグを再発見したりせずに、全体の文脈を取り戻せるように書いている。ブランチ`dual-abi`に対応する。後続のStageが入るたびに更新する生きた文書であり、現時点で何が実装済みで何が計画段階かは、末尾近くの「ステータス」を参照。
 
 ## 問題
 
-ネイティブ型推論(`Compiler.RC2.Types`、`doc/native-type-inference.md`)が働くのは、1つの関数の本体の内部だけである。関数の引数と戻り値は常にBoxedなので、ネイティブ表現にできる値でも、呼び出し境界を越える時点でbox化され、呼び出し先が読む時点で再びunbox化される。`Compiler.RC2.Loop`のネイティブshadow昇格(`doc/loop-conversion.md`)は、ループが持ち回るパラメータ(1つのC関数の内部での、ある反復から次の反復への受け渡し)については、この往復をすでになくしている。しかし、2つの異なる関数のあいだの通常の(末尾再帰でない)呼び出しは、毎回同じコストを払っている。
+ネイティブ型推論(`Compiler.RC2.Types`、`doc/native-type-inference.md`)が働くのは、1つの関数の本体の内部だけである。関数の引数と戻り値は常にBoxedなので、ネイティブ表現にできる値でも、呼び出し境界を越える時点でbox化され、呼び出し先が読む時点で再びunbox化される。`Compiler.RC2.Opts.Loop`のネイティブshadow昇格(`doc/loop-conversion.md`)は、ループが持ち回るパラメータ(1つのC関数の内部での、ある反復から次の反復への受け渡し)については、この往復をすでになくしている。しかし、2つの異なる関数のあいだの通常の(末尾再帰でない)呼び出しは、毎回同じコストを払っている。
 
 典型的な対象は`fib`である。
 
@@ -15,7 +15,7 @@ fib : Int -> Int
 fib n = if n < 2 then n else fib (n - 1) + fib (n - 2)
 ```
 
-どちらの再帰呼び出しも`+`の内側にあるため、この関数は末尾再帰ではなく、`Compiler.RC2.Loop`は一切手を加えない。関数本体全体(比較、減算、加算)は、既存のネイティブ型推論によってすでにネイティブRepになっている。これは再帰呼び出しのオペランドの値がどこから来ていても変わらない。それでも、呼び出しのたびに引数をbox化し、結果もbox化して返している。
+どちらの再帰呼び出しも`+`の内側にあるため、この関数は末尾再帰ではなく、`Compiler.RC2.Opts.Loop`は一切手を加えない。関数本体全体(比較、減算、加算)は、既存のネイティブ型推論によってすでにネイティブRepになっている。これは再帰呼び出しのオペランドの値がどこから来ていても変わらない。それでも、呼び出しのたびに引数をbox化し、結果もbox化して返している。
 
 ## 設計: worker/wrapper分割(GHCの先例)
 
@@ -30,7 +30,7 @@ fib n = if n < 2 then n else fib (n - 1) + fib (n - 2)
 
 当初の計画(`TODO.md`にある、この作業より前の「Dual calling convention」の項目)では、「エスケープ解析と、不動点によるシグネチャ推論パス」が必要だと想定していた。つまり、手続き間の厳密性解析やunboxing解析で使う古典的な仕組みである。実際には、**どちらの**適格性判定も、関数をまたぐ反復なしに、1関数ずつ局所的に答えられる。
 
-- **パラメータの適格性**は、その関数自身の本体がパラメータをどう読むかだけで決まる。問うのは、一貫してネイティブコンテキストの`ROp`/`RCmpCase`のオペランドとして使われているかどうかである。これは`Compiler.RC2.NativeUse`の`nativeArgType`が問う内容と同じで、対象がループの持ち回りパラメータだけでなく、トップレベルの全パラメータに広がるだけである。他の関数の情報は一切関係しない。
+- **パラメータの適格性**は、その関数自身の本体がパラメータをどう読むかだけで決まる。問うのは、一貫してネイティブコンテキストの`ROp`/`RCmpCase`のオペランドとして使われているかどうかである。これは`Compiler.RC2.Opts.NativeUse`の`nativeArgType`が問う内容と同じで、対象がループの持ち回りパラメータだけでなく、トップレベルの全パラメータに広がるだけである。他の関数の情報は一切関係しない。
 - **末尾位置の戻り値の適格性**は、演算子自身の型タグ(`Types.opResultRep`)から決まる。この型タグは、オペランドがどこから来たかに依存しない。`fib(n-1) + fib(n-2)`は、`fib`がネイティブ値を返すと分かっているかどうかにかかわらず、すでにネイティブRepの`Add`である。既存のネイティブ型推論が、呼び出し境界の問題とは無関係にそう判断しているからである。
 
 局所的に判定できない場面が1つだけある。それ自身の算術を持たない、純粋な末尾呼び出しの委譲である(`g x = h x`。`g`の戻り値の適格性は`h`に依存する)。これはv1の意図的な制限であり、不動点を追いかけず、非適格のままにしている。既存のネイティブRepタグは、オペランドの出自にかかわらず`ROp`/`RCmpCase`を通じて伝播する。このことから、このケースは実際にはあまり多くないと見ている。プロファイリングで多いと分かった場合は、見直す。
@@ -43,7 +43,7 @@ fib n = if n < 2 then n else fib (n - 1) + fib (n - 2)
 MkRCFun : (args : List (Int, Rep)) -> (retRep : Rep) -> RCExp -> RCDef
 ```
 
-以前は`(args : List Int) -> RCExp -> RCDef`であり、全引数が暗黙にBoxedだった。`RLoop`が自身のRepを持ち回る形を、単一ループではなく関数全体の粒度に広げたものである。既存の構築箇所(`RC.idr`の`normalizeDef`、`MutualLoop.idr`のマージ関数と各メンバーのwrapper)は、すべて一様に`RBoxed`を渡す。これは従来の暗黙の挙動と完全に一致する。新しい形を実際に使い始める前に、純粋なリファクタリングとして先に導入し、`master`のコンパイラ出力とファイル単位で突き合わせて、バイト単位で同一であることを確認した。この進め方は、`Compiler.RC2.Loop`のStage 1と同じである。
+以前は`(args : List Int) -> RCExp -> RCDef`であり、全引数が暗黙にBoxedだった。`RLoop`が自身のRepを持ち回る形を、単一ループではなく関数全体の粒度に広げたものである。既存の構築箇所(`RC.idr`の`normalizeDef`、`MutualLoop.idr`のマージ関数と各メンバーのwrapper)は、すべて一様に`RBoxed`を渡す。これは従来の暗黙の挙動と完全に一致する。新しい形を実際に使い始める前に、純粋なリファクタリングとして先に導入し、`master`のコンパイラ出力とファイル単位で突き合わせて、バイト単位で同一であることを確認した。この進め方は、`Compiler.RC2.Opts.Loop`のStage 1と同じである。
 
 ### `RAppNameRep`(Stage 3a)
 
@@ -51,25 +51,25 @@ MkRCFun : (args : List (Int, Rep)) -> (retRep : Rep) -> RCExp -> RCDef
 RAppNameRep : FC -> Name -> (argReps : List Rep) -> (retRep : Rep) -> List RCLocal -> RCExp
 ```
 
-`name`のworkerを直接・飽和で呼び出す式である。`argReps`と`retRep`は、この呼び出し1つ1つが各引数と結果をどう表現するかを示す。`RNative ty`なら生のネイティブ値を読み書きし、`RBoxed`なら通常の`RAppName`と同じ扱いになる。クロージャを構築する位置(`RUnderApp`、あるいは`tryBuildClosureInto`が本来クロージャに遅延させる末尾位置)には置けない。クロージャの引数スロットに入れられるのは`IDRIS2RC2_Value *`だけであり、ネイティブな引数を必要とする呼び出しは、その形では表現できないからである。この式を生成するのは`Compiler.RC2.DualABI`だけで、このモジュールは`Compiler.RC2.Loop`の後に動く(後述の「パイプライン上の位置」を参照)。それより前のパスは、この式を生成せず、入力として見ることも想定していない。前のパスで`RCExp`を網羅的にマッチしている箇所(`RC.idr`の`annotate`、`Compiler.RC2.Rewrite`の`renameRCExp`)には、防御的にこの式をそのまま通す節を追加した。既存の`RLoop`/`RLoopContinue`の節と同じ考え方である。
+`name`のworkerを直接・飽和で呼び出す式である。`argReps`と`retRep`は、この呼び出し1つ1つが各引数と結果をどう表現するかを示す。`RNative ty`なら生のネイティブ値を読み書きし、`RBoxed`なら通常の`RAppName`と同じ扱いになる。クロージャを構築する位置(`RUnderApp`、あるいは`tryBuildClosureInto`が本来クロージャに遅延させる末尾位置)には置けない。クロージャの引数スロットに入れられるのは`IDRIS2RC2_Value *`だけであり、ネイティブな引数を必要とする呼び出しは、その形では表現できないからである。この式を生成するのは`Compiler.RC2.Opts.DualABI`だけで、このモジュールは`Compiler.RC2.Opts.Loop`の後に動く(後述の「パイプライン上の位置」を参照)。それより前のパスは、この式を生成せず、入力として見ることも想定していない。前のパスで`RCExp`を網羅的にマッチしている箇所(`RC.idr`の`annotate`、`Compiler.RC2.Opts.Rewrite`の`renameRCExp`)には、防御的にこの式をそのまま通す節を追加した。既存の`RLoop`/`RLoopContinue`の節と同じ考え方である。
 
 ## パイプライン上の位置
 
 ```
 Lifted (Compiler.LambdaLift)
-  -> Compiler.RC2.InlineCExp      (whole-program inlining, before lambda lifting)
+  -> Compiler.RC2.Opts.InlineCExp      (whole-program inlining, before lambda lifting)
   -> Compiler.RC2.RC.normalize    (Phase 1: ANF-style, native type inference)
   -> Compiler.RC2.RC.annotate     (Phase 2: ownership -- RDup/RDrop/RFree)
-  -> Compiler.RC2.Reuse           (constructor-reuse-in-place)
-  -> Compiler.RC2.ConAltNative    (native-shadow field caching)
-  -> Compiler.RC2.MutualLoop      (mutual tail recursion -> one merged function)
-  -> Compiler.RC2.Loop            (self-tail-call -> RLoop/RLoopContinue,
+  -> Compiler.RC2.Opts.Reuse           (constructor-reuse-in-place)
+  -> Compiler.RC2.Opts.ConAltNative    (native-shadow field caching)
+  -> Compiler.RC2.Opts.MutualLoop      (mutual tail recursion -> one merged function)
+  -> Compiler.RC2.Opts.Loop            (self-tail-call -> RLoop/RLoopContinue,
                                     plus native-shadow promotion)
-  -> Compiler.RC2.DualABI         (worker/wrapper synthesis, call-site rewrite -- this module)
+  -> Compiler.RC2.Opts.DualABI         (worker/wrapper synthesis, call-site rewrite -- this module)
   -> Compiler.RC2.Emit            (purely mechanical RCExp -> C)
 ```
 
-`DualABI`を`Loop`の後に置くのは、自己末尾再帰関数のパラメータの適格性を、`Compiler.RC2.Loop`がすでに決めた`RLoop.loopParams`からそのまま読み取るためである。自分で導き直す必要がなくなる(後述の`paramEligibility`を参照)。`DualABI`は`MutualLoop`の後にも動く。そのため、`MutualLoop`が合成したマージ関数は、worker合成の対象から明示的に外さなければならない(後述の「Stage 3の計画を変えた発見」を参照)。
+`DualABI`を`Loop`の後に置くのは、自己末尾再帰関数のパラメータの適格性を、`Compiler.RC2.Opts.Loop`がすでに決めた`RLoop.loopParams`からそのまま読み取るためである。自分で導き直す必要がなくなる(後述の`paramEligibility`を参照)。`DualABI`は`MutualLoop`の後にも動く。そのため、`MutualLoop`が合成したマージ関数は、worker合成の対象から明示的に外さなければならない(後述の「Stage 3の計画を変えた発見」を参照)。
 
 ## Stage 2: 適格性解析(`paramEligibility`/`returnEligibility`)
 
@@ -77,7 +77,7 @@ Lifted (Compiler.LambdaLift)
 
 ### `paramEligibility : List Int -> RCExp -> List (Int, Maybe PrimType)`
 
-本体が`Compiler.RC2.Loop`によってすでに`RLoop`で包まれている場合は、そのループの`loopParams`から位置対応で答えをそのまま読み取る。`RLoop`の`initial`は、各ループパラメータの初期値を、構造上つねに同じ位置のトップレベル引数から読む(`Compiler.RC2.Loop.applyLoop`の`initial = map RCLoc argIds`)。したがって、`loopParams`の各項目は`argIds`と位置が揃っており、ここでは追加の確認が要らない。そうでない場合は、`Compiler.RC2.NativeUse`の`nativeArgType`を使う(再利用のために`export`した)。ループの持ち回りパラメータだけでなく、トップレベルの全パラメータに対して問う。
+本体が`Compiler.RC2.Opts.Loop`によってすでに`RLoop`で包まれている場合は、そのループの`loopParams`から位置対応で答えをそのまま読み取る。`RLoop`の`initial`は、各ループパラメータの初期値を、構造上つねに同じ位置のトップレベル引数から読む(`Compiler.RC2.Opts.Loop.applyLoop`の`initial = map RCLoc argIds`)。したがって、`loopParams`の各項目は`argIds`と位置が揃っており、ここでは追加の確認が要らない。そうでない場合は、`Compiler.RC2.Opts.NativeUse`の`nativeArgType`を使う(再利用のために`export`した)。ループの持ち回りパラメータだけでなく、トップレベルの全パラメータに対して問う。
 
 ### `returnEligibility` / `tailValueReps`
 
@@ -88,13 +88,13 @@ Lifted (Compiler.LambdaLift)
 既存のテストとベンチマークのスイートで、次を確認した。
 
 - `Main.fib`(`tests/bench/BenchFib.idr`)は`params=[Int] ret=Int`になった。この取り組み全体が狙っていた、非末尾再帰の代表例である。
-- `Main.sumTo`(`tests/bench/BenchLoop.idr`)は`params=[Int, Int] ret=Int`になった。`Compiler.RC2.Loop`が下した`RLoop`の判断から、正しく読み取れている。
+- `Main.sumTo`(`tests/bench/BenchLoop.idr`)は`params=[Int, Int] ret=Int`になった。`Compiler.RC2.Opts.Loop`が下した`RLoop`の判断から、正しく読み取れている。
 - `Main.countDown`/`Main.collatzLike`(`tests/Test110Loop/SelfTailLoop.idr`)は、1つの関数のなかでネイティブなパラメータとBoxedなパラメータが混在する形で、正しく判定された。
-- `Main.swapLoop`と、`Compiler.RC2.MutualLoop`が生成した各メンバーのwrapper(`Test110Loop/SelfTailLoop.idr`の`Main.isEvenM`/`isOddM`/`stepA`/`stepB`)は、適格なものがないと正しく判定された。どれも、自身のパラメータを`ROp`/`RCmpCase`で使っていない。wrapperの本体は、マージ関数への転送呼び出しだけだからである。
+- `Main.swapLoop`と、`Compiler.RC2.Opts.MutualLoop`が生成した各メンバーのwrapper(`Test110Loop/SelfTailLoop.idr`の`Main.isEvenM`/`isOddM`/`stepA`/`stepB`)は、適格なものがないと正しく判定された。どれも、自身のパラメータを`ROp`/`RCmpCase`で使っていない。wrapperの本体は、マージ関数への転送呼び出しだけだからである。
 
 ### Stage 3の計画を変えた発見
 
-`MutualLoop`の**マージ関数**(`{rc2_mutualLoop:N}`。上記の各メンバーのwrapperとは別物である)は、共有スロットに対して、実際に適格と判定されることがある。グループのあるメンバーがそのスロットをネイティブで読む一方で、別の、アリティの小さいメンバーは、そこに`RCNull`しか渡さない場合である。`Test110Loop/SelfTailLoop.idr`の`stepA`/`stepB`のグループで直接確認した(`{rc2_mutualLoop:0}: params=["1:Boxed", "2:Boxed", "3:Int", "4:Int"]`)。この形は、`Compiler.RC2.Loop`のネイティブshadow昇格の際に、実際に2回のクラッシュを起こしたものと同じである(`doc/loop-conversion.md`の「Bugs found」#4を参照)。マージ関数の外部シグネチャにまでネイティブworkerを持たせると、境界が変わるだけで、同じ危険が再び現れる。各メンバーのwrapperは、そもそも適格なものがないので、除外を意識しなくても対象から外れる。一方、マージ関数は**明示的に**除外する必要があった。`Compiler.RC2.DualABI`の`isMutualLoopMerged`が、`MutualLoop.idr`の`freshName`が付ける`MN "rc2_mutualLoop" _`という名前パターンに一致するものを検出し、worker合成を完全にスキップする。
+`MutualLoop`の**マージ関数**(`{rc2_mutualLoop:N}`。上記の各メンバーのwrapperとは別物である)は、共有スロットに対して、実際に適格と判定されることがある。グループのあるメンバーがそのスロットをネイティブで読む一方で、別の、アリティの小さいメンバーは、そこに`RCNull`しか渡さない場合である。`Test110Loop/SelfTailLoop.idr`の`stepA`/`stepB`のグループで直接確認した(`{rc2_mutualLoop:0}: params=["1:Boxed", "2:Boxed", "3:Int", "4:Int"]`)。この形は、`Compiler.RC2.Opts.Loop`のネイティブshadow昇格の際に、実際に2回のクラッシュを起こしたものと同じである(`doc/loop-conversion.md`の「Bugs found」#4を参照)。マージ関数の外部シグネチャにまでネイティブworkerを持たせると、境界が変わるだけで、同じ危険が再び現れる。各メンバーのwrapperは、そもそも適格なものがないので、除外を意識しなくても対象から外れる。一方、マージ関数は**明示的に**除外する必要があった。`Compiler.RC2.Opts.DualABI`の`isMutualLoopMerged`が、`MutualLoop.idr`の`freshName`が付ける`MN "rc2_mutualLoop" _`という名前パターンに一致するものを検出し、worker合成を完全にスキップする。
 
 この除外の対象は、パラメータのworkerとBoolの戻り値だけである。構造体の戻り値(`doc/struct-return.md`)は、パラメータにネイティブ型を付けない。そのため、マージ関数にも適用される(`--directive nomutualstruct`で無効にできる)。
 
@@ -103,8 +103,8 @@ Lifted (Compiler.LambdaLift)
 `synthesizeWorker`は、全プログラム対象の`applyDualABI`から、適格かつ`MutualLoop`のマージ関数でない関数ごとに呼ばれる。処理は次の順に進む。
 
 1. 新しいworker名を作る。`freshName`/`freshId`/`FreshId`を使い、`Ref`でカウンタを持ち回る。これは`MutualLoop.idr`がすでに使っている方式と同じである。名前は、`idris2rc2_worker_`、元の関数のマングル済みC名、重複を避けるカウンタを、この順につなげたものになる。マングル済みC名は`Compiler.RC2.Emit.Util`の`cName`で得る(再利用のために`export`した)。wrapperがそのまま使うC名と、まったく同じマングリングである。たとえば`Main.fib`のworkerは`idris2rc2_worker_Main_fib_0`である。ランタイムが所有するCシンボルには`idris2rc2_`接頭辞を付けるというプロジェクトの規約に沿っており、生成物であることが分かる。どの関数のworkerかも名前から分かる。以前の、グローバルカウンタだけの不透明な`rc2_dualABI_N`とは違う。
-2. `workerArgs`を作る。適格な位置のパラメータは`RNative ty`に昇格し、それ以外は`RBoxed`のままにする。**元のパラメータのidをそのまま使うので、名前の付け替えは一切要らない。**これは`Compiler.RC2.Loop`のshadow idの方式より、はっきり単純である。あちらで新しいidが必要だったのは、同じ関数のなかで、すでにあるCパラメータに新しい表現を後付けする必要があったからである。すでに`IDRIS2RC2_Value *`として宣言した名前で`int64_t var_p`をもう一度宣言すると、Cの再宣言エラーになる。workerは**まったく新しい**C関数なので、そのidで衝突する既存の宣言がない。元のidを、新しいネイティブ型でworkerのシグネチャにそのまま宣言し直せる。
-3. `workerBody`を作る。元の本体をそのまま使い、昇格したパラメータの所有権管理のうち、不要になったものを`Compiler.RC2.Rewrite`の`stripOwnership`(`export`した)で取り除く。手順2では名前を付け替えていないので、付け替えたshadowの集合ではなく、元のパラメータidに対して直接呼ぶ。`stripOwnership`が安全である理由は、「除去対象のidを値として読む箇所は、この時点でどれも一貫してネイティブになっている」というものである。この理由は、`Compiler.RC2.Loop`で使う場合とまったく同じ形でここにも成り立つ。`stripOwnership`のドキュメントコメントは、2つの呼び出し元の両方を説明するよう更新した。
+2. `workerArgs`を作る。適格な位置のパラメータは`RNative ty`に昇格し、それ以外は`RBoxed`のままにする。**元のパラメータのidをそのまま使うので、名前の付け替えは一切要らない。**これは`Compiler.RC2.Opts.Loop`のshadow idの方式より、はっきり単純である。あちらで新しいidが必要だったのは、同じ関数のなかで、すでにあるCパラメータに新しい表現を後付けする必要があったからである。すでに`IDRIS2RC2_Value *`として宣言した名前で`int64_t var_p`をもう一度宣言すると、Cの再宣言エラーになる。workerは**まったく新しい**C関数なので、そのidで衝突する既存の宣言がない。元のidを、新しいネイティブ型でworkerのシグネチャにそのまま宣言し直せる。
+3. `workerBody`を作る。元の本体をそのまま使い、昇格したパラメータの所有権管理のうち、不要になったものを`Compiler.RC2.Opts.Rewrite`の`stripOwnership`(`export`した)で取り除く。手順2では名前を付け替えていないので、付け替えたshadowの集合ではなく、元のパラメータidに対して直接呼ぶ。`stripOwnership`が安全である理由は、「除去対象のidを値として読む箇所は、この時点でどれも一貫してネイティブになっている」というものである。この理由は、`Compiler.RC2.Opts.Loop`で使う場合とまったく同じ形でここにも成り立つ。`stripOwnership`のドキュメントコメントは、2つの呼び出し元の両方を説明するよう更新した。
 4. `workerDef`を作る。`MkRCFun workerArgs retRep workerBody`であり、**`retRep`は元の関数のものをそのまま渡す**(現時点では常に`RBoxed`)。`returnEligibility`が何を見つけたかにかかわらず、ここでは昇格しない。これはStage 3aが意図的に限った範囲である。理由は後述の「ステータス」を参照。
 5. `wrapperBody`を作る。workerへの`RAppNameRep`呼び出しを1つだけ置く。引数は元のパラメータ1つにつき1つで、その位置でworkerが決めた`Rep`に従って表現する。
 6. `wrapperDef`を作る。`MkRCFun args retRep wrapperBody`であり、シグネチャとidは元の**まま**である。このため、プログラム中の既存の呼び出し元は、一切変更せずに動き続ける。
@@ -120,7 +120,7 @@ Lifted (Compiler.LambdaLift)
 
 ## Stage 3b: ネイティブな戻り値
 
-`returnEligibility`が適格と判定した場合、workerの`retRep`を`RNative ty`に昇格する。`synthesizeWorker`は、適格な戻り値の型`retEligible : Maybe PrimType`を、wrapperの`wrapperRetRep`とは別に受け取るようになった。`wrapperRetRep`は元の関数の`retRep`のままである(`Compiler.RC2.DualABI`の更新済みドキュメントコメントを参照)。`applyDualABI`が「この関数にworkerを作るか」を判定する条件は、「適格なパラメータが1つ以上ある」から、「適格なパラメータが1つ以上ある、**または**適格な戻り値がある」へ広がった。適格なパラメータは1つもないが、ネイティブにできる戻り値を持つ関数(たとえば、昇格すべき数値パラメータのない閉じた計算)も、範囲は狭いが実在するので、これで扱える。戻り値の側は、`isMutualLoopMerged`による一括除外ですでにカバーされている。どちらの側が適格になったかにかかわらず、マージ関数のworker合成は完全にスキップされるからである。
+`returnEligibility`が適格と判定した場合、workerの`retRep`を`RNative ty`に昇格する。`synthesizeWorker`は、適格な戻り値の型`retEligible : Maybe PrimType`を、wrapperの`wrapperRetRep`とは別に受け取るようになった。`wrapperRetRep`は元の関数の`retRep`のままである(`Compiler.RC2.Opts.DualABI`の更新済みドキュメントコメントを参照)。`applyDualABI`が「この関数にworkerを作るか」を判定する条件は、「適格なパラメータが1つ以上ある」から、「適格なパラメータが1つ以上ある、**または**適格な戻り値がある」へ広がった。適格なパラメータは1つもないが、ネイティブにできる戻り値を持つ関数(たとえば、昇格すべき数値パラメータのない閉じた計算)も、範囲は狭いが実在するので、これで扱える。戻り値の側は、`isMutualLoopMerged`による一括除外ですでにカバーされている。どちらの側が適格になったかにかかわらず、マージ関数のworker合成は完全にスキップされるからである。
 
 Stage 3bをStage 3aとは別のStageにしたのは、`Sink`/`SinkReturn`(`Compiler.RC2.Emit.Util`)の仕組みに手を入れるからである。この仕組みは`Compiler.RC2.Emit`の出力エンジン全体に行き渡っている。Stage 3aをパラメータのみに絞ったとき、「このモジュールの、最も頻繁に通るコードの一部に対する、かなりリスクの高い変更」だとして切り離したのが、まさにこの部分である。
 
@@ -174,7 +174,7 @@ if (tmp_7 == UINT8_C(1)) {
 
 ### `emitNativeValue`に追加した、裸の`RV`の節
 
-`emitNativeValue`が扱う必要があったのは、Phase 1のANF正規化が`RLet`の末尾に渡し得るものだけだった。`ROp`、`RPrimVal`、あるいは透過的なラッパーノード(`RLet`/`RDup`/`RDrop`/`RFree`/`RReleaseReuse`)である。裸の`RV`は、そもそも来なかった。「別のローカルをそのままコピーする」という`RLet`の束縛は、この経路では生じないからである。ところが、`Compiler.RC2.DualABI`の`tailValueReps`(Stage 2)は、末尾位置の裸の`RV`(パラメータや、すでにネイティブな中間値をそのまま返す場合)を、つねにネイティブとして数えていた。そしてStage 3bは、出力の時点でこのケースに実際に到達する最初のものである(前掲の`Main.fib`の、`if n < 2 then n else ...`の基底ケース)。そこで、次の節を直接追加した。
+`emitNativeValue`が扱う必要があったのは、Phase 1のANF正規化が`RLet`の末尾に渡し得るものだけだった。`ROp`、`RPrimVal`、あるいは透過的なラッパーノード(`RLet`/`RDup`/`RDrop`/`RFree`/`RReleaseReuse`)である。裸の`RV`は、そもそも来なかった。「別のローカルをそのままコピーする」という`RLet`の束縛は、この経路では生じないからである。ところが、`Compiler.RC2.Opts.DualABI`の`tailValueReps`(Stage 2)は、末尾位置の裸の`RV`(パラメータや、すでにネイティブな中間値をそのまま返す場合)を、つねにネイティブとして数えていた。そしてStage 3bは、出力の時点でこのケースに実際に到達する最初のものである(前掲の`Main.fib`の、`if n < 2 then n else ...`の基底ケース)。そこで、次の節を直接追加した。
 
 ```idris
 emitNativeValue ty (RV fc v) = do
@@ -195,7 +195,7 @@ IDRIS2RC2_Value *Main_fib(IDRIS2RC2_Value * var_0)
 }
 ```
 
-`emitAppNameRepInto`自身が行うのは、この向きだけである。ネイティブなworkerの結果を、wrapperの(つねにBoxedな)末尾値のために、Boxedとして出力する。Stage 3bが入った時点では、このノードを生成するのは`Compiler.RC2.DualABI`のwrapper本体だけであり、出力先もつねに`SinkReturn RBoxed`だった。`RAppNameRep`の結果を、box化せずネイティブのまま出力したい呼び出し元は、結局Stage 4の課題になった。ただし、`emitAppNameRepInto`を変える形ではない。`emitNativeValue`に、`RAppNameRep`専用の節を別に設ける形である(後述のStage 4の「ネイティブへの昇格」を参照)。Stage 4が導入する新しい形とは、呼び出しの結果を、一度もbox化せずに直接ネイティブへ昇格する`RLet`のことである。
+`emitAppNameRepInto`自身が行うのは、この向きだけである。ネイティブなworkerの結果を、wrapperの(つねにBoxedな)末尾値のために、Boxedとして出力する。Stage 3bが入った時点では、このノードを生成するのは`Compiler.RC2.Opts.DualABI`のwrapper本体だけであり、出力先もつねに`SinkReturn RBoxed`だった。`RAppNameRep`の結果を、box化せずネイティブのまま出力したい呼び出し元は、結局Stage 4の課題になった。ただし、`emitAppNameRepInto`を変える形ではない。`emitNativeValue`に、`RAppNameRep`専用の節を別に設ける形である(後述のStage 4の「ネイティブへの昇格」を参照)。Stage 4が導入する新しい形とは、呼び出しの結果を、一度もbox化せずに直接ネイティブへ昇格する`RLet`のことである。
 
 ### `createCFunctions`の戻り値型の宣言
 
@@ -217,7 +217,7 @@ let fn = "\{retTypeStr}\{cName !(getFullName n)}" ++ ...
 
 ### 範囲: 非末尾位置の呼び出しのみ、恒久的に
 
-workerへ振り向けるのは、*通常の*RC2関数のworkerに対する、直接・飽和の**非末尾位置**の呼び出しだけである。そのようなworkerへの末尾位置の呼び出しは、あとのStageで扱うのではなく、**意図的に恒久的な**対象外としている。末尾位置の呼び出しは、現在`tryBuildClosureInto`によるクロージャ遅延で出力している。値はbox化され、トランポリンで返り、*呼び出し元の呼び出し元*があとで解決する。これによって、末尾呼び出しの連鎖のうち、深さが分からず、かつ`Compiler.RC2.Loop`/`Compiler.RC2.MutualLoop`が`goto`に変換できない形のもの(自己再帰でも相互再帰でもないもの)について、Cスタックの伸びを抑えている。こうした呼び出しを、遅延しない直接の`RAppNameRep`呼び出しに書き換えると、スタックが際限なく伸びる問題が復活しかねない。どの末尾位置の呼び出し箇所なら書き換えて安全かを見分けるには、手続き間の本格的な解析が必要になる。それは、この取り組み全体が必要とせずに済ませてきた、全プログラム規模の不動点そのものである。Stage 2の`returnEligibility`が、*純粋な*末尾呼び出しの委譲を追いかけず、非適格のままにしているのも、同じ理由による。
+workerへ振り向けるのは、*通常の*RC2関数のworkerに対する、直接・飽和の**非末尾位置**の呼び出しだけである。そのようなworkerへの末尾位置の呼び出しは、あとのStageで扱うのではなく、**意図的に恒久的な**対象外としている。末尾位置の呼び出しは、現在`tryBuildClosureInto`によるクロージャ遅延で出力している。値はbox化され、トランポリンで返り、*呼び出し元の呼び出し元*があとで解決する。これによって、末尾呼び出しの連鎖のうち、深さが分からず、かつ`Compiler.RC2.Opts.Loop`/`Compiler.RC2.Opts.MutualLoop`が`goto`に変換できない形のもの(自己再帰でも相互再帰でもないもの)について、Cスタックの伸びを抑えている。こうした呼び出しを、遅延しない直接の`RAppNameRep`呼び出しに書き換えると、スタックが際限なく伸びる問題が復活しかねない。どの末尾位置の呼び出し箇所なら書き換えて安全かを見分けるには、手続き間の本格的な解析が必要になる。それは、この取り組み全体が必要とせずに済ませてきた、全プログラム規模の不動点そのものである。Stage 2の`returnEligibility`が、*純粋な*末尾呼び出しの委譲を追いかけず、非適格のままにしているのも、同じ理由による。
 
 **FFI worker**(後述のStage 3c)への末尾位置の呼び出しだけは、この境界の例外である。`%foreign`のcalleeが同じリスクを持たない理由は、Stage 5のあとにある「Stage 4b: 末尾位置のFFI呼び出し」を参照。
 
@@ -243,7 +243,7 @@ v3 + v5
 
 ### ネイティブへの昇格: `nativePromotionFor`
 
-`Compiler.RC2.NativeUse`の`nativeArgTypes`を直接再利用する(`nativeArgType`と並べて`export`した)。問う内容は、関数のトップレベルのパラメータについてすでに問うていることと同じだが、対象が、`RLet`に束縛されたworker呼び出しの結果になる。このletのスコープの残りが、その値を、workerの`retRep`の型で、一貫してネイティブコンテキストのオペランドとして読んでいるか、という問いである。読んでいれば、`stripOwnership`を呼ぶ(これで3回目の再利用になる)。ここでも名前の付け替えは不要である。新しい`RLet`の束縛であり、すでに宣言済みのC変数に後付けするわけではないからである。`stripOwnership`は、`annotate`が、通常のBoxedローカルだと仮定して付けた、もう不要なBoxedの寿命管理を取り除く。同じローカルを、ほかの場所でBoxedコンテキストで使う場合がある(たとえばコンストラクタのフィールドへの格納)。その場合も、昇格の有無にかかわらず動き続ける。`rcVarToBoxedC`が、ネイティブ値を必要に応じて再box化するからである。再box化では、この呼び出しが以前生成していたものを共有せず、新しく確保する。スカラ値には観測できる同一性がないので、Idrisのプログラムからは区別できない。
+`Compiler.RC2.Opts.NativeUse`の`nativeArgTypes`を直接再利用する(`nativeArgType`と並べて`export`した)。問う内容は、関数のトップレベルのパラメータについてすでに問うていることと同じだが、対象が、`RLet`に束縛されたworker呼び出しの結果になる。このletのスコープの残りが、その値を、workerの`retRep`の型で、一貫してネイティブコンテキストのオペランドとして読んでいるか、という問いである。読んでいれば、`stripOwnership`を呼ぶ(これで3回目の再利用になる)。ここでも名前の付け替えは不要である。新しい`RLet`の束縛であり、すでに宣言済みのC変数に後付けするわけではないからである。`stripOwnership`は、`annotate`が、通常のBoxedローカルだと仮定して付けた、もう不要なBoxedの寿命管理を取り除く。同じローカルを、ほかの場所でBoxedコンテキストで使う場合がある(たとえばコンストラクタのフィールドへの格納)。その場合も、昇格の有無にかかわらず動き続ける。`rcVarToBoxedC`が、ネイティブ値を必要に応じて再box化するからである。再box化では、この呼び出しが以前生成していたものを共有せず、新しく確保する。スカラ値には観測できる同一性がないので、Idrisのプログラムからは区別できない。
 
 `fib`のworkerの、変更前と変更後を示す。
 
@@ -265,7 +265,7 @@ return (var_3 + var_5);
 
 `nativeArgTypes`/`bareTailNativeReads`が探すのは、`var`を`ROp`/`RCmpCase`のオペランドとして読む場合と、裸の末尾だけである。3つ目の形は見落としていた。`var`が、*別の*workerのネイティブな引数位置にそのまま渡される形である。`fib(n-1) + fib(n-2)`のような形だけでなく、`ffiCall2 (ffiCall1 x) y`のような連鎖も含まれる。Stage 5でFFI呼び出しが安価な葉ノードになり、連鎖させやすくなったので、この形は増えている。`callArgNativeReads`が、この穴を埋める。`nativeArgTypes`と同じ方法で`body`を走査し、裸の`RAppName`を見つけるたびに、`var`の出現を、そのcalleeの`workers`テーブルの項目と照合する。この走査が動く時点で、`body`はつねにStage 4で書き換える前の部分木なので、呼び出しはまだ`RAppName`の形をしていて、`RAppNameRep`になっていない。calleeの`argReps`がその位置を`RNative`/`RInlineNative`としていれば、その出現は数え、`RBoxed`の位置なら数えない。`nativePromotionFor`は、これを、ほかの2つの情報源に並ぶ3つ目の情報源として和集合に加えるだけである。対象の`workers`の項目が`True`(FFI、Stage 4b)か`False`(通常)かは、ここでは問題にならない。Stage 4の*非末尾*の節は、どちらの種類も無条件に書き換える。一方、通常のworkerへの、本物の末尾位置の呼び出し(クロージャで遅延したままにしてある)に出現する場合も、どちらでも正しく出力される。クロージャのスロットが保持できるのはつねに`IDRIS2RC2_Value *`だけなので、`var`は、ほかのBoxedコンテキストの使い方と同じように、渡す際に再box化されるからである。これは、`nativePromotionFor`自身がすでに依拠している、「必要に応じて再box化するので、正しさは保たれる」という論拠と同じである。
 
-`rc2/tests/Test13NativeArgChain.idr`の`chainCallArg`/`addAbsCallArg`が、変更前と変更後の具体例になる(以前は別ファイルの`Test56NativeCallArgChain.idr`だったが、統合した)。`addAbsCallArg`の本体はFFI宣言を呼ぶので、`Compiler.RC2.InlineCExp`の対象にならない。その第1パラメータがネイティブになるのは、同じファイルの`chain`が扱う、入れ子の`RLet`の本体に関する修正のおかげだけである。呼び出しそのものと、本物のネイティブな対象引数の両方が、Stage 4まで無傷で残るように、この2つを意図的に選んだ。
+`rc2/tests/Test13NativeArgChain.idr`の`chainCallArg`/`addAbsCallArg`が、変更前と変更後の具体例になる(以前は別ファイルの`Test56NativeCallArgChain.idr`だったが、統合した)。`addAbsCallArg`の本体はFFI宣言を呼ぶので、`Compiler.RC2.Opts.InlineCExp`の対象にならない。その第1パラメータがネイティブになるのは、同じファイルの`chain`が扱う、入れ子の`RLet`の本体に関する修正のおかげだけである。呼び出しそのものと、本物のネイティブな対象引数の両方が、Stage 4まで無傷で残るように、この2つを意図的に選んだ。
 
 ```c
 // before this extension
@@ -281,11 +281,11 @@ int64_t var_2 = idris2rc2_worker_Main_addAbsCallArg_1(var_3, var_1);
 
 ### 昇格を`case`のスクルーティニーへ拡張する
 
-実際のコードで最も影響が大きかった読み取り元が、これである。`Compiler.RC2.NativeUse`の`nativeArgTypes`は、これまで`RConstCase`の*alt本体*だけを見ており、スクルーティニーの位置は見ていなかった。そのため、ネイティブな結果が`case`のスクルーティニーとしてのみ読まれるworker呼び出しは、上記のどの情報源にも当てはまらず、`RBoxed`のままだった。
+実際のコードで最も影響が大きかった読み取り元が、これである。`Compiler.RC2.Opts.NativeUse`の`nativeArgTypes`は、これまで`RConstCase`の*alt本体*だけを見ており、スクルーティニーの位置は見ていなかった。そのため、ネイティブな結果が`case`のスクルーティニーとしてのみ読まれるworker呼び出しは、上記のどの情報源にも当てはまらず、`RBoxed`のままだった。
 
-出力側に不足はなかった。`Compiler.RC2.Emit`の`emitConstCaseInto`は、`Compiler.RC2.Loop`のネイティブshadow昇格が必要としたときから、スクルーティニーをその`Rep`に従って(整数のswitchの経路でも、`Db`の等価比較の経路でも)ネイティブかBoxedで出力してきた。欠けていたのは、適格性の判定だけだった。
+出力側に不足はなかった。`Compiler.RC2.Emit`の`emitConstCaseInto`は、`Compiler.RC2.Opts.Loop`のネイティブshadow昇格が必要としたときから、スクルーティニーをその`Rep`に従って(整数のswitchの経路でも、`Db`の等価比較の経路でも)ネイティブかBoxedで出力してきた。欠けていたのは、適格性の判定だけだった。
 
-スクルーティニーの寄与は、`nativeArgTypes`/`nativeArgTypesFor`自体に入れた。そのため、この2つの利用側3つが、同時にこの恩恵を受ける。利用側とは、`Compiler.RC2.Loop`のパラメータshadow昇格、このStageの`nativePromotionFor`、`Compiler.RC2.LateInline`の`loopParamNativeType`である。`applyLoop`のドキュメントコメントには、すでに「カウントダウンの`0`チェック」を対象にするべきだと書いてあった。`LateInline`の`hasNonNativeUse`は、同じ変更のなかで、スクルーティニーの出現を不適格の根拠として扱うのをやめる必要があった。この関数と`nativeArgTypes`は、同じ`constAltsNativeType`を共有する。2つの判定が一致しないと、一方がネイティブと呼ぶ値を、もう一方が拒否してしまうからである。
+スクルーティニーの寄与は、`nativeArgTypes`/`nativeArgTypesFor`自体に入れた。そのため、この2つの利用側3つが、同時にこの恩恵を受ける。利用側とは、`Compiler.RC2.Opts.Loop`のパラメータshadow昇格、このStageの`nativePromotionFor`、`Compiler.RC2.Opts.LateInline`の`loopParamNativeType`である。`applyLoop`のドキュメントコメントには、すでに「カウントダウンの`0`チェック」を対象にするべきだと書いてあった。`LateInline`の`hasNonNativeUse`は、同じ変更のなかで、スクルーティニーの出現を不適格の根拠として扱うのをやめる必要があった。この関数と`nativeArgTypes`は、同じ`constAltsNativeType`を共有する。2つの判定が一致しないと、一方がネイティブと呼ぶ値を、もう一方が拒否してしまうからである。
 
 `constAltsNativeType`は、altが一致させる定数から、`Types.litRep`を使って型を決める。`Types.litRep`は、`BI`と`Str`に対してはすでに`Nothing`を返す。そのため、GMPの`Integer`や`String`のスクルーティニーは、Boxedの読み取りのままになる。この2つは、`emitConstCaseInto`がネイティブでの出力を持たない形である。altの型が食い違う場合は、推測せずに完全に拒否する。`nativePromotionFor`の単一性チェックも、ほかの情報源との食い違いを拒否する。
 
@@ -319,7 +319,7 @@ if (tmp_22 == UINT8_C(1)) { ... } else { ... }
 
 (これはStage 4の時点で書いたものである。現在の`Emit`は、すでに変数であるネイティブのスクルーティニーを`tmp_22`にコピーせず、`if`で`var_555`を比較する。)
 
-`rc2/tests/Test13NativeArgChain.idr`の`classify`/`describe`が、`Int`と`Bool`の両方の形をカバーする。`*Neg`という2つ目の呼び出し元も用意してある。これは、`Compiler.RC2.LateInline`の単一呼び出し元インライン化が、Stage 4が呼び出しを見る前にcalleeを展開して消してしまうのを防ぐためである。`verify.sh`は、実行のたびに、どちらのworkerの結果もどの呼び出し箇所でもbox化されていないことを再確認する。出力の差分では、これはまったく検出できないからである。
+`rc2/tests/Test13NativeArgChain.idr`の`classify`/`describe`が、`Int`と`Bool`の両方の形をカバーする。`*Neg`という2つ目の呼び出し元も用意してある。これは、`Compiler.RC2.Opts.LateInline`の単一呼び出し元インライン化が、Stage 4が呼び出しを見る前にcalleeを展開して消してしまうのを防ぐためである。`verify.sh`は、実行のたびに、どちらのworkerの結果もどの呼び出し箇所でもbox化されていないことを再確認する。出力の差分では、これはまったく検出できないからである。
 
 **この後もBoxedのまま残るもの、およびその理由。** 2つの別の事柄があり、混同しやすい(このセクションの以前の版は混同し、形も件数も誤っていた。ここで訂正した)。
 
@@ -349,7 +349,7 @@ Stage 3bの対象を、*戻り値*から*変数*へ一般化する。次の3つ�
 
 - **`SinkVar`にも`Rep`を持たせた**(`SinkVar Bool String Rep`)。ネイティブの場合、`resolveSink`は`IDRIS2RC2_Value * target = NULL;`ではなく`uint8_t target = 0;`と宣言し、`finalizeSink`はそこへ生のスカラ値を代入する。この変更だけを先に入れ、すべての構築箇所が`RBoxed`を渡すようにしたところ、テストスイートが生成するCは、全体でバイト単位で同一のままだった。リファクタリングそのものが何も動かしていないことを、確認できたことになる。
 - **`emitNativeSinkVar`**は、`emitNativeReturn`の、変数スロットに対する対になる関数である。returnの場合より単純である。代入の後には、つねに文を置く位置があるので、保留中のBoxedオペランドのdropはそこに置けばよく、一時変数は要らない。`emitInto`の振り分けは、sinkの`Rep`を調べるようになった。調べる位置は、`sink`を先へ渡していく構文(分岐、`RLoop`、`RMemoize`)の*後*であり、`RAppNameRep`/`RAppFFIInline`の*前*である。この2つには`emitNativeValue`にネイティブの節があるので、つねにBoxedで出力する側に回すと、workerのネイティブな結果を、ネイティブなスロットへそのままbox化して入れることになってしまうからである。`declareLet`の`RNative`の節も、同じ理由で`emitInto`を通す。分岐でないすべての値は、これで`emitNativeSinkVar`(`declareNative`そのもの)に届く。
-- **`branchValueNativeType`**が適格性の問いに答える。`tailValueReps`/`allJustSame`を再利用し、すべてのアームの末尾が同じ`ty`のネイティブである場合に限り、`Just ty`を返す。このために、`tailValueReps`に`RAppNameRep`の節を加えた。この節に到達するのはStage 4の書き換えの*後*だけである。したがって、Stage 2の`returnEligibility`(元の定義に対して動くので、すべての呼び出しはまだ裸の`RAppName`である)と、`Compiler.RC2.LateInline`が以前行った再利用は、従来どおりのものを見る。`body`に対する`nativePromotionFor`の判定は変えていない。そのため、結果がBoxedの位置でしか読まれない分岐は、Boxedのままである。
+- **`branchValueNativeType`**が適格性の問いに答える。`tailValueReps`/`allJustSame`を再利用し、すべてのアームの末尾が同じ`ty`のネイティブである場合に限り、`Just ty`を返す。このために、`tailValueReps`に`RAppNameRep`の節を加えた。この節に到達するのはStage 4の書き換えの*後*だけである。したがって、Stage 2の`returnEligibility`(元の定義に対して動くので、すべての呼び出しはまだ裸の`RAppName`である)と、`Compiler.RC2.Opts.LateInline`が以前行った再利用は、従来どおりのものを見る。`body`に対する`nativePromotionFor`の判定は変えていない。そのため、結果がBoxedの位置でしか読まれない分岐は、Boxedのままである。
 
 テストスイートが生成するCで測定した結果は次のとおりである。
 
@@ -406,21 +406,21 @@ if (tmp_23 == UINT8_C(0)) { ... }
 `MkRCForeign`は自前の`RCExp`の本体を持たない。そのため、Stage 1〜4より狭い範囲になり、その違いは次の3点にそのまま現れる。
 
 - **適格性の判定に解析は要らず、型の参照だけで済む。** `Compiler.RC2.Types.cfTypeNative : CFType -> Maybe PrimType`は、`nativeEligible`のFFI側の対になる関数である。`Int`/`Int8`/`Int16`/`Int32`/`Int64`/`Bits8`/`Bits16`/`Bits32`/`Bits64`/`Double`は、いずれも`nativeCType`と`cTypeOfCFType`の出力が完全に一致する。したがって、適格な位置は、workerの外側の境界で変換を必要としない。両側の呼び出し箇所がすでに合意している、同一のC値だからである。`CFChar`だけが例外である。`nativeCType CharType`は`uint32_t`(Idrisの`Char`の完全なUnicodeコードポイント)だが、`cTypeOfCFType CFChar`は1バイトの単なるC `char`である。これを除外せず、実際に食い違いが表面化する呼び出し境界で、明示的なキャストによって処理する。使うのは`nativeCharArgExpr`/`nativeCharRetExpr`で、これらは今も`Compiler.RC2.Emit`のヘルパーである。ただし、単独のworker本体の中で1回適用するのではなく、各`RAppFFIInline`の呼び出し箇所にインラインで適用する。この境界が現在実際にどこにあるかは、後述の「Stage 5」を参照。`rc2/tests/Test27FFIDualABI.idr`の`prim__bumpChar`のケース(コードポイント254 -> 255。どちらも単なる`char`の符号付き範囲を超える)は、`unsigned char`の段階を落として符号拡張してしまう回帰を検出するために、特に用意してある。
-- **wrapperの書き換えはせず、元の`MkRCForeign`には手を加えない。** `Compiler.RC2.DualABI.ffiWorkerTable`が行うのは、テーブルの項目(`Name -> (workerName, argReps, retRep)`)を*追加する*ことだけである。`synthesizeWorker`が`MkRCFun`を薄いwrapperに書き換えるようには、`MkRCForeign`自体を書き換えない。**Stage 3aとは違い、このテーブルに対して、単独のworkerのC関数を出力することはない。**このテーブルを実際に使うものは、後述の「Stage 5」を参照。以前の設計は、worker関数を出力していた。そのために使った`Compiler.RC2.Emit.emitFFIWorker`と`Compiler.RC2.Emit.Util.FFIWorkers`のrefは、すでに削除した。どちらももう存在しない(後述の「ファイル」を参照)。
+- **wrapperの書き換えはせず、元の`MkRCForeign`には手を加えない。** `Compiler.RC2.Opts.DualABI.ffiWorkerTable`が行うのは、テーブルの項目(`Name -> (workerName, argReps, retRep)`)を*追加する*ことだけである。`synthesizeWorker`が`MkRCFun`を薄いwrapperに書き換えるようには、`MkRCForeign`自体を書き換えない。**Stage 3aとは違い、このテーブルに対して、単独のworkerのC関数を出力することはない。**このテーブルを実際に使うものは、後述の「Stage 5」を参照。以前の設計は、worker関数を出力していた。そのために使った`Compiler.RC2.Emit.emitFFIWorker`と`Compiler.RC2.Emit.Util.FFIWorkers`のrefは、すでに削除した。どちらももう存在しない(後述の「ファイル」を参照)。
 - **非末尾の場合、Stage 4には一切変更が要らなかった。** `%foreign`宣言された名前の呼び出し箇所は、呼び出し元のRCExpにすでに通常の`RAppName`ノードとして現れる(`Compiler.RC2.RC`の`MkAForeign -> MkRCForeign`の正規化は、そのまま通すだけで、呼び出し元の側にFFI固有の処理はない)。`applyCallSiteRewriteBody`の既存の書き換え規則は、対象にテーブルの項目がある非末尾の呼び出しを、その項目の由来がStage 3aでも3cでも、無条件にworkerへ振り向ける。どちらの場合も、合成したworkerの*名前*を指す通常の`RAppNameRep`ができる。`applyCallSiteRewrite`は、`ffiWorkerTable`の1つ目の戻り値を、`MkRCFun`のwrapperを走査して作る`workerTable`に和集合として加えるだけである(`mergeWith const`。2つのキー集合は常に互いに素であり、ある名前が`MkRCFun`と`MkRCForeign`の両方になることはない)。ただし、この`RAppNameRep`が、そのまま`Emit`まで残ることはない。直後の「Stage 5」を参照。(Stage 4には、あとで末尾位置の場合もカバーするために、小さな追加が1つ**必要になった**。Stage 5のあとにある「Stage 4b: 末尾位置のFFI呼び出し」を参照。)
 
 ## Stage 5: FFI-inline呼び出しの展開
 
-Stage 3cのworker*名*が存在する理由は、Stage 4が`RAppNameRep`へ書き換える対象を与えることだけである。`Emit`が動く時点では、その名前が単独のCの関数に対応することはないはずである。以前の設計は、そのような関数を出力していた(つねにBoxedなwrapperに並べて、ネイティブなシグネチャを持つ2つ目のC関数`idris2rc2_ffiworker_*`)。これをやめて、同じマーシャリングのロジックを、各呼び出し箇所に直接展開する設計に置き換えた。展開には、新しいIRノード`RAppFFIInline`(`Compiler.RC2.RCExp`)と、専用のパス`inlineFFIWorkers`(`Compiler.RC2.DualABI`)を使う。このパスが、一方を他方に置き換える。
+Stage 3cのworker*名*が存在する理由は、Stage 4が`RAppNameRep`へ書き換える対象を与えることだけである。`Emit`が動く時点では、その名前が単独のCの関数に対応することはないはずである。以前の設計は、そのような関数を出力していた(つねにBoxedなwrapperに並べて、ネイティブなシグネチャを持つ2つ目のC関数`idris2rc2_ffiworker_*`)。これをやめて、同じマーシャリングのロジックを、各呼び出し箇所に直接展開する設計に置き換えた。展開には、新しいIRノード`RAppFFIInline`(`Compiler.RC2.RCExp`)と、専用のパス`inlineFFIWorkers`(`Compiler.RC2.Opts.DualABI`)を使う。このパスが、一方を他方に置き換える。
 
 `ffiWorkerTable`の1回の走査は、同じデータから作った*2つの*写像を返すようになった。1つ目は、*元の*`%foreign`の名前をキーとし、従来のままのものである。Stage 4の入力になる。2つ目は、*workerとして合成された名前*をキーとし、`inlineFFIWorkers`の入力になる。Stage 4が作った`RAppNameRep`を、Stage 4がそのノードに付けたworker名で見分ける必要があるからである(元の関数の名前は、そのノードのどこにも現れなくなっている)。この写像は、`MkRCForeign`の`ccs`/`fargs`/`ret`のフィールドを、そのまま持つ。これらは、`RAppFFIInline`が呼び出しを直接出力するのに必要なものすべてである。
 
-`inlineFFIWorkers`(ノードごとの走査を実際に行うのは`inlineFFIWorkersExp`)は、全プログラム対象の単独のパスとして、Stage 4の`applyCallSiteRewrite`の後に動く。`applyCallSiteRewriteBody`に組み込まず別のパスにしたのは、`Compiler.RC2.InlineCExp`を`Compiler.RC2.RC`に組み込まず別のパスにしたのと同じ理由である。Stage 4の`RAppName`/`RLet`の書き換えロジックは、それだけですでに込み入っており、FFI固有のマーシャリングの関心事まで加える余裕がない。このパスは、純粋に構造的な、木全体の書き換えである。Rep推論も所有権も末尾位置のロジックも自前で持たない(`Rewrite.idr`の`renameRCExp`や`ConstFold.idr`の木の走査関数とよく似ている)。2つ目の写像に項目があるworkerを指すすべての`RAppNameRep`が、`RAppFFIInline`になる。このとき`postDrop`と`args`は、完全にそのまま引き継ぐ。これはつねに安全である。`argReps = map repOf fargs`は、2つのノードの形のあいだで不変なので、Stage 4が所有権や昇格について決めたことは、木にどちらの形が残っても正しいままだからである。`Compiler.RC2.RC2`のパイプラインは、これを`applyCallSiteRewrite`の直後に、`pure (inlineFFIWorkers ffiInlineMap rewritten)`として接続している。
+`inlineFFIWorkers`(ノードごとの走査を実際に行うのは`inlineFFIWorkersExp`)は、全プログラム対象の単独のパスとして、Stage 4の`applyCallSiteRewrite`の後に動く。`applyCallSiteRewriteBody`に組み込まず別のパスにしたのは、`Compiler.RC2.Opts.InlineCExp`を`Compiler.RC2.RC`に組み込まず別のパスにしたのと同じ理由である。Stage 4の`RAppName`/`RLet`の書き換えロジックは、それだけですでに込み入っており、FFI固有のマーシャリングの関心事まで加える余裕がない。このパスは、純粋に構造的な、木全体の書き換えである。Rep推論も所有権も末尾位置のロジックも自前で持たない(`Rewrite.idr`の`renameRCExp`や`ConstFold.idr`の木の走査関数とよく似ている)。2つ目の写像に項目があるworkerを指すすべての`RAppNameRep`が、`RAppFFIInline`になる。このとき`postDrop`と`args`は、完全にそのまま引き継ぐ。これはつねに安全である。`argReps = map repOf fargs`は、2つのノードの形のあいだで不変なので、Stage 4が所有権や昇格について決めたことは、木にどちらの形が残っても正しいままだからである。`Compiler.RC2.RC2`のパイプラインは、これを`applyCallSiteRewrite`の直後に、`pure (inlineFFIWorkers ffiInlineMap rewritten)`として接続している。
 
 `Emit.idr`は、`RAppFFIInline`を2通りに出力する。`RAppNameRep`が、つねにBoxedで出力する場合とネイティブコンテキストの場合に分かれるのと対応している。
 
 - **`emitAppFFIInlineInto`**(`emitInto`のノードごとの振り分けにあり、`RCmpCase`/`RAppNameRep`などと並ぶ)は、「余った、通常のBoxedの結果を返す呼び出し」の経路である。囲む`RLet`がこの呼び出しの結果をネイティブに昇格しなかったときに、いつでも使う。つねに*Boxed*の値の文字列を生成する。契約は`emitAppNameRepInto`と同じである。
-- **`emitNativeValue`の`RAppFFIInline`の節**は、その、ネイティブコンテキストの対になる経路である。`Compiler.RC2.DualABI`のStage 4の`RLet`昇格が、すでにこの呼び出しの結果をunboxedのままにすると決めたときに、代わりにこちらを使う。Stage 4が存在する理由である、`fib`型の「box化してすぐunbox化する往復を省く」ケースが、FFI呼び出しでも起こるようになった。
+- **`emitNativeValue`の`RAppFFIInline`の節**は、その、ネイティブコンテキストの対になる経路である。`Compiler.RC2.Opts.DualABI`のStage 4の`RLet`昇格が、すでにこの呼び出しの結果をunboxedのままにすると決めたときに、代わりにこちらを使う。Stage 4が存在する理由である、`fib`型の「box化してすぐunbox化する往復を省く」ケースが、FFI呼び出しでも起こるようになった。
 
 両者は、ヘルパー`ffiRawCall`を共有する(これ自体は、引数ごとの`ffiArgMarshal`の上に作ってある)。`ffiRawCall`は、次の処理を行う。
 
@@ -461,14 +461,14 @@ applyCallSiteRewriteBody workers reps True value@(RAppName fc _ n args) =
 ## 見つけて直したバグ
 
 1. **Stage 3aの導入時に、`createCFunctions`がまだ`Rep`を考慮していなかった。** workerの最初のエンドツーエンドのビルド(`BenchFib.idr`の`fib`)で、*生成したCがコンパイルできなかった*。wrapperは引数を正しくunbox化し、生の`int64_t`でworkerを呼んでいた。ところが、workerのC側のシグネチャは、`IDRIS2RC2_Value * var_0`のままだった。Stage 1は、この側を`Rep`対応にするのを意図的に先送りしていた(当時のモジュールのノートに、「ここで`RBoxed`でない値を最初に生成するものと、同時に作る」とある)。`createCFunctions`がC宣言のために各パラメータの`Rep`を参照するようにし、`RepMap`を関数自身のパラメータで先に初期化することで直した(前掲の「出力」を参照)。これは最初からの計画だった。実際に動かして検証できるものが現れるまで作らないのが、このプロジェクトの確立した規律であり、それに従っただけである。`doc/loop-conversion.md`の「Bugs found」は、この規律が緩んだときに何が起こるかの、大部分が記録になっている。
-2. **`declareLoopParam`のNULLガードが、`initVal`がすでにネイティブでも無条件に適用されていた。**これは、プロジェクトの検証一式(refc-suiteだけではない。この広い検証を標準の方法論に含めているのは、まさにこのためである)で見つかった。`Test111Basics/Basics.idr`の`Main.loop`と、`Test110Loop/SelfTailLoop.idr`の`countDown`/`collatzLike`で、`-Wall`でクリーンなビルドが、合成したworkerの内部で`comparison between pointer and integer`により失敗した。根本原因は次のとおりである。自己末尾再帰の関数は、すでに`RLoop`で包まれている。`Compiler.RC2.Loop`の`declareLoopParam`は、ループ入口のunbox化を`MutualLoop`の`RCNull`パディングから守るために、無条件にガードを付ける(`doc/loop-conversion.md`の「Bugs found」#4を参照)。この関数がdual-ABIの適格でもあるとする。そのworkerでは、`Compiler.RC2.Loop`の`declareLoopParam`が動く時点で、トップレベルのパラメータがすでに`RNative`(`RBoxed`ではない)になっている(`Compiler.RC2.Emit`の`createCFunctions`が、ループ自身の宣言よりも前に、そのように登録するからである)。`declareLoopParam`のNULLガードは、`initVal`(「囲んでいる関数のトップレベルの、つねにBoxedな引数のどれか」)が、すでにネイティブであることはあり得ないという前提で、全面的に書かれていた。`Compiler.RC2.DualABI`のworker合成は、この前提が成り立たなくなる、まさにその場合に当たる。`rcVarToNativeC`自体は、これをすでに正しく扱っていた(ネイティブのローカルは、変換を出力せずそのまま読み返す)。しかし、それを包む*ガード*(`(initValName == NULL) ? 0 : (...)`)は、`initValName`がポインタでなく素の`int64_t`だと、型検査を通らない。修正は、先に`repOfLocal initVal`を調べることである。ガード(とそのすぐ後のBoxed値のdrop)を適用するのは、`initVal`が本当にまだ`RBoxed`の場合だけにする。すでにネイティブな`initVal`には、ガードなしの素の宣言を出力する。再検証の結果、以前失敗した4つのファイルがすべて再びビルドでき、本物の`idris2 --cg refc`と比較しても、バイト単位で一致した。refc-suite全体(19/19)にも影響はなかった。
+2. **`declareLoopParam`のNULLガードが、`initVal`がすでにネイティブでも無条件に適用されていた。**これは、プロジェクトの検証一式(refc-suiteだけではない。この広い検証を標準の方法論に含めているのは、まさにこのためである)で見つかった。`Test111Basics/Basics.idr`の`Main.loop`と、`Test110Loop/SelfTailLoop.idr`の`countDown`/`collatzLike`で、`-Wall`でクリーンなビルドが、合成したworkerの内部で`comparison between pointer and integer`により失敗した。根本原因は次のとおりである。自己末尾再帰の関数は、すでに`RLoop`で包まれている。`Compiler.RC2.Opts.Loop`の`declareLoopParam`は、ループ入口のunbox化を`MutualLoop`の`RCNull`パディングから守るために、無条件にガードを付ける(`doc/loop-conversion.md`の「Bugs found」#4を参照)。この関数がdual-ABIの適格でもあるとする。そのworkerでは、`Compiler.RC2.Opts.Loop`の`declareLoopParam`が動く時点で、トップレベルのパラメータがすでに`RNative`(`RBoxed`ではない)になっている(`Compiler.RC2.Emit`の`createCFunctions`が、ループ自身の宣言よりも前に、そのように登録するからである)。`declareLoopParam`のNULLガードは、`initVal`(「囲んでいる関数のトップレベルの、つねにBoxedな引数のどれか」)が、すでにネイティブであることはあり得ないという前提で、全面的に書かれていた。`Compiler.RC2.Opts.DualABI`のworker合成は、この前提が成り立たなくなる、まさにその場合に当たる。`rcVarToNativeC`自体は、これをすでに正しく扱っていた(ネイティブのローカルは、変換を出力せずそのまま読み返す)。しかし、それを包む*ガード*(`(initValName == NULL) ? 0 : (...)`)は、`initValName`がポインタでなく素の`int64_t`だと、型検査を通らない。修正は、先に`repOfLocal initVal`を調べることである。ガード(とそのすぐ後のBoxed値のdrop)を適用するのは、`initVal`が本当にまだ`RBoxed`の場合だけにする。すでにネイティブな`initVal`には、ガードなしの素の宣言を出力する。再検証の結果、以前失敗した4つのファイルがすべて再びビルドでき、本物の`idris2 --cg refc`と比較しても、バイト単位で一致した。refc-suite全体(19/19)にも影響はなかった。
 
 Stage 3b(ネイティブな戻り値)では、新しいバグは見つからなかった。実装の前に設計レビューを行い、`emitInto`の振り分け点が1つであるという構造と、`emitNativeReturn`に必要な「実体化してからdropして、returnする」という正確な順序を、コードを書く前に詰めた。そうしなければ、おそらくここに3つ目の項目が加わっていたはずである。最初のビルドは、そのまま通った。後述の検証一式(`Main.sumTo`の、ループとネイティブな戻り値の組み合わせを含む。上のバグ#2に最も近い例である)も、修正なしで通った。
 
-3. **`RAppNameRep`が、ネイティブで読んだBoxed由来の引数を、すべてリークしていた。** Stage 4(呼び出し箇所の書き換え)の設計中に見つかった。Boxedの値をネイティブで読む呼び出し箇所を*さらに増やす*前に、すでにStage 3aのwrapperが、昇格した全パラメータについてまさにそれを行っていたので、信用するだけでなく、実際に調べ直した。`rcVarToNativeC`は、`RAppNameRep`が`RNative`/`RInlineNative`のRepの位置の引数を出力するときに使う、unbox化のアクセサである。これ自身はdupもdropもしない(ドキュメントコメントを参照)。値を読むだけで、元のBoxedの参照は生きたまま残る。`ROp`/`RCmpCase`は、これを、`annotate`が決める`postDrop`フィールドによって、すでに正しく処理している。ところが`RAppNameRep`には、そのようなフィールドがなかった。しかも、`ROp`とは違い、`Compiler.RC2.DualABI`のworker/wrapperの合成は、そもそも`annotate`の所有権解析を通らない。`annotate`が定義全体をすでに処理し終えたずっとあとで、`RAppNameRep`のノードを直接作るからである。そのため、このdropが必要だと判断する処理がどこにもなかった。既存の検証一式では、`Main.fib`のwrapperでこれが表面化しなかった。`fib 30`の間にネイティブへ昇格する値が、すべて小整数キャッシュの範囲(`[0,100)`)に収まっていたからである。この範囲は、不死の、`refCount == IDRIS2RC2_REFCOUNT_MAX`の共有シングルトンに支えられており、その`idris2rc2_drop`は無条件に何もしない。そのため、dropが*欠けている*ことが、正しいdropと区別できなかった。これは、32ビット以下のポインタタグ付けで、このプロジェクトが以前にも一度痛い目を見た、「何もしない処理に隠される」形とまったく同じである。`valgrind --leak-check=full`で、人工的な最悪のケースを使って確認した(`tests/Test174OwnershipLeaks/DualABILeak.idr`。dual-ABIの適格な関数で、昇格するパラメータを、意図的にキャッシュの範囲の外へ追いやってある)。2,000,000回の呼び出しに対し、`31,999,984 bytes in 1,999,999 blocks definitely lost`であり、ほぼ*呼び出し1回につき*確保1回分がリークしていた。修正は、`RAppNameRep`に`postDrop : List LocalId`のフィールドを持たせることで、`ROp`のものとまったく同じ形にした。`Compiler.RC2.DualABI`の`synthesizeWorker`は、これを追加の作業なしで埋められる。wrapperが昇格するパラメータのidそのものであり、別の目的で`eligible`としてすでに計算してあるからである。`Compiler.RC2.Emit`には、専用の`emitAppNameRepInto`を追加した。`RAppNameRep`は、`emitRC`の「つねにBoxedの文字列を出力し、保留中のdropのリストを持つ余地がない」という振り分けから、`emitInto`のノードごとの振り分けへ移した(`RCmpCase`/`RConCase`などと並ぶ)。この関数は、呼び出しの値が自身の文に埋め込まれた後で、`postDrop`を実行する。`SinkReturn`が対象の場合は、`emitNativeReturn`の「先に一時変数へ実体化する」手法を再利用する(`return`の後には、dropを置く文の位置がないからである)。`SinkVar`が対象の場合は、素直に「確定してからdropする」。こちらには、つねに文の位置がある。再検証では、同じ人工ケースで`valgrind`が`definitely lost: 0 bytes in 0 blocks`と報告した(`total heap usage: 14,000,124 allocs, 14,000,024 frees`。100ブロックの差は、不死の小整数キャッシュであり、リークではない)。refc-suite全体(19/19)と、`tests/Test*.idr`/`Bench*.idr`のマトリクス全体を、本物の`idris2 --cg refc`とバイト単位で再度diffしたが、影響はなかった。
+3. **`RAppNameRep`が、ネイティブで読んだBoxed由来の引数を、すべてリークしていた。** Stage 4(呼び出し箇所の書き換え)の設計中に見つかった。Boxedの値をネイティブで読む呼び出し箇所を*さらに増やす*前に、すでにStage 3aのwrapperが、昇格した全パラメータについてまさにそれを行っていたので、信用するだけでなく、実際に調べ直した。`rcVarToNativeC`は、`RAppNameRep`が`RNative`/`RInlineNative`のRepの位置の引数を出力するときに使う、unbox化のアクセサである。これ自身はdupもdropもしない(ドキュメントコメントを参照)。値を読むだけで、元のBoxedの参照は生きたまま残る。`ROp`/`RCmpCase`は、これを、`annotate`が決める`postDrop`フィールドによって、すでに正しく処理している。ところが`RAppNameRep`には、そのようなフィールドがなかった。しかも、`ROp`とは違い、`Compiler.RC2.Opts.DualABI`のworker/wrapperの合成は、そもそも`annotate`の所有権解析を通らない。`annotate`が定義全体をすでに処理し終えたずっとあとで、`RAppNameRep`のノードを直接作るからである。そのため、このdropが必要だと判断する処理がどこにもなかった。既存の検証一式では、`Main.fib`のwrapperでこれが表面化しなかった。`fib 30`の間にネイティブへ昇格する値が、すべて小整数キャッシュの範囲(`[0,100)`)に収まっていたからである。この範囲は、不死の、`refCount == IDRIS2RC2_REFCOUNT_MAX`の共有シングルトンに支えられており、その`idris2rc2_drop`は無条件に何もしない。そのため、dropが*欠けている*ことが、正しいdropと区別できなかった。これは、32ビット以下のポインタタグ付けで、このプロジェクトが以前にも一度痛い目を見た、「何もしない処理に隠される」形とまったく同じである。`valgrind --leak-check=full`で、人工的な最悪のケースを使って確認した(`tests/Test174OwnershipLeaks/DualABILeak.idr`。dual-ABIの適格な関数で、昇格するパラメータを、意図的にキャッシュの範囲の外へ追いやってある)。2,000,000回の呼び出しに対し、`31,999,984 bytes in 1,999,999 blocks definitely lost`であり、ほぼ*呼び出し1回につき*確保1回分がリークしていた。修正は、`RAppNameRep`に`postDrop : List LocalId`のフィールドを持たせることで、`ROp`のものとまったく同じ形にした。`Compiler.RC2.Opts.DualABI`の`synthesizeWorker`は、これを追加の作業なしで埋められる。wrapperが昇格するパラメータのidそのものであり、別の目的で`eligible`としてすでに計算してあるからである。`Compiler.RC2.Emit`には、専用の`emitAppNameRepInto`を追加した。`RAppNameRep`は、`emitRC`の「つねにBoxedの文字列を出力し、保留中のdropのリストを持つ余地がない」という振り分けから、`emitInto`のノードごとの振り分けへ移した(`RCmpCase`/`RConCase`などと並ぶ)。この関数は、呼び出しの値が自身の文に埋め込まれた後で、`postDrop`を実行する。`SinkReturn`が対象の場合は、`emitNativeReturn`の「先に一時変数へ実体化する」手法を再利用する(`return`の後には、dropを置く文の位置がないからである)。`SinkVar`が対象の場合は、素直に「確定してからdropする」。こちらには、つねに文の位置がある。再検証では、同じ人工ケースで`valgrind`が`definitely lost: 0 bytes in 0 blocks`と報告した(`total heap usage: 14,000,124 allocs, 14,000,024 frees`。100ブロックの差は、不死の小整数キャッシュであり、リークではない)。refc-suite全体(19/19)と、`tests/Test*.idr`/`Bench*.idr`のマトリクス全体を、本物の`idris2 --cg refc`とバイト単位で再度diffしたが、影響はなかった。
 
 4. **最初のStage 4の試みは、`fib`の再帰呼び出しを、実際には書き換えていなかった(エラーも出なかった)。**最初に動いたビルドは、コンパイルでき、正しく動いた(`fib 30`は`832040`のままだった)。このため、見逃しやすかった。生成されたCを直接読む(このプロジェクトの標準の規律である)ことで初めて、`idris2rc2_worker_Main_fib_0`の本体が、自分自身ではなく`Main_fib`(wrapper)を呼んでいることが分かった。根本原因は、`applyCallSiteRewriteBody`の最初の版が、`RLet`の`value`として*直接*置かれた呼び出しだけを認識していたことである。それ以外の経路で到達した裸の`RAppName`は、「関数全体の末尾位置のはずなので、そのままにする」と扱っていた。この前提は、手で試したすべての形では成り立っていたが、`fib(n - 1)`では成り立たなかった。Phase 1のANF正規化は、呼び出しの*引数*の式を、外側の`RLet`の値の**内側**に、さらに別の`RLet`として入れ子にする(`let v3 = (let v4 = n - 1 in fib v4) in ...`)。そのため、呼び出しそのものは、`RLet`の`value`にならず、走査の「末尾位置のはず」というフォールバックに飲み込まれていた。修正は、明示的な`inTail : Bool`を、走査全体に引き回すことである(`Compiler.RC2.Emit.Util`の`TailPositionStatus`に対応する)。これが`True`になるのは、定義のトップレベルの入口だけである。末尾かどうかを変えない構文には、そのまま渡していく。`RLet`の`value`に入るときは、*つねに*`False`にする。こうすると、裸の`RAppName`をそのままにするのは、`inTail = True`で到達した場合、つまり本当に関数全体の末尾位置の場合だけになる。それ以外の場所では、何らかの値の計算の連鎖の最終的な末尾であり、つねに書き換えて安全である。修正後の設計は、前掲の`applyCallSiteRewriteBody`のドキュメントコメントを参照。
-5. **`nativeArgType`の、「裸の末尾は常にBoxed」という確立した前提は、Stage 4が動く時点では古くなっている。**上のバグ#4を直した後でも、`fib`のworkerは、2つの再帰呼び出しの結果をbox化していた(`idris2rc2_mkInt64(idris2rc2_worker_Main_fib_0(...))`)。その直後に`+`のために、またunbox化していた。昇格そのものが発火していなかった。`Compiler.RC2.NativeUse`の`nativeArgTypes`(昇格の判断に直接再利用している。前掲の「Stage 4」を参照)は、候補の変数を読む、裸の(さらなる`RLet`に束縛されていない)`ROp`/`RCmpCase`を、意図的に数えない。*そのパス自身の*呼び出し元(`Compiler.RC2.Loop.applyLoop`)にとっては、これは正しい。`applyLoop`は、どの関数の戻り値の適格性が決まるよりも、つねに厳密に前に動く。そのため、`applyLoop`が問う時点では、裸の末尾は本当に、まだ必ずBoxedである。ところが、`v3 + v5`は、`fib`のworkerの裸の末尾そのものである。Stage 4がパイプライン上で動く時点では、その末尾はすでにネイティブで出力されると分かっている(`Compiler.RC2.Emit`の`emitNativeReturn`、Stage 3b)。workerの`retRep`が、すでにネイティブだからである。`nativeArgType`を変更せずに再利用すると、このStage全体が存在する理由である、最も重要なケースを、気づかないうちに取りこぼしていた。`nativeArgTypes`/`nativeArgType`自体には手を触れずに直した(どちらも、ほかの場所ですでに十分に検証されている。そこで必要だった変更は、集合を返す`nativeArgTypes`を、すでに`export`済みの`nativeArgType`と並べて`export`することだけだった)。Stage 4専用の別関数`bareTailNativeReads`を追加し、この1つの追加の形を調べる。その結果を、最終的な「ちょうど1つの一貫した型」の判定の前に、`nativeArgTypes`の結果との和集合にする。生成されたCを直接読んで確認した。`fib`のworkerは、`int64_t var_3 = idris2rc2_worker_Main_fib_0(var_4); ...; return (var_3 + var_5);`と読めるようになった。2つの再帰呼び出しのどちらにも、box化も、unbox化も、dup/dropもない。
+5. **`nativeArgType`の、「裸の末尾は常にBoxed」という確立した前提は、Stage 4が動く時点では古くなっている。**上のバグ#4を直した後でも、`fib`のworkerは、2つの再帰呼び出しの結果をbox化していた(`idris2rc2_mkInt64(idris2rc2_worker_Main_fib_0(...))`)。その直後に`+`のために、またunbox化していた。昇格そのものが発火していなかった。`Compiler.RC2.Opts.NativeUse`の`nativeArgTypes`(昇格の判断に直接再利用している。前掲の「Stage 4」を参照)は、候補の変数を読む、裸の(さらなる`RLet`に束縛されていない)`ROp`/`RCmpCase`を、意図的に数えない。*そのパス自身の*呼び出し元(`Compiler.RC2.Opts.Loop.applyLoop`)にとっては、これは正しい。`applyLoop`は、どの関数の戻り値の適格性が決まるよりも、つねに厳密に前に動く。そのため、`applyLoop`が問う時点では、裸の末尾は本当に、まだ必ずBoxedである。ところが、`v3 + v5`は、`fib`のworkerの裸の末尾そのものである。Stage 4がパイプライン上で動く時点では、その末尾はすでにネイティブで出力されると分かっている(`Compiler.RC2.Emit`の`emitNativeReturn`、Stage 3b)。workerの`retRep`が、すでにネイティブだからである。`nativeArgType`を変更せずに再利用すると、このStage全体が存在する理由である、最も重要なケースを、気づかないうちに取りこぼしていた。`nativeArgTypes`/`nativeArgType`自体には手を触れずに直した(どちらも、ほかの場所ですでに十分に検証されている。そこで必要だった変更は、集合を返す`nativeArgTypes`を、すでに`export`済みの`nativeArgType`と並べて`export`することだけだった)。Stage 4専用の別関数`bareTailNativeReads`を追加し、この1つの追加の形を調べる。その結果を、最終的な「ちょうど1つの一貫した型」の判定の前に、`nativeArgTypes`の結果との和集合にする。生成されたCを直接読んで確認した。`fib`のworkerは、`int64_t var_3 = idris2rc2_worker_Main_fib_0(var_4); ...; return (var_3 + var_5);`と読めるようになった。2つの再帰呼び出しのどちらにも、box化も、unbox化も、dup/dropもない。
 6. **トップレベルのパラメータが`MaxExtractFunArgs`(8)個を超える、dual-ABIの適格な関数が、コンパイラをクラッシュさせた。**見つけたのは、外部の実在するパッケージ([`idris2-missing-containers`](https://github.com/seagull-kamome/idris2-missing-containers)。再測定は`BENCHMARKS.md`を参照)に対してであり、このプロジェクト自身のテストスイートではない(これほど引数の多い関数が、スイートにはない)。`idris2 --cg refc -p missing-containers -p contrib Main.idr`が、`INTERNAL ERROR: [rc2] RAppNameRep: more than 8 args not yet supported`で即座に失敗した。根本原因は次のとおりである。`RAppNameRep`の出力(`emitAppNameRepInto`と`emitNativeValue`の該当する節。前掲の「Stage 3a」「Stage 4」を参照)には、引数が`MaxExtractFunArgs`個を超える場合の、`var_arglist[]`形式のBoxed配列から取り出すフォールバックがなかった。つねにBoxedな多引数の通常関数については、`createCFunctions`の経路がそのフォールバックをすでに持っている。このパッケージには、ラムダリフトされた内部ヘルパーのうち、9〜23個のパラメータ(外側のスコープから捕捉した自由変数)を持つものがあった。そのうち少なくとも2つは、ネイティブで適格なパラメータを実際に含んでいた。そのため、これだけ引数の多い関数にもworkerが合成され、wrapperからworkerへの呼び出しとして`RAppNameRep`も合成された。この問題はStage 3aから存在しており、Stage 4が持ち込んだものではない。コンパイラをStage 3a/3bまで、さらにこのブランチ全体の出発点となったdual-ABI以前のコミットまで、順にbisectした。どれでも同じクラッシュが再現した。プロジェクト自身のスイートには、この形を動かすテストがまったくなく、このパッケージで実際に試して初めて表に出たためである。修正は、取り出しのフォールバックを作る(実際の作業が要る。しかも、これほど引数の多い関数は、今後も少ないと見込まれる)のではなく、保守的に行った。`applyDualABI`の`synthesizeIfEligible`が、パラメータが`MaxExtractFunArgs`個を超える関数を、dual-ABIの適格から完全に、無条件に除外する。`paramEligibility`/`returnEligibility`が何を判定するかには関係しない。`isMutualLoopMerged`がすでに使っている、一括除外と同じ形である。`MaxExtractFunArgs`自体(`Compiler.RC2.Emit.Util`)は、この再利用のために`export`した。2つの上限が、うっかり食い違うことがないようにするためである。再検証では、refc-suite全体(19/19)と、`tests/Test*.idr`/`Bench*.idr`のマトリクス全体を、本物の`idris2 --cg refc`とバイト単位で再度diffした(これらにはこれほど引数の多い関数がないので、この除外の影響を実際に受けるものはない)。`valgrind`も、リークなしのままだった。**これとは別に**(dual-ABIのバグではなく、環境の問題でもない。ただし、最初はそう見えた)、`idris2-missing-containers`パッケージの`benchmarkHashMap`が、実行時にクラッシュするように見えた(`Unhandled input for Main.case block`)。`idris2-rc2`でも、変更していない上流の`idris2 --cg refc`でも同じ症状が出た。このブランチの元になったすべてのコミットまで、bisectでさかのぼっても、毎回同じ失敗が再現した。しかし本当の原因は、あとでワークスペースを一から再ビルドしたときに分かった。コンパイルしたベンチマークのバイナリを、誤った作業ディレクトリから実行していただけである。`Main.idr`の`benchmarkHashMap`は、パッケージルートからの相対パスで`test/words`と`test/input_large`を開く。`openFile`の失敗に対する`Left`の分岐は書かれていない。そのため、作業ディレクトリが誤っていると、バックエンドやコミットにかかわらず、毎回この「unhandled input」のクラッシュとして現れる。パッケージルートから実行すれば、3つのバックエンド(`idris2-rc2`、本物の`idris2 --cg refc`、Chez上の本物の`idris2`)すべてが正しく完了する(`BENCHMARKS.md`の再測定を参照)。
 7. **続報: 上記の`MaxExtractFunArgs`個を超える引数の除外は、過度に保守的だった。一括除外のままにせず、きちんと直した。**そもそもなぜ除外が必要だったのかを見直した。項目6が先送りにした、`var_arglist[]`形式の取り出しのフォールバックは、`support/rc2/runtime.c`のクロージャディスパッチの関数ポインタ型(`IDRIS2RC2_FUN0`〜`FUN20`/`FUNSTAR`。すべて`IDRIS2RC2_Value*`のみ)に合わせるためだけに存在する。この規約が意味を持つのは、*`Closure`経由でディスパッチされる*可能性のある関数だけである。dual-ABIの**worker**は、そうならない。workerに到達できるのは、静的に名前の決まった、完全に飽和した直接の`RAppNameRep`呼び出し(自身のwrapperの本体から、またはStage 4の非末尾の呼び出し箇所の書き換えから)だけであり、`Closure`には格納されない。クロージャのディスパッチと互換性を保つ必要があるのは、**wrapper**(元の関数の名前で、つねにBoxed)のほうであり、項目6のクラッシュの原因は、そもそもwrapperではなかった。したがって、本当の修正は、項目6が先送りにした「実際の作業」であるフォールバックを作ることではない。workerにそのフォールバックを必要としない扱いを与えることである。`MkRCFun`に`isWorker`フィールドを追加した(`True`になるのは`synthesizeWorker`が作るworkerだけで、wrapperを含むほかのすべては`False`)。`Compiler.RC2.Emit`の`createCFunctions`は、`var_arglist[]`形式の宣言に切り替えるのを、worker以外が`MaxExtractFunArgs`個を超えるパラメータを持つ場合だけにした。workerは、パラメータの幅にかかわらず、位置ごとに個別の型を持つパラメータ(適格な位置はネイティブ)を保つ。`applyDualABI`の`synthesizeIfEligible`は、引数の多い関数をもう除外しない(残るのは`isMutualLoopMerged`だけである)。`rc2/tests/Test118FFI/WideDualABIWorker.idr`で検証した(パラメータ10個。ネイティブで適格な`Int`が9個と、`Boxed`の`String`が1個で、元の`idris2-missing-containers`の形に合わせてある)。生成されたCは、`idris2rc2_worker_Main_wideAdd_0`を、10個の個別のパラメータ(`int64_t`が9個、`IDRIS2RC2_Value *`が1個)で宣言する。呼び出しは直接で、`var_arglist[]`もbox化もトランポリンも関与しない。refc-suite全体、スモークテストのマトリクス、`valgrind`(`0 bytes definitely lost`)は、すべて引き続き通る。Stage 3c自身の、別立てのFFI workerの除外(`ffiWorkerTable`の`length fargs > MaxExtractFunArgs`)には手を付けなかった。理由は`TODO.md`の注記を参照。
 8. **`MaxExtractFunArgs`自体を8から20に引き上げ、`support/rc2/runtime.c`もそれに合わせて拡張した。**項目7のworkerの除外免除と、Stage 3cの`ffiWorkerTable`の除外は、どちらも新しい閾値へ自動的に移る。同じ記号定数を使っているので、どちらの箇所にもコードの変更は要らない。ランタイム側は、実際に変更が必要だった。`idris2rc2_dispatchClosure`のswitchは、`case 0`〜`case 8`しか持たず、それより広いアリティは`default`/`IDRIS2RC2_FUNSTAR`に落ちていた。そのため、アリティ9〜20の本物の`Closure`は、型の付いた関数ポインタではなく、型のない`var_arglist[]`の経路を、気づかないうちに通ってしまう。これに該当するのは、ネイティブで適格なパラメータを持つ引数の多い関数の*wrapper*が、直接呼ばれずに部分適用される場合である(workerそのものは、項目7のとおり、この形でディスパッチされない)。`IDRIS2RC2_FUN9`〜`IDRIS2RC2_FUN20`のtypedef(既存の`FUN0`〜`FUN8`と同じ手書きの書式)と、`dispatchClosure`の`case 9`〜`case 20`を追加した。`runtime.c`には、`MaxExtractFunArgs`の所在として`Compiler/RC2/RC2.idr`を指す、古くなったコメントがあった。実際の所在である`Compiler/RC2/Emit/Util.idr`に直した。`rc2/tests/Test118FFI/WideDualABIWorker.idr`の`add20`(以前は別ファイルの`Test34WideClosureDispatch.idr`だったが、統合した)で検証した。20パラメータの関数に、本物の部分適用の連鎖(直接の飽和呼び出しではない)で到達する。これにより、本物の`Closure`と`dispatchClosure`を経由させ、新しい`case 9`〜`case 20`の経路を動かす。同じファイルの`wideAdd`/`prim__wide`は、worker側の幅の免除を動かす。`verify.sh`の`LEAK_SENSITIVE_TESTS`に登録し、`valgrind`で`0 bytes definitely lost`を確認した。refc-suite全体(19/19)とスモークテストのマトリクスは引き続き通り、`bench.sh`でも性能の後退はない。
@@ -566,7 +566,7 @@ idris2-lspで、同じコンパイラのビルドを使い、`--directive nobool
 
 **完全に実装され、検証済み**(Stage 1、2、3a、3b、3c、4、5)。
 
-Stage 3c+5(FFI呼び出し箇所のインライン化)について。`rc2/tests/Test27FFIDualABI.idr`の`prim__add`は、今もwrapper(`Main_prim__add`。Boxedシグネチャは変わらず、`extractValue`/`packCFType`にも手を加えていない)にコンパイルされる。一方で、単独のworkerのC関数は、もう存在しない。このテストの自己末尾再帰の`loop`は、`Compiler.RC2.Loop`によって、すでにネイティブな`int64_t`の`goto`ループになっている。この`loop`は、本体の内側から`idris2rc2_test27_add`(`%foreign`宣言された、生のC関数そのもの)を直接呼ぶ。呼び出しは、Stage 5が展開した`RAppFFIInline`ノードによるもので、box化もunbox化もなく、この呼び出しには間に挟まるworker関数もない。本物の`idris2 --cg refc`とバイト単位で一致することと、リークがないこと(`valgrind --leak-check=full`で`definitely lost: 0 bytes`)を確認した。refc-suite全体(19/19)とスモークテストのマトリクス全体も、引き続き通っている。このテストの200000回のループ(`--directive nodualabi`とのA/B)では、dual-ABIを有効にすると約0.058秒、無効だと約0.073秒で、約20%高速になった(詳しい再測定は、前掲の「Stage 5」を参照)。
+Stage 3c+5(FFI呼び出し箇所のインライン化)について。`rc2/tests/Test27FFIDualABI.idr`の`prim__add`は、今もwrapper(`Main_prim__add`。Boxedシグネチャは変わらず、`extractValue`/`packCFType`にも手を加えていない)にコンパイルされる。一方で、単独のworkerのC関数は、もう存在しない。このテストの自己末尾再帰の`loop`は、`Compiler.RC2.Opts.Loop`によって、すでにネイティブな`int64_t`の`goto`ループになっている。この`loop`は、本体の内側から`idris2rc2_test27_add`(`%foreign`宣言された、生のC関数そのもの)を直接呼ぶ。呼び出しは、Stage 5が展開した`RAppFFIInline`ノードによるもので、box化もunbox化もなく、この呼び出しには間に挟まるworker関数もない。本物の`idris2 --cg refc`とバイト単位で一致することと、リークがないこと(`valgrind --leak-check=full`で`definitely lost: 0 bytes`)を確認した。refc-suite全体(19/19)とスモークテストのマトリクス全体も、引き続き通っている。このテストの200000回のループ(`--directive nodualabi`とのA/B)では、dual-ABIを有効にすると約0.058秒、無効だと約0.073秒で、約20%高速になった(詳しい再測定は、前掲の「Stage 5」を参照)。
 
 `Main.fib`は、wrapper(`Main_fib`。Boxedシグネチャは変わらず、ほかの場所にある既存の呼び出し元は、無修正で動き続ける)と、worker(`idris2rc2_worker_Main_fib_0`)にコンパイルされる。workerは、実際の再帰処理を、すべてネイティブな`int64_t`で行う。**2つの再帰呼び出しは、どちらもworkerを直接呼ぶようになった。**この計算には、box化もunbox化もヒープ確保もdup/dropもなく、全体がworkerの入口から`return`まで`int64_t`のままである(生成されたCは、前掲のStage 4の変更前後のコード例を参照)。正しく動くこと(`fib 30`で`832040`)と、リークがないこと(`valgrind --leak-check=full`で、`tests/bench/BenchFib.idr`、`tests/bench/BenchLoop.idr`、`tests/bench/BenchChain.idr`、`tests/Test174OwnershipLeaks/DualABILeak.idr`のすべてについて`definitely lost: 0 bytes`)を確認した。refc-suite全体(19/19)と、スモークテスト/ベンチマークのマトリクス全体も、本物の`idris2 --cg refc`に対してバイト単位で再検証した。そして、この取り組みで初めて、性能向上を**実測**できた。`fib 30`を直接計測すると(`time`、各3回)、`idris2-rc2`で約0.14秒、本物の`idris2 --cg refc`で約0.21秒であり、この取り組みの目的である、非末尾再帰の代表例で、およそ**35%高速**になった。
 
@@ -574,7 +574,7 @@ Stage 3c+5(FFI呼び出し箇所のインライン化)について。`rc2/tests/
 
 ## ファイル
 
-- `rc2/src/Compiler/RC2/DualABI.idr`: 次を含む。
+- `rc2/src/Compiler/RC2/Opts/DualABI.idr`: 次を含む。
   - `paramEligibility`/`returnEligibility`/`tailValueReps`(Stage 2)。
   - `synthesizeWorker`/`applyDualABI`/`isMutualLoopMerged`/`FreshId`(Stage 3a+3b)。`synthesizeWorker`は、`workerArgs`と`workerRetRep`の両方を、`wrapperRetRep`とは独立に昇格する。
   - `describeEligibility`/`dumpDualABI`(`--directive dumpdualabi`のデバッグダンプ)。
@@ -585,10 +585,10 @@ Stage 3c+5(FFI呼び出し箇所のインライン化)について。`rc2/tests/
     `applyCallSiteRewrite`は、Stage 3cの、元の名前をキーとするテーブルを明示的な引数として受け取り、`MkRCFun`から作る`workerTable`に`mergeWith const`で併合する。それ以外は変わらない。Stage 4自身は、Stage 5の存在を知らない。
   - `inlineFFIWorkersExp`/`inlineFFIWorkers`(Stage 5)。`RAppNameRep`を`RAppFFIInline`へ書き換える、木全体の書き換えで、`applyCallSiteRewrite`の後に動き、Stage 3cの、workerの名前をキーとするテーブルを使う。
 - `rc2/src/Compiler/RC2/RCExp.idr`: `MkRCFun`の新しい形、`RAppNameRep`(参照リークの修正のために追加した`postDrop`フィールドを、`ROp`のものと同じ形で持つようになった)、`RAppFFIInline`(Stage 5)。`RAppFFIInline`は、`%foreign`宣言の`ccs`/`fargs`/`ret`のフィールドをそのまま持つ。`RAppNameRep`の`argReps`/`retRep`とは違い、意図的に事前計算していない。置き換え元の`RAppNameRep`から、そのまま引き継ぐ`postDrop`フィールドも持つ。
-- `rc2/src/Compiler/RC2/NativeUse.idr`: `nativeArgType`/`nativeArgTypes`を、`Compiler.RC2.DualABI`が再利用できるように`export`した。
-- `rc2/src/Compiler/RC2/Rewrite.idr`: 同じ再利用のために`stripOwnership`を`export`した。`renameRCExp`には、防御的な`RAppNameRep`の通過の節を追加した(`postDrop`の名前の付け替えも行う)。
+- `rc2/src/Compiler/RC2/Opts/NativeUse.idr`: `nativeArgType`/`nativeArgTypes`を、`Compiler.RC2.Opts.DualABI`が再利用できるように`export`した。
+- `rc2/src/Compiler/RC2/Opts/Rewrite.idr`: 同じ再利用のために`stripOwnership`を`export`した。`renameRCExp`には、防御的な`RAppNameRep`の通過の節を追加した(`postDrop`の名前の付け替えも行う)。
 - `rc2/src/Compiler/RC2/RC.idr`: `normalizeDef`/`annotateDef`を、`MkRCFun`の新しい形に合わせて更新した。`annotate`には、防御的な`RAppNameRep`の通過の節を追加した。
-- `rc2/src/Compiler/RC2/MutualLoop.idr`: `MkRCFun`の新しい形に合わせて更新した(マージ関数と各メンバーのwrapperは、このパスの設計どおり、どちらも無条件につねに`RBoxed`)。
+- `rc2/src/Compiler/RC2/Opts/MutualLoop.idr`: `MkRCFun`の新しい形に合わせて更新した(マージ関数と各メンバーのwrapperは、このパスの設計どおり、どちらも無条件につねに`RBoxed`)。
 - `rc2/src/Compiler/RC2/Emit.idr`: 次を含む。
   - `createCFunctions`が、関数の戻り値型の宣言と、各パラメータの宣言と`RepMap`の初期化の両方で、`Rep`を考慮するようになった。
   - `Sink`の`SinkReturn`コンストラクタが`Rep`を持つようになった(Stage 3b)。
@@ -596,7 +596,7 @@ Stage 3c+5(FFI呼び出し箇所のインライン化)について。`rc2/tests/
   - `emitNativeValue`の、新しい裸の`RV`の節(Stage 3b)と、新しい`RAppNameRep`の節(Stage 4。昇格した`RLet`の、ネイティブを消費する出力のため)。
   - `emitInto`のフォールバック節が、ネイティブな`SinkReturn`に対して`emitNativeReturn`へ振り分けること。
   - `RAppNameRep`を、`emitRC`の振り分けから完全に外し、新設の専用`emitAppNameRepInto`(`emitInto`のノードごとの振り分けにあり、`RCmpCase`/`RConCase`などと並ぶ)に移した。この関数が`postDrop`を実行する。
-  - `Compiler.RC2.DualABI`がworkerの命名で再利用できるように、`cName`を`export`した。
+  - `Compiler.RC2.Opts.DualABI`がworkerの命名で再利用できるように、`cName`を`export`した。
   - `nativeCharArgExpr`/`nativeCharRetExpr`(ネイティブな引数/戻り値が必要とする、`CFChar`だけの明示的なキャスト。現在は各`RAppFFIInline`の呼び出し箇所にインラインで適用する。前掲の「Stage 5」を参照)。
   - Stage 5自体としては、`resolveForeignTarget`(`emitGenericForeignWrapper`のwrapper側の解決と共有)、`ffiArgMarshal`/`ffiRawCall`(引数ごとのマーシャリングと呼び出しそのもの。次の2つの出力関数で共有する)、新設の`emitAppFFIInlineInto`(`emitInto`のノードごとの振り分けにある、つねにBoxedの結果を返す出力関数)、`emitNativeValue`の新しい`RAppFFIInline`の節(ネイティブコンテキストの出力関数。囲む`RLet`がこの呼び出しの結果をネイティブに昇格したときに使う)がある。
   - 削除済みの`emitFFIWorker`と、`Compiler.RC2.Emit.Util`の削除済みの`FFIWorkers`のref(以前の設計における、単独のネイティブシグネチャのFFI worker関数と、`createCFunctions`にそれを出力させるref)は、完全になくなった。現在、`%foreign`宣言に対して2つ目のC関数を出力するコードは、どこにもない。
@@ -612,5 +612,5 @@ Stage 3c+5(FFI呼び出し箇所のインライン化)について。`rc2/tests/
 2. 候補の関数については、生成されたCを見る前に、`--directive dumpdualabi`(前掲のStage 2のセクションを参照)で適格性を確認するのが最も速い。たとえば、`grep "Main.fib" out.dualabi`は、`params=[Int] ret=Int`を示すはずである。このダンプは、*`applyDualABI`を通した後*の定義リストに対して動く(`RC2.idr`のパイプライン上の位置による)。関数のworkerが実際に合成された後では、*元の*名前は薄いwrapperを指す(設計どおり、パラメータも戻り値もBoxed)。そのため、ここでも`Boxed`/`Boxed`と正しく表示される。ネイティブに関する、興味深い結果は、workerが何で作られたかであり、それは生成されたCに直接現れる(次のステップ)。
 3. `tests/bench/BenchFib.idr`は、すべてのStageに共通の標準のスモークテストである。`fib 30`は、依然として`832040`を出力しなければならない。`grep -n "^int64_t idris2rc2_worker_\|^IDRIS2RC2_Value \*idris2rc2_worker_" build/exec/*.c`で、workerが実際に合成されたことを確認でき、その戻り値がネイティブになったかどうかも分かる。workerのC本体を直接読んで、次の3点を確認する。(a) 昇格したパラメータと戻り値が、ネイティブなC型で宣言されていること。(b) 保留中のBoxedオペランドのdropを伴う末尾値が、「一時変数へ実体化し、dropしてからreturnする」形で出力されること(裸の`return`の直前にdropが置かれることはない)。(c) **Stage 4が実装された現在は**、元の関数の再帰呼び出しが、*worker*(`Main_fib`ではなく`idris2rc2_worker_Main_fib_0`)を直接呼んでおり、どちらの呼び出しの周りにも、`idris2rc2_mkInt64`/`idris2rc2_to_i64`の組が残っていないこと。`tests/bench/BenchLoop.idr`の`Main.sumTo`は、ループとの組み合わせのスモークテストである。そのworkerのループ脱出の末尾値は、同じネイティブの経路を通って出力されなければならない。
 4. `tests/Test*.idr`/`tests/bench/Bench*.idr`のスイート全体を、本物の`idris2 --cg refc`の出力とdiffする。このプロジェクトのほかのすべてのStageと同じである。どのStageも、純粋に構造的な、コード生成の変更であるはずなので、*すべての*テストが、観測できる挙動の違いなしに、バイト単位で一致しなければならない。`Test168NumericEdge/CastMatrix.idr`だけは、現状、本物の`idris2 --cg refc`とのdiffによる確認ができない。nixpkgsに同梱されたRefCのサポートライブラリ自体が、コンパイルに失敗するからである(ヘッダ内で`idris2_negate_Double`が`idris2_nagate_Double`とタイプミスされており、さらに宣言の欠けがいくつかある)。これは、参照用のインストール自体の欠陥であり、rc2とは無関係であると確認している。同じファイルを`idris2-rc2`でビルドしたものは、問題なくコンパイルでき、動く。したがって、これはこの1ファイルのクロスチェックにおけるカバレッジの穴であり、rc2のバグが分かっている、あるいは疑われているわけではない。
-5. **標準出力のdiffだけでは、参照リークは検出できない。** `RAppNameRep`の引数の扱いには、Stage 3aからStage 3bの大部分まで、1つ半のStageにわたってリークがあったが、diffは一度も失敗しなかった。計算結果の値を壊さないからである。`RAppNameRep`の出力や、`Compiler.RC2.DualABI`のworker/wrapperの合成を変更したときは、`tests/Test174OwnershipLeaks/DualABILeak.idr`に対して`valgrind --leak-check=full`でも検査する。このテストは、昇格するパラメータの値を、意図的に小整数キャッシュの範囲の外へ追いやる。そのため、`Main.fib`/`Main.sumTo`の再帰で起きたように、dropの欠落が何もしない処理に隠れることがない。期待する結果は、`definitely lost: 0 bytes in 0 blocks`である(`still reachable`として現れてよいのは、100エントリの不死の小整数キャッシュだけである)。
+5. **標準出力のdiffだけでは、参照リークは検出できない。** `RAppNameRep`の引数の扱いには、Stage 3aからStage 3bの大部分まで、1つ半のStageにわたってリークがあったが、diffは一度も失敗しなかった。計算結果の値を壊さないからである。`RAppNameRep`の出力や、`Compiler.RC2.Opts.DualABI`のworker/wrapperの合成を変更したときは、`tests/Test174OwnershipLeaks/DualABILeak.idr`に対して`valgrind --leak-check=full`でも検査する。このテストは、昇格するパラメータの値を、意図的に小整数キャッシュの範囲の外へ追いやる。そのため、`Main.fib`/`Main.sumTo`の再帰で起きたように、dropの欠落が何もしない処理に隠れることがない。期待する結果は、`definitely lost: 0 bytes in 0 blocks`である(`still reachable`として現れてよいのは、100エントリの不死の小整数キャッシュだけである)。
 6. **Stage 4が実際に呼び出し箇所を書き換えるようになった後は、性能向上を直接確認する。** `time ./build/exec/<BenchFib output>`を数回実行し、同じファイルを本物の`idris2 --cg refc`でビルドしたものと比べる。`fib 30`(`tests/bench/BenchFib.idr`)は、Stage 4が入るまでは、RefCと同等かやや遅かった(このプロジェクトの履歴の、それ以前のすべてのStageにおいて。`BENCHMARKS.md`を参照)。Stage 4が入ってからは、およそ**35%高速**になった。このパイプラインへの将来の変更で、これが再び同等に近づいた場合は、以前書き換えや昇格が行われていた呼び出し箇所で、それが行われなくなったという実際の兆候である。単なる誤差だと決めつける前に、`--directive dumprcexpr`と、生成されたCの直接の読み取り(上記のステップ2〜3)で調べる価値がある。

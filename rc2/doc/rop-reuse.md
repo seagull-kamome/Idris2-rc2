@@ -20,7 +20,7 @@ strictly cheaper ownership convention than `ROp`'s: `wrapDups fc
 no `postDrop` at all. A `living` argument gets `dup`'d before the
 constructor is built; a `dying` one is simply handed over as-is,
 ownership transferred, no call-site drop ever generated. That's exactly
-the ownership shape `Compiler.RC2.Reuse` exploits to repurpose a dying,
+the ownership shape `Compiler.RC2.Opts.Reuse` exploits to repurpose a dying,
 uniquely-referenced constructor's own heap cell instead of `free()`ing
 and `malloc()`ing again.
 
@@ -35,7 +35,7 @@ allocation could have been reused in place for free.
 
 ## The key design insight: why this needed zero IR changes
 
-`Compiler.RC2.Reuse` exists as a dedicated IR pass, with its own
+`Compiler.RC2.Opts.Reuse` exists as a dedicated IR pass, with its own
 `RReuseOffer`/`RReleaseReuse` nodes, specifically because a constructor
 reuse's "offer" and "claim" happen in **two different places** in the
 IR: the offer is a scrutinee dying in a `case` expression; the claim is
@@ -64,7 +64,7 @@ feature needed **zero IR changes**:
   build on; the only thing wrong was what happened to that ownership
   afterward -- an unconditional compiler-emitted drop, throwing the
   reuse opportunity away every time.
-- `Compiler.RC2.Reuse` (the constructor-reuse-only pass) is completely
+- `Compiler.RC2.Opts.Reuse` (the constructor-reuse-only pass) is completely
   unchanged and untouched. It has nothing to do with `ROp` at all, and
   still doesn't.
 
@@ -441,7 +441,7 @@ concurrency-related code (see `doc/concurrency.md`).
   (straight-line `Data.Bits` usage: `.&.`/`.|.`/`xor`/`shiftL`/
   `shiftR`/`div`/`mod`).
 - `sumInt64`/`sumBits64`/`sumDouble` turned out to mostly exercise
-  `Compiler.RC2.Loop`'s own native-shadow loop promotion instead of the
+  `Compiler.RC2.Opts.Loop`'s own native-shadow loop promotion instead of the
   Boxed reuse-consuming primitives: the whole loop body ends up as
   plain unboxed `int64_t`/`double` C locals, confirmed by inspecting
   `rc2/tests/build/Test49IntegerOpReuse_rc2.c`'s
@@ -491,7 +491,7 @@ concurrency-related code (see `doc/concurrency.md`).
   the `Int64`/`Bits64`/`Double` extension.
 - Explicitly untouched: `rc2/src/Compiler/RC2/RCExp.idr` (`ROp`'s own
   shape), `rc2/src/Compiler/RC2/RC.idr` (`annotate`'s `ROp` case), and
-  `rc2/src/Compiler/RC2/Reuse.idr` (constructor-reuse-only, unrelated) --
+  `rc2/src/Compiler/RC2/Opts/Reuse.idr` (constructor-reuse-only, unrelated) --
   called out explicitly here because "what didn't need to change" is
   the whole point of this document.
 

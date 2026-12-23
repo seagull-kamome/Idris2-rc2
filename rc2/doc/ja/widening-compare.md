@@ -1,4 +1,4 @@
-# `Integer`に拡大変換した整数とリテラルの比較 (`Compiler.RC2.ConstFold`)
+# `Integer`に拡大変換した整数とリテラルの比較 (`Compiler.RC2.Opts.ConstFold`)
 
 (原文: `doc/widening-compare.md`。内容が乖離した場合は原文を正とする。)
 

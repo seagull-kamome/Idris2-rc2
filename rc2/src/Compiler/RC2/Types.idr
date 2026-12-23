@@ -118,7 +118,7 @@ boolResultOp _       = False
 
 ||| A `%foreign` argument/return `CFType`'s own native-eligible
 ||| `PrimType`, if any -- the FFI-boundary counterpart to
-||| `nativeEligible` above, used by `Compiler.RC2.DualABI`'s FFI worker
+||| `nativeEligible` above, used by `Compiler.RC2.Opts.DualABI`'s FFI worker
 ||| synthesis (no function body to analyse there, unlike
 ||| `paramEligibility`/`returnEligibility` -- the C ABI a `%foreign`
 ||| declaration commits to already decides eligibility by itself).

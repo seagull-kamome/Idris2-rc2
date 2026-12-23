@@ -1,6 +1,6 @@
 module Main
 
--- Compiler.RC2.ConstFold's own RCConstCon folding: `constList` is a
+-- Compiler.RC2.Opts.ConstFold's own RCConstCon folding: `constList` is a
 -- constant constructor chain that folds to a single immortal static
 -- (Compiler.RC2.Emit's ConstConDef) instead of being rebuilt on every
 -- evaluation. Real RefC allocates all ten cons cells fresh on every

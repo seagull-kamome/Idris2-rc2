@@ -2,7 +2,7 @@
 
 Tail subtrees of one function that are equal up to the numbering of
 their locals become one block, a join point, and each copy becomes a
-jump to it that passes its own free locals (`Compiler.RC2.JoinPoints`).
+jump to it that passes its own free locals (`Compiler.RC2.Opts.JoinPoints`).
 In C the jump is a few assignments and a `goto`.
 
 ## Why

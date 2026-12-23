@@ -1,4 +1,4 @@
-# Evaluating at compile time (`Compiler.RC2.StaticEval`)
+# Evaluating at compile time (`Compiler.RC2.Opts.StaticEval`)
 
 The CAFs: on by default, off with `--directive nocafeval` (or `noconstfold`). The calls
 too: opt-in, `--directive staticeval`. Whole-program compiles only.
@@ -30,7 +30,7 @@ The values are literals, constructors, closures (a lambda and its environment),
 global functions given fewer arguments than they take, erased values and thunks.
 The interpreter evaluates `let`, `case`, application, global calls (recursive
 ones too), `Delay` and `Force`. An operation, and the branch a `case` on a
-constant or a constructor takes, are the rules `Compiler.RC2.NamedFold` folds by
+constant or a constructor takes, are the rules `Compiler.RC2.Opts.NamedFold` folds by
 (`foldConst`, `constAlt`, `conAlt`; named-fold.md): an operation is
 `ConstFold.constFoldOp`, so the interpreter folds exactly what `ConstFold` would,
 with the same exclusions (`believe_me`, a `Double` operand, the casts in

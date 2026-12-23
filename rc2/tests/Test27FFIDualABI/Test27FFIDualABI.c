@@ -4,7 +4,7 @@
 // Companion C implementation for Test27FFIDualABI.idr's own %foreign
 // declarations -- plain primitive-typed functions, standing in for a
 // real C library binding, exercising the dual-ABI FFI worker
-// (Compiler.RC2.DualABI's ffiWorkerTable / Compiler.RC2.Emit's
+// (Compiler.RC2.Opts.DualABI's ffiWorkerTable / Compiler.RC2.Emit's
 // emitFFIWorker) across every CFType shape it distinguishes: all-
 // native args + native return (idris2rc2_test27_add/scaleBits64/
 // scaleInt32/mulDouble), a mixed native/Boxed arg signature with a native return
@@ -45,7 +45,7 @@ char idris2rc2_test27_bumpChar(char c) {
 }
 
 // idris2rc2_test50_* absorbed from former Test50FFIInlineNoWorker.c --
-// same CFType shapes, exercising Compiler.RC2.DualABI's Stage 5 inline
+// same CFType shapes, exercising Compiler.RC2.Opts.DualABI's Stage 5 inline
 // path instead of a synthesized FFI worker.
 
 int64_t idris2rc2_test50_add(int64_t a, int64_t b) {

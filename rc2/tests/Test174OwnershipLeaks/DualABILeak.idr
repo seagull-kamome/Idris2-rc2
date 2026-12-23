@@ -1,7 +1,7 @@
 module Test174OwnershipLeaks.DualABILeak
 
 -- Regression test for a real reference leak found in
--- Compiler.RC2.DualABI's worker/wrapper synthesis (see
+-- Compiler.RC2.Opts.DualABI's worker/wrapper synthesis (see
 -- rc2/doc/dual-abi.md's own "Bugs found and fixed" section): a
 -- dual-ABI wrapper reading one of its own Boxed parameters natively
 -- (`rcVarToNativeC`, which never dups/drops on its own) left that

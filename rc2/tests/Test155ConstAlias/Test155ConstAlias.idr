@@ -1,6 +1,6 @@
 module Main
 
--- Constants passed to inlined functions: `Compiler.RC2.DeadVars` replaces the
+-- Constants passed to inlined functions: `Compiler.RC2.Opts.DeadVars` replaces the
 -- variable a constant argument is bound to, see `doc/dead-vars.md`.
 
 import Data.IORef

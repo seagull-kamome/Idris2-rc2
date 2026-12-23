@@ -3,7 +3,7 @@
 Subtrees of one function that are equal up to the numbering of their
 locals become one new function, `rc2_share_<f>_<k>`, which takes their
 free locals as arguments, and each copy becomes a call of it
-(`Compiler.RC2.ShareSubtrees`).
+(`Compiler.RC2.Opts.ShareSubtrees`).
 
 ## Why
 

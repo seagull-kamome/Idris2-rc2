@@ -6,7 +6,7 @@ module Lint
 -- Ownership-anomaly checker over `Language.RCExpr.AST`'s parsed
 -- `.rcexpr` tree: flags a `Boxed` local read (or dropped) again after
 -- its owned reference count already reached zero -- the exact bug
--- class `Compiler.RC2.Sink` had (three separate root causes, all
+-- class `Compiler.RC2.Opts.Sink` had (three separate root causes, all
 -- fixed in this session's own history), found there by hours of
 -- manual dump-tracing. This module exists so that class of bug is
 -- caught mechanically instead. Tool-specific logic (unlike

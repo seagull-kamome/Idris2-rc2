@@ -4,7 +4,7 @@ import Data.IORef
 import System
 
 -- A function that only forwards its parameters to another is an alias
--- (`Compiler.RC2.FwdAlias`, `doc/fwd-alias.md`): `withLog` is `step` applied to
+-- (`Compiler.RC2.Opts.FwdAlias`, `doc/fwd-alias.md`): `withLog` is `step` applied to
 -- its own parameters once the IO world is raised, and `table` holds it as a
 -- closure, and `withLog2` forwards to `withLog`. `check.sh` counts the
 -- forwarders in the IR.

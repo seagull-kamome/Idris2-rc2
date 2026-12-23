@@ -60,7 +60,7 @@ directive. They go through `Stage` (`Stage.idr`) like every other stage.
 ## Shape of the implementation
 
 New module `Compiler.RC2.FuseCExp` (the driver) and
-`Compiler.RC2.FuseRules` (the rule table). The name `Compiler.RC2.Rewrite`
+`Compiler.RC2.FuseRules` (the rule table). The name `Compiler.RC2.Opts.Rewrite`
 is taken (it is the `RCExp` tree rewriter).
 
 ### A rule is one function

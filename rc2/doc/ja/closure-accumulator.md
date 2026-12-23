@@ -2,7 +2,7 @@
 
 (原文: `doc/closure-accumulator.md`。内容が乖離した場合は原文を正とする。)
 
-状態: 差分リストの形は実装済み(2026-09-26、`Compiler.RC2.ClosureCtx`)。残りは`TODO.md`の「closure-valued loop parameters」で管理している。`trmc.md`の議論を前提とし、その`RFill`ノードと`res`/`last`の組を再利用する。
+状態: 差分リストの形は実装済み(2026-09-26、`Compiler.RC2.Opts.ClosureCtx`)。残りは`TODO.md`の「closure-valued loop parameters」で管理している。`trmc.md`の議論を前提とし、その`RFill`ノードと`res`/`last`の組を再利用する。
 
 ## 問題
 

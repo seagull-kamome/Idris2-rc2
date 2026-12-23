@@ -8,7 +8,7 @@ named top-level function -- was, before this pass, rebuilt from
 scratch on every call: a 6-method dictionary meant six fresh
 `idris2rc2_mkClosure` allocations plus one fresh `IDRIS2RC2_Constructor`
 allocation, never memoized (rc2 has no CAF-sharing of its own). This
-document covers the extension that lets `Compiler.RC2.ConstFold`'s
+document covers the extension that lets `Compiler.RC2.Opts.ConstFold`'s
 existing `RCConstCon` folding (`rc2/doc/const-con-fold.md`) reach
 through such a dictionary and collapse the whole thing into one
 immortal static, plus a real correctness gap and a related
@@ -35,9 +35,9 @@ is the last section.)
 gains a fifth constructor, `ItIsConstPartial2`, so a dictionary field
 folding to `RCConstPartial` satisfies the same `All IsAnyConstLocal
 args` obligation `RCConstCon` already requires of its own fields. Only
-ever constructed by `Compiler.RC2.ConstFold`.
+ever constructed by `Compiler.RC2.Opts.ConstFold`.
 
-### Folding (`Compiler.RC2.ConstFold`)
+### Folding (`Compiler.RC2.Opts.ConstFold`)
 
 The fold is a single `foldConst` clause (`ConstFold.idr:419`) that
 turns a literal, zero-args `RUnderApp` into the constant, as an `RV`:
@@ -151,7 +151,7 @@ universality.
 
 ## Bugs found
 
-### #1: `Compiler.RC2.DeadCode` couldn't see into a folded closure's own reference
+### #1: `Compiler.RC2.Opts.DeadCode` couldn't see into a folded closure's own reference
 
 `DeadCode.idr`'s reachability walker, `usedFunctionNamesR`, computed
 every `Name` a `RCExp` node might call or reference, but only ever
@@ -263,9 +263,9 @@ What that removes per site: an `idris2rc2_applyClosure` (arity check,
 argument copy, dispatch through `support/rc2/runtime.c`'s own
 function-pointer table), the read of the `constclosure_N` static, and
 the static itself once nothing else references it
-(`Compiler.RC2.DeadCode`). What it *adds* is bigger than any of those:
-a **named** call, which `Compiler.RC2.SpecClosure`,
-`Compiler.RC2.LateInline` and `Compiler.RC2.DualABI` can all see
+(`Compiler.RC2.Opts.DeadCode`). What it *adds* is bigger than any of those:
+a **named** call, which `Compiler.RC2.Opts.SpecClosure`,
+`Compiler.RC2.Opts.LateInline` and `Compiler.RC2.Opts.DualABI` can all see
 through -- an `RApp` is opaque to every one of them.
 
 Measured over a whole idris2-lsp build: of 16,400 `apply` nodes, 4,842
@@ -349,7 +349,7 @@ via a `%noinline` passthrough helper (`mkAlias : (String -> String) ->
 (String -> String); mkAlias f = f`) -- `%noinline` keeps it a real call
 in *Lifted* IR (confirmed via `--dumplifted`: `Main.main`'s own
 definition still shows `%let b = Main.mkAlias(!a) in ...`, a genuine
-second binding), and `Compiler.RC2.InlineCExp` -- rc2's own, separate,
+second binding), and `Compiler.RC2.Opts.InlineCExp` -- rc2's own, separate,
 Lifted-level inliner, which does not honour upstream's `%noinline` flag
 -- then splices `mkAlias`'s body (bare parameter passthrough) into the
 call site, turning `b`'s own value into exactly `RV fc (RCLoc a)`
@@ -451,7 +451,7 @@ of how many distinct functions a generic helper is ever called with.
 - `rc2/src/Compiler/RC2/RCExp.idr` -- `RCLocal`'s new `RCConstPartial`
   case, `IsConstPartialLocal`, `IsAnyConstLocal`'s fifth constructor,
   and the `Eq`/`Ord`/`Show` additions.
-- `rc2/src/Compiler/RC2/ConstFold.idr` -- the `foldConst` clause for
+- `rc2/src/Compiler/RC2/Opts/ConstFold.idr` -- the `foldConst` clause for
   `RUnderApp fc n missing []` (folds to `RV fc (RCConstPartial ..)`),
   the `RLet` value-classification arm `RV _ (RCConstPartial {})` (puts
   that constant into `env`, and propagates an already-folded closure
@@ -460,7 +460,7 @@ of how many distinct functions a generic helper is ever called with.
 - `rc2/src/Compiler/RC2/Emit/Util.idr` -- `boxedConstPartialExpr`, the
   `constDefKey` fix in `boxedConstExpr`, and the `RCConstPartial` cases
   added to `constConFieldExpr`/`inlineExprFor`/`repOfLocal`/`varName`.
-- `rc2/src/Compiler/RC2/DeadCode.idr` -- `usedFunctionNamesL`, and the
+- `rc2/src/Compiler/RC2/Opts/DeadCode.idr` -- `usedFunctionNamesL`, and the
   exhaustive rewrite of `usedFunctionNamesR`.
 - `rc2/src/Compiler/RC2/RC.idr` -- `annotate`'s `splitBorrows`/
   `dropIfLastUse`/`isBoxedOperand`/`(RV fc v)` cases, extended to treat

@@ -38,7 +38,7 @@ applyLazyCaf
 
 ## 実装の形
 
-新しいモジュールは`Compiler.RC2.FuseCExp`(ドライバ)と`Compiler.RC2.FuseRules`(規則表)である。`Compiler.RC2.Rewrite`という名前はすでに使われている(`RCExp`のtree書き換え器)。
+新しいモジュールは`Compiler.RC2.FuseCExp`(ドライバ)と`Compiler.RC2.FuseRules`(規則表)である。`Compiler.RC2.Opts.Rewrite`という名前はすでに使われている(`RCExp`のtree書き換え器)。
 
 ### 規則は1つの関数
 

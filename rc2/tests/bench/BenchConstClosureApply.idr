@@ -1,7 +1,7 @@
 module Main
 
 -- Saturated application of a *constant* closure -- the shape
--- `Compiler.RC2.ConstFold` now rewrites straight into a direct call
+-- `Compiler.RC2.Opts.ConstFold` now rewrites straight into a direct call
 -- (`doc/const-closure-fold.md`'s "Saturated application of a folded
 -- closure is now a direct call").
 --

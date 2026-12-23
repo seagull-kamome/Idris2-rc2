@@ -9583,7 +9583,7 @@ IDRIS2RC2_Value *Compiler_RC2_ListDivert_nil(void)
         idris2rc2_memo_boxed_store(&idris2rc2_memo_Compiler_RC2_ListDivert_nil, tmp_1);
         tmp_0 = tmp_1;
     } else {
-        tmp_0 = idris2rc2_memo_boxed_wait(&idris2rc2_memo_Compiler_RC2_ListDivert_nil, "Compiler.RC2.ListDivert.nil");
+        tmp_0 = idris2rc2_memo_boxed_wait(&idris2rc2_memo_Compiler_RC2_ListDivert_nil, "Compiler.RC2.Opts.ListDivert.nil");
     }
     return tmp_0;
 }
@@ -10091,7 +10091,7 @@ IDRIS2RC2_Value *Compiler_RC2_ListDivert_foldMapStep(void)
         idris2rc2_memo_boxed_store(&idris2rc2_memo_Compiler_RC2_ListDivert_foldMapStep, tmp_1);
         tmp_0 = tmp_1;
     } else {
-        tmp_0 = idris2rc2_memo_boxed_wait(&idris2rc2_memo_Compiler_RC2_ListDivert_foldMapStep, "Compiler.RC2.ListDivert.foldMapStep");
+        tmp_0 = idris2rc2_memo_boxed_wait(&idris2rc2_memo_Compiler_RC2_ListDivert_foldMapStep, "Compiler.RC2.Opts.ListDivert.foldMapStep");
     }
     return tmp_0;
 }

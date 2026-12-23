@@ -1,12 +1,12 @@
 module Test110Loop.SelfTailLoop
 
--- Exercises Compiler.RC2.Loop's self-tail-call -> goto conversion:
+-- Exercises Compiler.RC2.Opts.Loop's self-tail-call -> goto conversion:
 -- parameter swapping (aliasing hazard for the simultaneous-assignment
 -- temp-snapshot), multiple recursive branches in one function, a
 -- self-tail-call whose argument is passed straight through unchanged
 -- (a "move", not a recompute), and confirms mutual recursion (which is
 -- explicitly out of scope) still works correctly via the ordinary
--- boxed trampoline. Also covers Compiler.RC2.MutualLoop's own
+-- boxed trampoline. Also covers Compiler.RC2.Opts.MutualLoop's own
 -- merge-and-goto conversion for groups of >= 2 mutually tail-recursive
 -- functions (formerly a separate Test10MutualLoop.idr, merged in
 -- below): this file's own isEvenM/isOddM are reused as-is for that
@@ -45,10 +45,10 @@ countDown : Int -> String -> String
 countDown 0 msg = msg
 countDown n msg = countDown (n - 1) msg
 
--- Mutual recursion: explicitly out of scope for Compiler.RC2.Loop
+-- Mutual recursion: explicitly out of scope for Compiler.RC2.Opts.Loop
 -- (TODO.md), must still work correctly via the ordinary boxed
 -- trampoline (not converted to a goto loop). Also the pair
--- Compiler.RC2.MutualLoop's own merge-and-goto conversion is
+-- Compiler.RC2.Opts.MutualLoop's own merge-and-goto conversion is
 -- regression-checked against below, at far greater recursion depth.
 isEvenM : Nat -> Bool
 isOddM : Nat -> Bool

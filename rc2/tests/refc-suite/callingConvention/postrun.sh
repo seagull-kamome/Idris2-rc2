@@ -46,7 +46,7 @@ grep -c 'idris2rc2_ffiworker_' "$c"
 echo "--- FFI call-site shape (wrapper body + inlined non-tail call site + tailAbs's own inlined tail call) ---"
 grep -E '\blabs\(' "$c" | strip_loc
 
-echo "--- Compiler.RC2.Loop goto conversion for sumLoop's own worker body ---"
+echo "--- Compiler.RC2.Opts.Loop goto conversion for sumLoop's own worker body ---"
 awk '/^int64_t idris2rc2_worker_Main_sumLoop_[0-9]+$/{n++; if (n==2) p=1} p{print} p&&/^}/{exit}' "$c" | strip_loc
 
 echo "--- Tail-position FFI call for tailAbs (want: inlined call + immediate return, no closure defer, rc2/doc/dual-abi.md Stage 4b; its worker returns natively) ---"

@@ -7,9 +7,9 @@ import System
 -- rc2's structurally different codegen -- see
 -- rc2/tests/refc-suite/README.md). Exercises the generated-C shapes
 -- this test's own postrun.sh greps build/exec/test.c for directly:
--- Compiler.RC2.DualABI's worker/wrapper split, its FFI inline splicing
+-- Compiler.RC2.Opts.DualABI's worker/wrapper split, its FFI inline splicing
 -- at both a non-tail and a tail call site (rc2/doc/dual-abi.md's
--- Stage 4/Stage 4b), and Compiler.RC2.Loop's goto conversion
+-- Stage 4/Stage 4b), and Compiler.RC2.Opts.Loop's goto conversion
 -- (rc2/doc/loop-conversion.md).
 
 -- `tailAbs` below is a 2-node wrapper, which the early inline splices into its
@@ -39,7 +39,7 @@ eligibleAdd x y = x + y + prim__abs 0
 ineligibleShow : Int -> String
 ineligibleShow n = "value=" ++ show n
 
--- Self-tail-recursive: Compiler.RC2.Loop converts this into a
+-- Self-tail-recursive: Compiler.RC2.Opts.Loop converts this into a
 -- goto-based C loop rather than a real recursive call.
 sumLoop : Int -> Int -> Int
 sumLoop 0 acc = acc

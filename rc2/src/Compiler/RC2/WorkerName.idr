@@ -12,7 +12,7 @@ import Data.String
 
 %default total
 
-||| The `MN` string of a function `Compiler.RC2.MutualLoop` merges a group
+||| The `MN` string of a function `Compiler.RC2.Opts.MutualLoop` merges a group
 ||| into: the producer (`MutualLoop`'s `freshName`) and `isMutualLoopMerged`
 ||| both read this, so they cannot drift apart.
 export
@@ -26,7 +26,7 @@ workerPrefix, ffiWorkerPrefix : String
 workerPrefix = "idris2rc2_worker_"
 ffiWorkerPrefix = "idris2rc2_ffiworker_"
 
-||| True for a name `Compiler.RC2.MutualLoop` itself synthesised (its
+||| True for a name `Compiler.RC2.Opts.MutualLoop` itself synthesised (its
 ||| own merged function). Must never get a dual-ABI worker of its own --
 ||| a slot genuinely native for one group member can receive a literal
 ||| `RCNull` from a smaller-arity member's own caller. See
@@ -34,7 +34,7 @@ ffiWorkerPrefix = "idris2rc2_ffiworker_"
 ||| for the full story (the per-member *wrapper* functions need no such
 ||| exclusion -- their own trivial forwarding body already has nothing
 ||| eligible). A module of its own so that
-||| `Compiler.RC2.CalleeTable` (which `Loop` uses) can use it without
+||| `Compiler.RC2.Opts.CalleeTable` (which `Loop` uses) can use it without
 ||| importing `DualABI` (which imports `Loop`).
 export
 isMutualLoopMerged : Name -> Bool
@@ -49,7 +49,7 @@ isWorkerName (MN s _) = isPrefixOf workerPrefix s
 isWorkerName _ = False
 
 ||| A struct-return worker synthesised for a `MutualLoop`-merged function
-||| (`Compiler.RC2.DualABI.applyStructReturn`, `freshName`'s
+||| (`Compiler.RC2.Opts.DualABI.applyStructReturn`, `freshName`'s
 ||| `idris2rc2_worker_` + the merged function's C name). It is as
 ||| file-local as the merged function it stands for, so it shares its
 ||| `static` storage class.

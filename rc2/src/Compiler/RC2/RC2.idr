@@ -29,59 +29,59 @@
 ||| Licensed under the BSD 3-Clause License.
 module Compiler.RC2.RC2
 
-import Compiler.RC2.ArityRaise
-import Compiler.RC2.ArityRaiseCExp
-import Compiler.RC2.ClosureCtx
-import Compiler.RC2.DeadArgs
-import Compiler.RC2.IncCse
-import Compiler.RC2.Trmc
+import Compiler.RC2.Opts.ArityRaise
+import Compiler.RC2.Opts.ArityRaiseCExp
+import Compiler.RC2.Opts.ClosureCtx
+import Compiler.RC2.Opts.DeadArgs
+import Compiler.RC2.Opts.IncCse
+import Compiler.RC2.Opts.Trmc
 import Compiler.RC2.CC
-import Compiler.RC2.CmpMerge
-import Compiler.RC2.ConAltNative
-import Compiler.RC2.ConstFields
-import Compiler.RC2.ConstFold
-import Compiler.RC2.DeadCode
-import Compiler.RC2.DualABI
-import Compiler.RC2.DropNullParams
-import Compiler.RC2.DeadVars
-import Compiler.RC2.DupMerge
-import Compiler.RC2.LeafTail
+import Compiler.RC2.Opts.CmpMerge
+import Compiler.RC2.Opts.ConAltNative
+import Compiler.RC2.Opts.ConstFields
+import Compiler.RC2.Opts.ConstFold
+import Compiler.RC2.Opts.DeadCode
+import Compiler.RC2.Opts.DualABI
+import Compiler.RC2.Opts.DropNullParams
+import Compiler.RC2.Opts.DeadVars
+import Compiler.RC2.Opts.DupMerge
+import Compiler.RC2.Opts.LeafTail
 import Compiler.RC2.LibraryFiles
-import Compiler.RC2.ListDivert
-import Compiler.RC2.DeadFields
-import Compiler.RC2.Pending
-import Compiler.RC2.KnownPartial
-import Compiler.RC2.PushApply
-import Compiler.RC2.FunDedup
-import Compiler.RC2.FwdAlias
-import Compiler.RC2.StackCon
-import Compiler.RC2.PushDown
+import Compiler.RC2.Opts.ListDivert
+import Compiler.RC2.Opts.DeadFields
+import Compiler.RC2.Opts.Pending
+import Compiler.RC2.Opts.KnownPartial
+import Compiler.RC2.Opts.PushApply
+import Compiler.RC2.Opts.FunDedup
+import Compiler.RC2.Opts.FwdAlias
+import Compiler.RC2.Opts.StackCon
+import Compiler.RC2.Opts.PushDown
 import Compiler.RC2.Emit
 import Compiler.RC2.Emit.Util
-import Compiler.RC2.InlineCExp
+import Compiler.RC2.Opts.InlineCExp
 import Compiler.RC2.Pretty
-import Compiler.RC2.PushCon
+import Compiler.RC2.Opts.PushCon
 import Compiler.RC2.RC
 import Compiler.RC2.RCExp
-import Compiler.RC2.Reuse
-import Compiler.RC2.SpecClosure
-import Compiler.RC2.LateInline
-import Compiler.RC2.LazyCaf
-import Compiler.RC2.LazyFold
-import Compiler.RC2.MutualLoop
-import Compiler.RC2.NullParams
-import Compiler.RC2.CalleeTable
-import Compiler.RC2.Loop
-import Compiler.RC2.Sink
-import Compiler.RC2.NativeUse
+import Compiler.RC2.Opts.Reuse
+import Compiler.RC2.Opts.SpecClosure
+import Compiler.RC2.Opts.LateInline
+import Compiler.RC2.Opts.LazyCaf
+import Compiler.RC2.Opts.LazyFold
+import Compiler.RC2.Opts.MutualLoop
+import Compiler.RC2.Opts.NullParams
+import Compiler.RC2.Opts.CalleeTable
+import Compiler.RC2.Opts.Loop
+import Compiler.RC2.Opts.Sink
+import Compiler.RC2.Opts.NativeUse
 import Compiler.RC2.Stage
-import Compiler.RC2.StrictNative
-import Compiler.RC2.StaticEval
-import Compiler.RC2.TargetOs
+import Compiler.RC2.Opts.StrictNative
+import Compiler.RC2.Opts.StaticEval
+import Compiler.RC2.Opts.TargetOs
 import Compiler.RC2.Types
 import Compiler.RC2.Util
-import Compiler.RC2.ShareSubtrees
-import Compiler.RC2.JoinPoints
+import Compiler.RC2.Opts.ShareSubtrees
+import Compiler.RC2.Opts.JoinPoints
 
 import Compiler.Common
 
@@ -112,7 +112,7 @@ import Libraries.Utils.Path
 immOf : Bool -> RCExp -> SortedSet RCLocal
 immOf on body = if on then typedConstScrutinees body else empty
 
-||| Compiler.RC2.Reuse's pass runs after Compiler.RC2.RC's normalize+
+||| Compiler.RC2.Opts.Reuse's pass runs after Compiler.RC2.RC's normalize+
 ||| annotate are both fully done (it relies on `annotate`'s own RDrop
 ||| lists -- see its own module note), on each definition's body
 ||| independently -- reuse offers never cross a function boundary.
@@ -153,23 +153,23 @@ maxConstFoldIterations : Nat
 maxConstFoldIterations = 8
 
 ||| Nanosecond threshold for `toRCDefs`'s own per-definition
-||| `logTimeOver` diagnostic around `Compiler.RC2.Loop.applyLoop` (500ms)
+||| `logTimeOver` diagnostic around `Compiler.RC2.Opts.Loop.applyLoop` (500ms)
 ||| -- see that call site's own comment.
 slowApplyLoopThresholdNs : Integer
 slowApplyLoopThresholdNs = 500000000
 
-||| Runs `Compiler.RC2.ConstFold.foldConstDef` over every definition in
+||| Runs `Compiler.RC2.Opts.ConstFold.foldConstDef` over every definition in
 ||| `defs0` (Phase 1 output from `Compiler.RC2.RC.normalizeProgram`),
 ||| rebuilding `CafTable` after each pass and looping while its key count
 ||| still grows, up to `maxConstFoldIterations`; see
 ||| rc2/doc/const-caf-fold.md. Each round is `logTime`d at level 3 as
 ||| `round n/m` (`n` reaching `m` means the cap bound it). Per-round times
-||| are only indicative (laziness; cf. `Compiler.RC2.LateInline.applyLateInline`),
+||| are only indicative (laziness; cf. `Compiler.RC2.Opts.LateInline.applyLateInline`),
 ||| the round count is exact.
 |||
 ||| `knownCons`: `False` under `--directive noknowncon`, turning off
 ||| `ConstFold`'s known-constructor fold here (the clones
-||| `Compiler.RC2.SpecClosure` folds itself keep it).
+||| `Compiler.RC2.Opts.SpecClosure` folds itself keep it).
 foldConstProgram : {auto c : Ref Ctxt Defs} -> (knownCons : Bool) -> List (Name, RCDef) -> Core (List (Name, RCDef))
 foldConstProgram knownCons defs0 = go 1 maxConstFoldIterations empty 0 defs0
   where
@@ -313,7 +313,7 @@ earlyInlineRounds strict directives roots defs0 = do
 ||| stage list, why `noreuse` isn't (and can't safely be) among them,
 ||| and why `nomain` is a real directive but not a stage disable.
 |||
-||| `roots`: names `Compiler.RC2.DeadCode.pruneDeadDefs` must never drop
+||| `roots`: names `Compiler.RC2.Opts.DeadCode.pruneDeadDefs` must never drop
 ||| regardless of reachability -- `main`'s own well-known entry name
 ||| (`MN "__mainExpression" 0`, `Compiler.Common`) plus the `%export`ed
 ||| names (rc2/doc/export-support.md), both supplied by `compileExpr`'s
@@ -553,7 +553,7 @@ runtimeInjection directiveList = do
 ||| `Compiler.Scheme.Common`'s own `schDef` special-cases for a
 ||| memoized top-level lazy definition on the Chez backend (see
 ||| doc/lazy-memoization.md). rc2 memoizes such a definition too, once
-||| `Compiler.RC2.LazyCaf` takes its `Delay` off (`RMemoize`); the
+||| `Compiler.RC2.Opts.LazyCaf` takes its `Delay` off (`RMemoize`); the
 ||| detection here only marks it in the dump, and is free: `CompileData.namedDefs` is populated unconditionally
 ||| by `getCompileDataWith` regardless of the requested `UsePhase`, so
 ||| no extra compilation pass is needed to build this set purely for
@@ -675,7 +675,7 @@ exportSupportedTypesDesc =
     "scalar (Int/Int8/Int16/Int32/Int64/Bits8/Bits16/Bits32/Bits64/Double/Char), Ptr, GCPtr, Integer, String, or struct (Struct)"
 
 ||| The `--directive`/`%cg rc2` directives with `target-os` settled
-||| (`Compiler.RC2.TargetOs.withTargetOs`).
+||| (`Compiler.RC2.Opts.TargetOs.withTargetOs`).
 rc2Directives : {auto c : Ref Ctxt Defs} -> Core (List String)
 rc2Directives = do
     ds <- getDirectives (Other "rc2")
@@ -684,11 +684,11 @@ rc2Directives = do
     pure settled
 
 ||| The named case trees with `prim__codegen` and `prim__os` folded
-||| (`Compiler.RC2.TargetOs.foldTargetPrims`), unless `noconstfold`.
+||| (`Compiler.RC2.Opts.TargetOs.foldTargetPrims`), unless `noconstfold`.
 targetPrimsFolded : List String -> Maybe NamedCExp -> List (Name, FC, NamedDef) -> (Maybe NamedCExp, List (Name, FC, NamedDef))
 targetPrimsFolded ds main defs = if stageOff NoConstFold ds then (main, defs) else foldTargetPrimsProgram (targetOsOf ds) main defs
 
-||| `Compiler.RC2.StaticEval` over the named case trees: the CAFs unless
+||| `Compiler.RC2.Opts.StaticEval` over the named case trees: the CAFs unless
 ||| `nocafeval` or `noconstfold`, and the calls too with `staticeval`.
 staticEvalStage : {auto c : Ref Ctxt Defs} -> (round : String) -> List String -> Maybe NamedCExp -> List (Name, FC, NamedDef)
                -> Core (Maybe NamedCExp, List (Name, FC, NamedDef))
@@ -704,7 +704,7 @@ staticEvalStage round ds main defs =
 ||| Phase 1 (lambda lifting and normalisation, `Compiler.RC2.RC`) and
 ||| every later stage, under one `VarId` counter for the whole compile
 ||| (`Compiler.RC2.Util`'s `VarId`; it starts at 1 because
-||| `Compiler.RC2.DeadVars` reserves 0), with the struct table the
+||| `Compiler.RC2.Opts.DeadVars` reserves 0), with the struct table the
 ||| program's `%foreign` signatures declare.
 lowerProgram : {auto c : Ref Ctxt Defs} -> List String -> (incremental : Bool) -> (roots : List Name) -> Maybe (Bool, Declarations) ->
                Maybe NamedCExp -> List (Name, FC, NamedDef) -> Core (List (Name, RCDef), SortedMap Name LiftInfo)
@@ -881,7 +881,7 @@ compileExprWhole c s _ outputDir tm outfile =
      -- `exported cdata`'s own Name is `Resolved` (Compiler.Common's
      -- `getExports` calls `resolved`, not `toFullNames`), but every
      -- entry in `defs`/`lifted` is keyed by full name --
-     -- `Compiler.RC2.DeadCode.pruneDeadDefs`'s own reachability is a
+     -- `Compiler.RC2.Opts.DeadCode.pruneDeadDefs`'s own reachability is a
      -- structural `Name` set-membership check, so a root given as a
      -- `Resolved` name would silently never match anything and get
      -- pruned as unreachable regardless of this list's own intent.

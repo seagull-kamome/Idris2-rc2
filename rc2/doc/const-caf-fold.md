@@ -1,6 +1,6 @@
 # Whole-program CAF folding and `RConCase` scrutinee resolution
 
-`Compiler.RC2.ConstFold`'s `RCConstCon`/`RCConstPartial` folding (see
+`Compiler.RC2.Opts.ConstFold`'s `RCConstCon`/`RCConstPartial` folding (see
 `rc2/doc/const-con-fold.md`/`rc2/doc/const-closure-fold.md`) used to
 fold *only within one definition's own body*, via a single pass with a
 fresh, purely-local `env` per definition (`foldConstDef`, called once
@@ -95,7 +95,7 @@ cafValueOf _ = Nothing
 (`ConstFold.idr:417-419`) -- a 0-arg `MkRCFun` whose body has folded
 down to a bare `RV fc cval`. A bare `RPrimVal` body is deliberately
 *not* matched here: a CAF that simple is already spliced into every
-call site by `Compiler.RC2.InlineCExp`'s own `isCallFree (LPrimVal _ _) =
+call site by `Compiler.RC2.Opts.InlineCExp`'s own `isCallFree (LPrimVal _ _) =
 True` before `ConstFold` ever runs, so by the time `cafValueOf` looks,
 it's gone; only the `RCConstCon`/`RCConstPartial` shapes `Inline` can't
 reach (`isCallFree`'s own `LCon`/`LUnderApp` cases, see
@@ -402,7 +402,7 @@ same `no<stagename>` pattern as `noinline`/`noconaltnative`/
 `nomutualloop`/`noloop`/`nosink`/`nodualabi`/`nodeadcode`
 (`RC2.idr:68-107`'s own module doc comment lists all of them together).
 The fold of `prim__codegen` and `prim__os` is not in this traversal
-(`Compiler.RC2.TargetOs.foldTargetPrims`, on the named case trees), but
+(`Compiler.RC2.Opts.TargetOs.foldTargetPrims`, on the named case trees), but
 `noconstfold` turns it off as well:
 
 ```idris2
@@ -427,7 +427,7 @@ that folding never happens):
   (`dict74 : Pair74; dict74 = MkPair74 d74op1 d74op2`) referenced only from a
   *separate* definition (`useDict74`), never built inline inside `main`.
   This deliberately isolates the new whole-program `CafTable` from
-  `Compiler.RC2.InlineCExp`'s own constructor-only splicing side-channel
+  `Compiler.RC2.Opts.InlineCExp`'s own constructor-only splicing side-channel
   (which reaches only a constructor-shaped CAF built at its own call
   site, see `const-con-fold.md`'s CAF-boundary discussion) -- if this
   folds, it's proof the new fixpoint loop did it, not `Inline`.
@@ -441,7 +441,7 @@ that folding never happens):
   dynamic scrutinee (an ordinary function argument) to exercise the
   pass's required fallback (`RConCase` unchanged but for its own
   recursively-folded alts). This test's own passing, valgrind-clean
-  run doubles as the informal confirmation that `Compiler.RC2.Reuse`'s
+  run doubles as the informal confirmation that `Compiler.RC2.Opts.Reuse`'s
   reservation logic and `Emit.idr`'s own case-lowering handle a
   never-actually-destructured scrutinee correctly -- see "Scope /
   limitations" below.
@@ -455,7 +455,7 @@ that folding never happens):
   `sumFirst 3 chainA` is guarded behind a condition (`length args > 100`)
   that's always false with no CLI arguments, so it's never actually
   evaluated -- it exists purely to give `chainA`/`chainB` a live,
-  statically-reachable use, so `Compiler.RC2.DeadCode` can't prune them
+  statically-reachable use, so `Compiler.RC2.Opts.DeadCode` can't prune them
   away before `ConstFold` ever gets a chance to loop on them.
 - **§8 (was `Test77ConstFoldCafChainCap`)** -- an off-by-one regression for
   `maxConstFoldIterations` itself: a 3-hop CAF alias chain over a
@@ -467,7 +467,7 @@ that folding never happens):
   `CafTable` by a *prior* round, so resolving the whole chain needs
   multiple rounds, not one. Confirmed by hand: with the cap at 4,
   `Main.capA`/`capB`/`capC` disappear from `--directive dumprcexpr`'s
-  own output entirely (pruned by `Compiler.RC2.DeadCode` once nothing
+  own output entirely (pruned by `Compiler.RC2.Opts.DeadCode` once nothing
   calls them by name any more), leaving `main` applying a single
   folded `RCConstPartial` directly.
 
@@ -479,16 +479,16 @@ that folding never happens):
   argument above. `Test115ConstFoldClosure/ConstFoldClosure.idr` §8 confirms the cap is at
   least high enough for a realistic short chain; it does not exercise
   the cap actually being hit.
-- **`Compiler.RC2.Reuse`/`Emit.idr` audit**: `const-con-fold.md`'s own
+- **`Compiler.RC2.Opts.Reuse`/`Emit.idr` audit**: `const-con-fold.md`'s own
   "Scope / limitations" section flagged that, once a `case` scrutinee
-  folds away entirely, `Compiler.RC2.Reuse`'s reservation logic and
+  folds away entirely, `Compiler.RC2.Opts.Reuse`'s reservation logic and
   `Emit.idr`'s own case-lowering -- both of which assume a scrutinee is
   a real, runtime-destructured heap `RCLoc` -- would need auditing for
   correct dup/drop bookkeeping. In practice this never becomes a live
   concern: once `RConCase`/`RConstCase` folds its scrutinee, the whole
   case node (scrutinee included) is replaced by the chosen alt's own
   body before either `Compiler.RC2.RC`'s annotation pass or
-  `Compiler.RC2.Reuse` ever runs (`ConstFold` runs first in
+  `Compiler.RC2.Opts.Reuse` ever runs (`ConstFold` runs first in
   `toRCDefs`, `RC2.idr:152-165`) -- there is no surviving `RConCase`
   node left for either of those later passes to see, so there is
   nothing for them to mishandle. `Test115ConstFoldClosure/ConstFoldClosure.idr` §6's
@@ -503,7 +503,7 @@ that folding never happens):
 
 ## Files
 
-- `rc2/src/Compiler/RC2/ConstFold.idr` -- `CafTable`, `findConAlt`/
+- `rc2/src/Compiler/RC2/Opts/ConstFold.idr` -- `CafTable`, `findConAlt`/
   `insertConArgs`, the `RAppName`/`RConCase` folding cases, `cafValueOf`.
 - `rc2/src/Compiler/RC2/RC2.idr` -- `maxConstFoldIterations`,
   `foldConstProgram`, the `noconstfold` directive wiring in `toRCDefs`

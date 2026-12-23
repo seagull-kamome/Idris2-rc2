@@ -3,7 +3,7 @@ module Main
 import System
 import System.Info
 
--- Compiler.RC2.NamedFold (rc2/doc/named-fold.md): the constants the inlining exposes are folded
+-- Compiler.RC2.Opts.NamedFold (rc2/doc/named-fold.md): the constants the inlining exposes are folded
 -- on the named case trees. check.sh looks at the CAFs in the named dump: the ones folded to a
 -- value, the ones that must stay, and the same program with `noconstfold`.
 

@@ -50,7 +50,7 @@ IDRIS2RC2_Value *idris2rc2_Data_IOArray_Prims_prim__arraySet(IDRIS2RC2_Value *, 
 /* The OS this translation unit is compiled for. Exactly one
    IDRIS2RC2_OS_IS_* macro is defined. The compiler folds `prim__os` to a
    constant under `target-os` (rc2/doc/directives.md) and checks it against
-   the macro here, so the names must match Compiler/RC2/TargetOs.idr. */
+   the macro here, so the names must match Compiler/RC2/Opts/TargetOs.idr. */
 #if defined(_WIN32)
 #define IDRIS2RC2_OS_NAME "windows"
 #define IDRIS2RC2_OS_IS_WINDOWS 1

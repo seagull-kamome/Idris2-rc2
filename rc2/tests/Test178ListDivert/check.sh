@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Post-compile check run by verify.sh (see its "Per-test checks"
 # comment); by hand: ./TestN/check.sh build TestN
-# Compiler.RC2.ListDivert (rc2/doc/list-divert.md) is opt-in: the default build keeps
+# Compiler.RC2.Opts.ListDivert (rc2/doc/list-divert.md) is opt-in: the default build keeps
 # upstream's two-pass list helpers; built with --directive listdivert none is left in
 # the IR, the loops TRMC made of the naive definitions fill their holes, and the output
 # is the same.

@@ -3,7 +3,7 @@ module Main
 -- Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
 -- Licensed under the BSD 3-Clause License.
 
--- Merged regression suite for Compiler.RC2.DupMerge -- three formerly
+-- Merged regression suite for Compiler.RC2.Opts.DupMerge -- three formerly
 -- separate tests, one per structural property the pass has to get
 -- right. Each section below keeps its own original doc comment
 -- verbatim; `main` runs all three in order and the saved .expected is
@@ -72,7 +72,7 @@ maybeThrice b s =
 -- Section 3: RLet-scope safety (was Test81DupMergeLetScope)
 -- ============================================================
 -- `s` is bound by its own `let` (inside a `do`-block, guarded by a
--- runtime-only condition so `Compiler.RC2.ConstFold`/normalize can't
+-- runtime-only condition so `Compiler.RC2.Opts.ConstFold`/normalize can't
 -- fold the whole `let` away into a bare string literal the way a plain
 -- `let s = "literal"` would -- `getArgs`'s own result is only known at
 -- runtime, so the `if` deciding `s`'s value can't be constant-folded,
@@ -231,7 +231,7 @@ shapes = do
   printLn xs
 
 -- ============================================================
--- Section 6: dup/drop push-down (Compiler.RC2.PushDown)
+-- Section 6: dup/drop push-down (Compiler.RC2.Opts.PushDown)
 -- ============================================================
 -- A nested pattern keeps the outer match's field `f` alive across the
 -- parent's drop (`dup f; drop [parent]`), and the inner `case f` then
@@ -264,7 +264,7 @@ pushDown = do
   printLn (second xs (reverse xs))
 
 -- ============================================================
--- Section 7: unused constructor fields (Compiler.RC2.DeadVars)
+-- Section 7: unused constructor fields (Compiler.RC2.Opts.DeadVars)
 -- ============================================================
 -- A match that keeps only some of a record's fields: DeadVars blanks the
 -- binder of every field nothing in the arm refers to (not even a drop),

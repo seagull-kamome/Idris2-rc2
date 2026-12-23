@@ -25,7 +25,7 @@ node for 0-ary top-level `Delay` definitions.
 0-argument definition with a real, possibly-effectful body) --
 `RMemoize` wraps a CAF's own body and guarantees it's evaluated at
 most once. A 0-ary top-level `Delay` definition is handled separately,
-before this node is ever inserted: `Compiler.RC2.LazyCaf` rewrites it
+before this node is ever inserted: `Compiler.RC2.Opts.LazyCaf` rewrites it
 away to a plain `x = e` first, so this `RMemoize` node ends up
 memoizing the real value `e` directly (`rc2/doc/lazy-memoization.md`'s
 "`Delay`"). Left as a `Delay`, `RMemoize` would still be correct --
@@ -57,7 +57,7 @@ backing static variable as long as the `Name` travels with it --
 memoization survives duplication for free, rather than needing every
 pass that might copy an expression to specifically know not to.
 
-### Interaction with `Compiler.RC2.InlineCExp`
+### Interaction with `Compiler.RC2.Opts.InlineCExp`
 
 `Inline`'s own Criterion A (`buildEligible`) requires a callee's body
 to be `isCallFree` (no function invocation of any kind) before it's
@@ -91,7 +91,7 @@ existing `reused <- ...` `traverse` in place of `folded`.
 
 **Why here, not earlier or later:**
 
-- **Not before `ConstFold`.** `Compiler.RC2.ConstFold`'s own whole-
+- **Not before `ConstFold`.** `Compiler.RC2.Opts.ConstFold`'s own whole-
   program `CafTable` fixpoint (`doc/const-caf-fold.md`) already
   resolves a genuinely-constant CAF to a literal, across definition
   boundaries. Wrapping every 0-arg definition in `RMemoize` *before*
@@ -149,7 +149,7 @@ cheap atomic check per reference and changes no observable behavior
 a performance question only); for a real effect, it's exactly the fix
 needed. `Compiler.RC2.RC2.collectLazyCAFs`/`isLazyCAF` already exists
 (currently only for `dumprcexpr`'s own benefit) and is exactly this
-kind of detection. `Compiler.RC2.LazyCaf` (see "Scope" above), once it
+kind of detection. `Compiler.RC2.Opts.LazyCaf` (see "Scope" above), once it
 needed the same "0-ary top-level `Delay`" shape, ended up with its own
 copy of the same one-clause match (`lazyCaf` in `LazyCaf.idr`) rather
 than calling `isLazyCAF` -- the two have never been unified.
@@ -183,14 +183,14 @@ now pass through `RMemoize`, and `tests/Test89CafDualABI` checks it.
 
 The next step (splicing single-caller callees before RC annotation)
 put more code in CAF bodies, and found four more of the same:
-`Compiler.RC2.Reuse`'s `resolveReuse`, which also inserts the field
+`Compiler.RC2.Opts.Reuse`'s `resolveReuse`, which also inserts the field
 `dup`s `annotate` leaves to it (a use-after-free in `refc-suite/clock`),
 `Compiler.RC2.RC`'s `nativeLocalsR` and `alwaysUnboxedBoxedLocalsR`
 (a native local treated as Boxed: a `drop` of an undeclared C
 variable in `refc-suite/doubles`), and `ConAltNative`'s walk.
 
 Two files needed a one-line pass-through from the start:
-`Compiler.RC2.Rewrite`'s own `renameRCExp` (its self-tail-call renaming
+`Compiler.RC2.Opts.Rewrite`'s own `renameRCExp` (its self-tail-call renaming
 walk *is* exhaustive over `RCExp`, even though `RMemoize` can never
 actually reach it in practice -- a 0-arg CAF has no loop-carried
 parameters for `applyLoop` to ever run on) and
@@ -293,7 +293,7 @@ unreachable rather than half-built.** `rep` is always a direct copy of
 the enclosing `MkRCFun`'s own `retRep`, and `Compiler.RC2.RC`'s
 `normalizeDef` (Phase 1) hardcodes `retRep = RBoxed` for every ordinary
 definition -- confirmed directly, not assumed. The only place a native
-`retRep` is ever introduced is `Compiler.RC2.DualABI`'s worker
+`retRep` is ever introduced is `Compiler.RC2.Opts.DualABI`'s worker
 synthesis, which builds a *separate* definition alongside the original
 wrapper, strictly after `insertMemoize` already ran
 (`ConstFold -> insertMemoize -> Phase 2 -> ... -> DualABI`). A second,

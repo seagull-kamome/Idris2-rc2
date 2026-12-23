@@ -4,7 +4,7 @@ Specializes a callee on an argument that is a compile-time-constant
 *constructor* -- in practice an interface dictionary -- turning the
 boxed method dispatch inside it into a direct call.
 
-Lives in the lower half of `rc2/src/Compiler/RC2/SpecClosure.idr`
+Lives in the lower half of `rc2/src/Compiler/RC2/Opts/SpecClosure.idr`
 (`applySpecConstCon`), sharing that module's structural helpers and
 pipeline position with its closure-argument sibling. Disable with
 `--directive nospecconstcon`. See
@@ -28,7 +28,7 @@ def Prelude.Types.elemBy  (fun args= ["v10077", "v10078", "v10079"] ret= Boxed)
 ```
 
 `v10077` is used *only* as a `case` scrutinee, and its callers pass a
-dictionary `Compiler.RC2.ConstFold` has already folded to a single
+dictionary `Compiler.RC2.Opts.ConstFold` has already folded to a single
 `RCConstCon` whose fields are `RCConstPartial`s. Everything needed to
 resolve the dispatch is therefore known at compile time -- it just
 never reaches the callee's own body.
@@ -342,9 +342,9 @@ behind the cap of 8 rounds are in `speculative-closure-specialization.md`,
 
 ## Files
 
-- `rc2/src/Compiler/RC2/SpecClosure.idr` -- `applySpecConstCon` and its
+- `rc2/src/Compiler/RC2/Opts/SpecClosure.idr` -- `applySpecConstCon` and its
   own section, below the closure half.
-- `rc2/src/Compiler/RC2/ConstFold.idr` -- `foldConstDefWith`, the
+- `rc2/src/Compiler/RC2/Opts/ConstFold.idr` -- `foldConstDefWith`, the
   seeded fold entry point this pass needs.
 - `rc2/src/Compiler/RC2/RC2.idr` -- pipeline position, `nospecconstcon`
   as a `Stage` constructor (`Stage.idr`).

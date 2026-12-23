@@ -5,7 +5,7 @@ module Main
 
 import System.FFI
 
--- Exercises Compiler.RC2.Sink's branch-local sinking as a general,
+-- Exercises Compiler.RC2.Opts.Sink's branch-local sinking as a general,
 -- loop-independent pass (unlike Test21BoxedInvariantNotHoisted.idr,
 -- which exercises the same pass but specifically inside a self-tail
 -- loop): `sinkable`'s `ctx` is only ever read on the `True` arm, so
@@ -110,7 +110,7 @@ chainThenBranch flag a b = do
 -- All three were in how Sink accounts for what a sunk value's own
 -- removal from an unconditional path changes for code around it, not
 -- in the sinking condition itself -- see git log for the full writeup
--- (`rc2: fix three Compiler.RC2.Sink use-after-free/double-drop
+-- (`rc2: fix three Compiler.RC2.Opts.Sink use-after-free/double-drop
 -- bugs`).
 sharedOperandBranch : Double -> Double -> String
 sharedOperandBranch a b =

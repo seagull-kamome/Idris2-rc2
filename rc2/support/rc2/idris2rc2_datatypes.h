@@ -233,7 +233,7 @@ typedef struct {
   IDRIS2RC2_Value *args[];
 } IDRIS2RC2_Closure;
 
-// A folded constant data constructor (Compiler.RC2.ConstFold's
+// A folded constant data constructor (Compiler.RC2.Opts.ConstFold's
 // RCConstCon)'s own static storage -- mirrors IDRIS2RC2_Constructor's
 // layout field-for-field, but with a fixed-size `args[N]` in place of
 // the flexible array member, since plain C has no static-initializer
@@ -244,7 +244,7 @@ typedef struct {
 // 2, Just has 1, a 3-field record has 3, ...), so no single fixed-size
 // type can cover every instance. Instead this pre-declares one such
 // type per field count actually possible in practice: `RCConstCon`'s
-// own field count can never be 0 (Compiler.RC2.ConstFold's RCon-folding
+// own field count can never be 0 (Compiler.RC2.Opts.ConstFold's RCon-folding
 // comment: NIL/NOTHING/ZERO/UNIT -- the only would-be zero-arity
 // constants -- take the separate RCNull route instead, never reaching
 // RCConstCon), so the family starts at 1; it goes up to 20 to match
@@ -285,7 +285,7 @@ IDRIS2RC2_DEFINE_CONST_CONSTRUCTOR(19)
 IDRIS2RC2_DEFINE_CONST_CONSTRUCTOR(20)
 #undef IDRIS2RC2_DEFINE_CONST_CONSTRUCTOR
 
-// A zero-filled (Compiler.RC2.ConstFold's RCConstPartial with no captures)
+// A zero-filled (Compiler.RC2.Opts.ConstFold's RCConstPartial with no captures)
 // closure constant's own static storage -- shares just
 // IDRIS2RC2_Closure's own leading header/arity/filled/fn member
 // sequence and omits the trailing flexible `args[]` array entirely

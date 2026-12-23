@@ -1,6 +1,6 @@
 module Test114Inline.ConstFields
 
--- Compiler.RC2.ConstFields (rc2/doc/dead-fields.md, "Constant constructors"):
+-- Compiler.RC2.Opts.ConstFields (rc2/doc/dead-fields.md, "Constant constructors"):
 -- the `Ord Key` dictionary reaches Data.SortedMap as one constant, and
 -- SortedMap binds only some of its fields. `max` and `min` are defined here,
 -- so they are functions of their own, named only by that constant; with

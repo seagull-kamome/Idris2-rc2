@@ -27,7 +27,7 @@ module Test118FFI.FFIInteger
 -- `Compiler.RC2.Emit` has two independent call-emission paths that
 -- both needed this (`emitGenericForeignWrapper`'s own hand-rolled
 -- logic for the always-Boxed wrapper, and `ffiRawCall`, shared by
--- `Compiler.RC2.DualABI`'s Stage 5 inline splice) -- exercised here via
+-- `Compiler.RC2.Opts.DualABI`'s Stage 5 inline splice) -- exercised here via
 -- two declarations, one all-Boxed (never DualABI-eligible, so only
 -- ever compiled through `emitGenericForeignWrapper`) and one with a
 -- native `Int` argument alongside the `Integer` one (DualABI-eligible,

@@ -1,4 +1,4 @@
-# Dead argument elimination (`Compiler.RC2.DeadArgs`)
+# Dead argument elimination (`Compiler.RC2.Opts.DeadArgs`)
 
 ## Problem
 
@@ -80,7 +80,7 @@ reference that isn't a plain call:
 ## Pipeline position
 
 The pass runs on the named case trees, right after inlining and before
-lambda lifting (`Compiler.RC2.DeadArgs`, 2026-09-29; before that it ran
+lambda lifting (`Compiler.RC2.Opts.DeadArgs`, 2026-09-29; before that it ran
 on RCExp right after "RC normalize"). Every later pass sees the leaner
 signatures, lambda lifting included: a lambda that only forwarded a
 dead value no longer captures it.

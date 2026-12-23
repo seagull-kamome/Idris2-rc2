@@ -1,7 +1,7 @@
 # Closure-valued loop parameters
 
 Status: the difference-list shape is implemented (2026-09-26,
-`Compiler.RC2.ClosureCtx`); the rest is tracked in `TODO.md`
+`Compiler.RC2.Opts.ClosureCtx`); the rest is tracked in `TODO.md`
 ("closure-valued loop parameters"). Builds on `trmc.md`, whose `RFill`
 node and `res`/`last` pair this reuses.
 

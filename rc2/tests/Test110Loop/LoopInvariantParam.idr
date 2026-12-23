@@ -3,12 +3,12 @@ module Test110Loop.LoopInvariantParam
 -- Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
 -- Licensed under the BSD 3-Clause License.
 
--- Exercises Compiler.RC2.Loop's invariant-loop-param elision: `tag`
+-- Exercises Compiler.RC2.Opts.Loop's invariant-loop-param elision: `tag`
 -- (Boxed) and `limit` (native-shadow-eligible) are both threaded
 -- through every continue completely unchanged -- both should disappear
 -- from the loop's own loopParams/initial/continue-args, with `limit`
 -- additionally getting hoisted into a one-time RLet+RDrop native read
--- ahead of the loop (mirroring Compiler.RC2.ConAltNative's own field
+-- ahead of the loop (mirroring Compiler.RC2.Opts.ConAltNative's own field
 -- caching). Also covers loop-invariant EXPRESSION hoisting, the same
 -- pass's next stage building on this (formerly a separate
 -- Test20LoopInvariantExpr.idr, merged in below as `sumBounded`), and
@@ -50,7 +50,7 @@ sumWithBoxedExitOnly limit acc n =
      then acc + showBox (MkBox limit acc)
      else sumWithBoxedExitOnly limit (acc + n) (n + 1)
 
--- Also covers Compiler.RC2.Loop's loop-invariant EXPRESSION hoisting
+-- Also covers Compiler.RC2.Opts.Loop's loop-invariant EXPRESSION hoisting
 -- (ROp/RCon in the loop body's own unconditional prefix, depending
 -- only on non-loop-carried ids -- formerly Test20LoopInvariantExpr.idr,
 -- merged in here since it's the same pass's own next stage, building

@@ -4,7 +4,7 @@
 
 `TODO.md`から移した。未解決のもの(末尾の内訳)は`TODO.md`に残している。
 
-疑似乱数の`Int` 100万個に対する`Data.List.sort`は、rc2で4.18s、Chezで1.23sかかった。原因1は修正済みであり(`Compiler.RC2.DeadArgs`、`rc2/doc/dead-args.md`)、これで`sort`は3.21sになった。さらに`rc2/doc/constructor-layout.md`でコンストラクタのセルを小さくして3.12sになった。それ以外の原因は後に修正した(下の一覧)。各原因は、`Data.List`自身のコードのコピーに対する実験で切り分けた。
+疑似乱数の`Int` 100万個に対する`Data.List.sort`は、rc2で4.18s、Chezで1.23sかかった。原因1は修正済みであり(`Compiler.RC2.Opts.DeadArgs`、`rc2/doc/dead-args.md`)、これで`sort`は3.21sになった。さらに`rc2/doc/constructor-layout.md`でコンストラクタのセルを小さくして3.12sになった。それ以外の原因は後に修正した(下の一覧)。各原因は、`Data.List`自身のコードのコピーに対する実験で切り分けた。
 
 | 版 | 時間 |
 |---|---|

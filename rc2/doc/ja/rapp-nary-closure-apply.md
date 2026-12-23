@@ -230,8 +230,8 @@ chainArgs _ _ _ = Nothing
 
 - `rc2/src/Compiler/RC2/RCExp.idr`: `RApp`の宣言、`freeLocalsR`/`countUsesR`/`foldRCNamesL`。
 - `rc2/src/Compiler/RC2/RC.idr`: Phase 1 `normalize`の`LApp`節(`collectAppChain`、新規)、Phase 2 `annotate`の`RApp`節。
-- `rc2/src/Compiler/RC2/ConstFold.idr`、`Sink.idr`、`ConAltNative.idr`、`Pretty.idr`、`LateInline.idr`、`Loop.idr`: オペランドのリストを機械的に広げただけで、ロジックの変更はない。
-- `rc2/src/Compiler/RC2/SpecClosure.idr`: `chainArgs`の単純化(上記参照)。
+- `rc2/src/Compiler/RC2/Opts/ConstFold.idr`、`Sink.idr`、`ConAltNative.idr`、`Pretty.idr`、`LateInline.idr`、`Loop.idr`: オペランドのリストを機械的に広げただけで、ロジックの変更はない。
+- `rc2/src/Compiler/RC2/Opts/SpecClosure.idr`: `chainArgs`の単純化(上記参照)。
 - `rc2/src/Compiler/RC2/Emit.idr`: `RApp`のコード生成。`length args`による`applyClosure`と`applyClosureN`の切り替え。
 - `rc2/support/rc2/runtime.c`/`runtime.h`: `idris2rc2_dispatchFn`(切り出し)、`idris2rc2_applyClosureN`(新規)。
 - `rc2/doc/speculative-closure-specialization.md`、`TODO.md`の「interface-dictionary method dispatch stays boxed」の項: この設計が応える調査。本書がこれらに取って代わるわけではない。そこに書かれている「既知の対象ごとにクロージャを複製する」案は、クロージャの正体が静的に分かり、*かつそれが保たれる*場合のための、別の未解決の課題として残る。

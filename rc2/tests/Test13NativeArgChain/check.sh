@@ -7,7 +7,7 @@ name="$2"
 pass() { echo "PASS  $name ($1)"; }
 fail() { echo "FAIL  $name ($1)"; }
 
-# `classify`/`describe` regression-check Compiler.RC2.DualABI's
+# `classify`/`describe` regression-check Compiler.RC2.Opts.DualABI's
 # constant-`case` scrutinee promotion (`constCaseScrutineeNativeReads`,
 # see the test's own comment): both workers return a native scalar read
 # only as a `case` scrutinee, so no call site may box that result on

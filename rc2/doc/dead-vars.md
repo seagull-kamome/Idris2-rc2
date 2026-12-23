@@ -1,9 +1,9 @@
-# `Compiler.RC2.DeadVars`: erasing bindings nothing ever references
+# `Compiler.RC2.Opts.DeadVars`: erasing bindings nothing ever references
 
 ## Motivation
 
 Looking at real `--directive dumprcexpr` output (`idris2-lsp`, a large
-real-world program), a small, single-caller `Compiler.RC2.SpecClosure`
+real-world program), a small, single-caller `Compiler.RC2.Opts.SpecClosure`
 clone kept showing up alongside plenty of ordinary `RConAlt`s (a
 `case` alternative's own destructured constructor fields) whose bound
 variable was never read anywhere in that alternative's own body --
@@ -29,7 +29,7 @@ from the list without breaking every later field's own indexing).
 "Never referenced" means `Compiler.RC2.RCExp.freeLocalsR` on that
 alt's own body doesn't contain it at all -- and `freeLocalsR` already
 counts an `RDrop`/`RFree`/`RReleaseReuse` target as a genuine
-reference (unlike `Compiler.RC2.Sink`'s own, deliberately different,
+reference (unlike `Compiler.RC2.Opts.Sink`'s own, deliberately different,
 `genuinelyUsedR`), so this is a strictly narrower, more conservative
 notion than "unused" in the ordinary sense: a field this pass erases
 is one nothing, anywhere, in the final body ever needs released
@@ -46,7 +46,7 @@ from `annotate` (`Compiler.RC2.RC`'s own ownership annotation pass),
 which would already count as a reference.
 
 That undersold it. For an ordinary (non-reuse-eligible) match, what
-actually reaches `Compiler.RC2.DeadVars` looks like this (a real
+actually reaches `Compiler.RC2.Opts.DeadVars` looks like this (a real
 example, a 3-field record keeping only one field):
 
 ```
@@ -94,7 +94,7 @@ own top-level parameters and `RConAlt` fields included -- now starts
 at `1` instead of `0` specifically to guarantee this globally, with no
 scan required.
 
-## Why last, strictly after `Compiler.RC2.DupMerge`
+## Why last, strictly after `Compiler.RC2.Opts.DupMerge`
 
 Renaming preserves "is this id referenced anywhere" as a structural
 property: if id `x` doesn't appear in `freeLocalsR body`, then after a
@@ -103,9 +103,9 @@ consistent whole-subtree rename `x -> y`, `y` doesn't appear in
 would stay behaviorally inert even if some later pass renamed it to a
 fresh, "real-looking" id -- but there is no reason to rely on that.
 Every pass that renames or freshens a variable id anywhere
-(`Compiler.RC2.Loop`/`MutualLoop`'s own tail-loop conversion,
-`Compiler.RC2.LateInline`'s splicing, `Compiler.RC2.SpecClosure`'s
-cloning, `Compiler.RC2.DualABI`'s worker/wrapper split) runs strictly
+(`Compiler.RC2.Opts.Loop`/`MutualLoop`'s own tail-loop conversion,
+`Compiler.RC2.Opts.LateInline`'s splicing, `Compiler.RC2.Opts.SpecClosure`'s
+cloning, `Compiler.RC2.Opts.DualABI`'s worker/wrapper split) runs strictly
 before this pass, so `0` is placed once, by this pass alone, and never
 touched again before `Compiler.RC2.Emit` consumes it. Disable with
 `--directive nodeadvars`.

@@ -2,7 +2,7 @@
 
 (原文: `doc/cast-fold-scope.md`。内容が乖離した場合は原文を正とする。)
 
-`Compiler.RC2.ConstFold`の`foldableOp`(その本体のドキュメントコメントも参照)が畳み込む`Cast`は、両辺が固定幅整数または`Integer`のものと、固定幅整数・`Integer`から`String`へのものだけである。本書は、さらに3つの方向、すなわち`Char -> String`、`Double -> String`、および`String`を変換元とするすべての`Cast`について、調べた結果畳み込みが安全でないと分かった理由を記録する。将来`foldableOp`に手を入れるときに、同じ調査をやり直さずに済ませるためである。4つ目の節では逆に、`Double`の算術演算と`int -> Double`を扱う。これらは畳み込んで安全だが、`safeConst`が`Db`を一律に除外しているために、現在は畳み込まれていない。
+`Compiler.RC2.Opts.ConstFold`の`foldableOp`(その本体のドキュメントコメントも参照)が畳み込む`Cast`は、両辺が固定幅整数または`Integer`のものと、固定幅整数・`Integer`から`String`へのものだけである。本書は、さらに3つの方向、すなわち`Char -> String`、`Double -> String`、および`String`を変換元とするすべての`Cast`について、調べた結果畳み込みが安全でないと分かった理由を記録する。将来`foldableOp`に手を入れるときに、同じ調査をやり直さずに済ませるためである。4つ目の節では逆に、`Double`の算術演算と`int -> Double`を扱う。これらは畳み込んで安全だが、`safeConst`が`Db`を一律に除外しているために、現在は畳み込まれていない。
 
 ## `Char -> String`: `stripQuotes`が複数文字のエスケープを正しく扱えない
 
@@ -14,7 +14,7 @@ castString [NPrimVal fc (Ch i)] = Just (NPrimVal fc (Str (stripQuotes (show i)))
 
 `stripQuotes`(`idris2-src/src/Libraries/Utils/String.idr:10-11`)は、両端からちょうど1文字ずつ取り除く。印字可能な普通の文字なら、これで正しい結果になる(`show 'A' = "'A'"`から`"A"`が得られる)。しかし`Show Char`のエスケープ処理(`libs/prelude/Prelude/Show.idr`の`showLitChar`)は、`'\DEL'`(0x7F)より大きいコードポイントをすべて、また`'\n'`のような名前付きの制御文字を、**複数文字**のエスケープ列として出力する。たとえば`show '\n' = "'\n'"`で、引用符の内側はバックスラッシュと`n`の2文字である。コードポイント0x3042(`'あ'`)の`show`も、同様に複数文字の数値形式にエスケープされる。`stripQuotes`が両端から取り除くのは1文字ずつなので、こうしたコードポイントでは、結果が実際の文字ではなくエスケープ列の文字列(たとえばバックスラッシュと`n`)になってしまう。
 
-`Compiler.RC2.ConstFold.constFoldOp`は、上流の`getOp`を改変せずにそのまま呼び出す(再実装はしていない)。したがって`Cast CharType StringType`を畳み込めば、このバグをそのまま引き継ぐ。手作業で確認したところ、`cast 'あ'`を`castString`で畳み込むと、誤ったエスケープ文字列になる。rc2自身のランタイム(`support/rc2/numeric.c`の`idris2rc2_cast_Char_to_string`。コードポイントをUTF-8のバイト列に変換するだけで、エスケープは一切しない)が返す正しいUTF-8とは異なる結果である。
+`Compiler.RC2.Opts.ConstFold.constFoldOp`は、上流の`getOp`を改変せずにそのまま呼び出す(再実装はしていない)。したがって`Cast CharType StringType`を畳み込めば、このバグをそのまま引き継ぐ。手作業で確認したところ、`cast 'あ'`を`castString`で畳み込むと、誤ったエスケープ文字列になる。rc2自身のランタイム(`support/rc2/numeric.c`の`idris2rc2_cast_Char_to_string`。コードポイントをUTF-8のバイト列に変換するだけで、エスケープは一切しない)が返す正しいUTF-8とは異なる結果である。
 
 `foldableOp`の`Cast from StringType`のケースは`isJust (intKind from)`でガードされており、`intKind CharType = Nothing`である。このため、`Char`の除外はすでに自動的に成り立っている。`Cast CharType StringType = False`のような専用の節を別に保守する必要はない。将来「簡素化」として、`Cast from StringType`を一般則`isJust (intKind from) && isJust (intKind to)`に統合したとしても、`Char`は(同じ理由で)正しく除外されたままである。したがって、本書が警告する本当の危険は別にある。上流の`stripQuotes`のバグが修正される(あるいは`castString`の`Ch`のケースが正しい実装に置き換わる)ときに、`foldableOp`を広げても安全になったかどうかを、rc2側が再検討しないまま残ることである。
 
@@ -68,14 +68,14 @@ castString [NPrimVal fc (Ch i)] = Just (NPrimVal fc (Str (stripQuotes (show i)))
 
 ## ファイル
 
-- `rc2/src/Compiler/RC2/ConstFold.idr` -- `foldableOp`のドキュメントコメントに、この議論の要約がある。本書はその詳細版である。
+- `rc2/src/Compiler/RC2/Opts/ConstFold.idr` -- `foldableOp`のドキュメントコメントに、この議論の要約がある。本書はその詳細版である。
 - `idris2-src/src/Core/Primitives.idr` -- `castString` / `castTo` / `castInt` / `castInteger` / `castDouble`。31-160行目付近と550-613行目。
 - `idris2-src/libs/prelude/Prelude/Show.idr` -- `Show Char`の複数文字エスケープ(`showLitChar`)。
 - `idris2-src/src/Libraries/Utils/String.idr` -- `stripQuotes`。
 - `rc2/support/rc2/numeric.c` -- rc2自身のランタイムのCast実装(`idris2rc2_cast_Char_to_string`、最短形式の`Double -> String`フォーマッタ、GMPで厳密な`String -> Double`パーサ、`String -> Integer/Int*`のパーサ)。
 - `rc2/tests/Test168NumericEdge/CastMatrix.idr` -- 冒頭コメントに、`atoll`と`atoi`によるStringを変換元とするキャストの食い違いが書かれている。また、この周辺を調べる中で見つかった、上流のRefCランタイムの無関係なバグ3件も書かれている。`idris2_cast_Double_to_Int8`が存在しない、`idris2_cast_String_to_*`が大文字のSで定義されているのにRefCのコンパイラ自身は小文字の形を呼び出すコードを出力する、`idris2_negate_Double`が`idris2_nagate_Double`と誤記されている、の3件である。いずれもrc2のバグではない。
 - `rc2/tests/Test17ConstFold.idr` -- 上記3方向が畳み込まれないままであることを確認する回帰テスト。
-- `rc2/src/Compiler/RC2/InlineCExp.idr` -- `allLiteralArgs` / `hasUnfoldableConst`は`safeConst`を再利用している。`Db`の扱いをここで変えるときは、gccの`-Werror=overflow`のガードが引き続き動くようにすること。
+- `rc2/src/Compiler/RC2/Opts/InlineCExp.idr` -- `allLiteralArgs` / `hasUnfoldableConst`は`safeConst`を再利用している。`Db`の扱いをここで変えるときは、gccの`-Werror=overflow`のガードが引き続き動くようにすること。
 
 ## 検証手順(この問題を再び検討する場合)
 

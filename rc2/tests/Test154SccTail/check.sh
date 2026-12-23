@@ -2,7 +2,7 @@
 # Post-compile check run by verify.sh (see its "Per-test checks"
 # comment); by hand: ./TestN/check.sh build TestN
 # Direct tail calls out of a strongly connected component of the tail-call
-# graph (Compiler.RC2.LeafTail, rc2/doc/leaf-tail-calls.md): `viaLoop`
+# graph (Compiler.RC2.Opts.LeafTail, rc2/doc/leaf-tail-calls.md): `viaLoop`
 # calls `loopy`, which is not a leaf (it ends in a loop), by a direct call.
 # A cycle of tail calls that stays a cycle (`--directive nomutualloop
 # --directive noloop`) keeps its closures, and a million bounces still run.

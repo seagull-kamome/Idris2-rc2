@@ -13,10 +13,10 @@ module Main
 -- the output is compared with `unit.expected`.
 
 import Refs
-import Compiler.RC2.ClosureCtx
-import Compiler.RC2.CmpMerge
-import Compiler.RC2.DualABI
-import Compiler.RC2.NamedFold
+import Compiler.RC2.Opts.ClosureCtx
+import Compiler.RC2.Opts.CmpMerge
+import Compiler.RC2.Opts.DualABI
+import Compiler.RC2.Opts.NamedFold
 import Compiler.RC2.RCExp
 import Compiler.RC2.Util
 

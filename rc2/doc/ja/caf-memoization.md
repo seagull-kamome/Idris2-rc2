@@ -17,7 +17,7 @@ counter = unsafePerformIO (newIORef 0)
 
 **この設計の範囲**: 対象は上の単純なCAF、つまり本物の(副作用を持ちうる)本体を持つ引数なしの定義である。`RMemoize`はCAF自身の本体を包み、高々1回しか評価されないことを保証する。
 
-引数なしのトップレベル`Delay`定義は、このノードが挿入されるより前に別の処理で扱う。`Compiler.RC2.LazyCaf`が先にそれを単純な`x = e`に書き換えるので、`RMemoize`は実際の値`e`を直接メモ化することになる(`rc2/doc/lazy-memoization.md`の「`Delay`」)。`Delay`のまま残しても`RMemoize`は正しく動く。CAFのトップレベルのスロットを包めば、`RDelay`が作る1つのセルがすべての参照で共有され、そのセルは2回目の`force`で自分の値をキャッシュするからである。ただしそれでは、1つの仕事を2層のメモ化がこなすことになる。`LazyCaf`のモジュールコメントにも「セルが同じ値を二重にメモ化してしまう」と明記されている。
+引数なしのトップレベル`Delay`定義は、このノードが挿入されるより前に別の処理で扱う。`Compiler.RC2.Opts.LazyCaf`が先にそれを単純な`x = e`に書き換えるので、`RMemoize`は実際の値`e`を直接メモ化することになる(`rc2/doc/lazy-memoization.md`の「`Delay`」)。`Delay`のまま残しても`RMemoize`は正しく動く。CAFのトップレベルのスロットを包めば、`RDelay`が作る1つのセルがすべての参照で共有され、そのセルは2回目の`force`で自分の値をキャッシュするからである。ただしそれでは、1つの仕事を2層のメモ化がこなすことになる。`LazyCaf`のモジュールコメントにも「セルが同じ値を二重にメモ化してしまう」と明記されている。
 
 ## IRノード
 
@@ -31,7 +31,7 @@ CAF自身の本体を包むノードである。引数なしの`MkRCFun`の本�
 
 将来どれかのパスが`RMemoize`ノードを複製したとしても(現状複製するパスがない理由は「`Inline`との相互作用」を参照)、`Name`が一緒に複製される限り、どのコピーも同じ静的変数を指す。式を複製しうるすべてのパスが`RMemoize`に注意を払わなくても、複製後にメモ化が保たれる。
 
-### `Compiler.RC2.InlineCExp`との相互作用
+### `Compiler.RC2.Opts.InlineCExp`との相互作用
 
 `Inline`の基準A(`buildEligible`)は、呼び出し先の本体が`isCallFree`(関数呼び出しを一切含まない)であることを、呼び出し元に差し込む前の条件にしている。`RMemoize`のガードが必要になりうるCAFは、本物の副作用を持つものか、共有する価値のある重い計算である。そのようなCAFは、`unsafePerformIO`や、その下にあるプリミティブ、あるいは重さの原因となる呼び出しのうち、少なくとも1つの呼び出しを必ず含む。したがって`isCallFree`を満たすことはあり得ない。
 
@@ -54,7 +54,7 @@ Inline (Lifted level)
 
 **この位置である理由(前でも後でもない理由):**
 
-- **`ConstFold`より前ではない。** `Compiler.RC2.ConstFold`の全プログラム`CafTable`不動点(`doc/const-caf-fold.md`)は、本当に定数であるCAFを定義の境界を越えてリテラルに解決する。その前にすべての引数なし定義を`RMemoize`で包むと、`ConstFold`はラッパーの内側まで見通すか、メモ化済みの定義を畳み込み対象から外すかしなければならない。得るものは何もない。`ConstFold`が定数と証明できるCAFには、実行時のガードがそもそも要らない。
+- **`ConstFold`より前ではない。** `Compiler.RC2.Opts.ConstFold`の全プログラム`CafTable`不動点(`doc/const-caf-fold.md`)は、本当に定数であるCAFを定義の境界を越えてリテラルに解決する。その前にすべての引数なし定義を`RMemoize`で包むと、`ConstFold`はラッパーの内側まで見通すか、メモ化済みの定義を畳み込み対象から外すかしなければならない。得るものは何もない。`ConstFold`が定数と証明できるCAFには、実行時のガードがそもそも要らない。
 - **`ConstFold`より後なので、残ったものだけを包める。** この時点で残っている引数なしの`MkRCFun`のうち、本体が単なるリテラル(`RPrimVal`)でも、すでに不死の静的定数コンストラクタ(`RCConstCon`、`doc/const-con-fold.md`)でもないものは、本物の副作用か、本当に定数でない計算のどちらかである。ガードが必要なのはまさにこれらであり、`unsafePerformIO`に見えるかどうかを調べる別のヒューリスティクスは要らない(下記「なぜ`unsafePerformIO`だけを検出しないのか」を参照)。
 - **Phase 2(`toRCDefPostFold`/`annotateDef`)より前であり、後ではない。** `annotateDef`の`branchBody`呼び出しは、定義の本体全体を1つのトップレベルの所有権コンテキストとして扱う。ここに挿入すれば、`RC.idr`の`annotate`に素通しの節を1つ足すだけで済む。
   ```idris2
@@ -75,7 +75,7 @@ Inline (Lifted level)
 
 そこで、ConstFoldを通過した定数でない引数なし定義を、無条件にすべてメモ化する。このほうが単純であり、かつ確実に安全である。純粋だが重いCAFの場合、参照ごとに安価なアトミック検査が1回増えるだけで、観測できる挙動は変わらない(参照透過性により、共有するか冗長に再計算するかは性能の問題にすぎない)。本物の副作用の場合には、これがまさに必要な修正になる。
 
-`Compiler.RC2.RC2.collectLazyCAFs`/`isLazyCAF`には、この種の検出がすでにある(現時点では`dumprcexpr`のためだけに使われている)。`Compiler.RC2.LazyCaf`(上記「この設計の範囲」を参照)は、同じ「引数なしのトップレベル`Delay`」という形が必要になったとき、`isLazyCAF`を呼ばずに、同じ1節のマッチを自前で持つ形になった(`LazyCaf.idr`の`lazyCaf`)。両者は統合されていない。
+`Compiler.RC2.RC2.collectLazyCAFs`/`isLazyCAF`には、この種の検出がすでにある(現時点では`dumprcexpr`のためだけに使われている)。`Compiler.RC2.Opts.LazyCaf`(上記「この設計の範囲」を参照)は、同じ「引数なしのトップレベル`Delay`」という形が必要になったとき、`isLazyCAF`を呼ばずに、同じ1節のマッチを自前で持つ形になった(`LazyCaf.idr`の`lazyCaf`)。両者は統合されていない。
 
 ## パイプラインの残りの部分への対応
 
@@ -94,12 +94,12 @@ Inline (Lifted level)
 
 その次の段階(RCアノテーションの前に、呼び出し元が1つだけの呼び出し先を差し込む)では、CAFの本体にさらに多くのコードが入るようになり、同種の問題がさらに4件見つかった。
 
-- `Compiler.RC2.Reuse`の`resolveReuse`。`annotate`が任せているフィールドの`dup`もここで挿入するため、これが漏れるとuse-after-freeになる(`refc-suite/clock`)。
+- `Compiler.RC2.Opts.Reuse`の`resolveReuse`。`annotate`が任せているフィールドの`dup`もここで挿入するため、これが漏れるとuse-after-freeになる(`refc-suite/clock`)。
 - `Compiler.RC2.RC`の`nativeLocalsR`。
 - 同じく`alwaysUnboxedBoxedLocalsR`。この2つが漏れると、ネイティブなローカルがBoxedとして扱われ、宣言されていないC変数を`drop`する(`refc-suite/doubles`)。
 - `ConAltNative`の走査。
 
-最初から素通しの節を1行足す必要があったファイルは2つある。1つは`Compiler.RC2.Rewrite`の`renameRCExp`である。自己末尾呼び出しをリネームするこの走査は`RCExp`に対して網羅的だが、実際には`RMemoize`がここに届くことはない。引数なしのCAFにはループで持ち回すパラメータがなく、`applyLoop`が適用されないからである。もう1つは`Pretty.idr`の`prettyExp`(`dumprcexpr`の表示処理)である。
+最初から素通しの節を1行足す必要があったファイルは2つある。1つは`Compiler.RC2.Opts.Rewrite`の`renameRCExp`である。自己末尾呼び出しをリネームするこの走査は`RCExp`に対して網羅的だが、実際には`RMemoize`がここに届くことはない。引数なしのCAFにはループで持ち回すパラメータがなく、`applyLoop`が適用されないからである。もう1つは`Pretty.idr`の`prettyExp`(`dumprcexpr`の表示処理)である。
 
 ### 制限
 
@@ -151,7 +151,7 @@ if (idris2rc2_memo_boxed_claim(&idris2rc2_memo_<cName n>)) {
 
 `body`は、`RMemoize`自身の`sink`へ直接出力せず、必ず強制的に作った`SinkVar`へ出力する。値をどこかへ渡す前に、`idris2rc2_memo_boxed_store`の呼び出しのためにここで読み戻す必要があるからである。`SinkReturn`のシンクでは、それができない。
 
-**ネイティブ(アンボックス)の`RMemoize`は実装していない。中途半端に作ったのではなく、到達不能であることを確認した。** `rep`は常に外側の`MkRCFun`の`retRep`のコピーであり、`Compiler.RC2.RC`の`normalizeDef`(Phase 1)は、すべての通常の定義で`retRep = RBoxed`と固定している。これは推測ではなく、直接確認した。ネイティブな`retRep`が導入されるのは`Compiler.RC2.DualABI`のワーカー合成だけだが、そこで作られるのは元のラッパーとは*別の*定義であり、しかも`insertMemoize`が実行されたあとである(`ConstFold -> insertMemoize -> Phase 2 -> ... -> DualABI`)。
+**ネイティブ(アンボックス)の`RMemoize`は実装していない。中途半端に作ったのではなく、到達不能であることを確認した。** `rep`は常に外側の`MkRCFun`の`retRep`のコピーであり、`Compiler.RC2.RC`の`normalizeDef`(Phase 1)は、すべての通常の定義で`retRep = RBoxed`と固定している。これは推測ではなく、直接確認した。ネイティブな`retRep`が導入されるのは`Compiler.RC2.Opts.DualABI`のワーカー合成だけだが、そこで作られるのは元のラッパーとは*別の*定義であり、しかも`insertMemoize`が実行されたあとである(`ConstFold -> insertMemoize -> Phase 2 -> ... -> DualABI`)。
 
 実装しない理由はもう1つあり、前の理由とは独立している。`Sink`の`SinkVar`(`Emit/Util.idr`)は常に`IDRIS2RC2_Value *`を宣言する。ネイティブな値を中間変数へ強制的に入れるシンクの形は存在しないので、本物のネイティブ`RMemoize`を作るなら、まずそれを用意しなければならない。`emitMemoizeInto`の`RNative`/`RInlineNative`の場合は、検証できないコードを出力する代わりに`InternalError`を投げる。
 

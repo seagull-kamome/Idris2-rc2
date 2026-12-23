@@ -1,7 +1,7 @@
 # Tail recursion modulo constructor (TRMC)
 
 Status: phases 1 to 3 implemented (2026-09-26 and 2026-09-27,
-`Compiler.RC2.Trmc`); phase 4 was measured, dropped or done elsewhere (see "Plan"). What
+`Compiler.RC2.Opts.Trmc`); phase 4 was measured, dropped or done elsewhere (see "Plan"). What
 remains is tracked in `TODO.md` ("tail recursion modulo constructor").
 Motivation is in `KNOWN-BUGS.md` ("deep non-tail recursion overflows
 the C stack").
@@ -264,7 +264,7 @@ A `notrmc` directive disables the pass, like every other stage.
    if the refcount traffic on `last` shows up. It does not; see "Phase 4
    measured, not pursued". Also constructor contexts (Koka's `ctx`) for
    difference lists, representing `zs . (y ::)` as `(res, last)`: done
-   by `Compiler.RC2.ClosureCtx` (`closure-accumulator.md`).
+   by `Compiler.RC2.Opts.ClosureCtx` (`closure-accumulator.md`).
 
 ## Phase 2 design: mutual recursion (2026-09-27)
 

@@ -4,7 +4,7 @@ module Main
 -- (`rc2/doc/constructor-escape-analysis.md`).
 --
 -- `bump`: a `Just` that is only ever `case`-matched, twice, never
--- escapes -- `Compiler.RC2.ConstFold` resolves both matches against it
+-- escapes -- `Compiler.RC2.Opts.ConstFold` resolves both matches against it
 -- and drops the construction. Its native `Int` field is read once as
 -- Boxed (the first match's result) and once natively, so this also
 -- covers the field being boxed once rather than aliased.
@@ -13,7 +13,7 @@ module Main
 -- the local stays Boxed-shared, not re-boxed per use.
 --
 -- `score`: an inlined `Either` bind chain matched straight away, the
--- shape `Compiler.RC2.PushCon` ("Rewrite B") pushes the `case` into.
+-- shape `Compiler.RC2.Opts.PushCon` ("Rewrite B") pushes the `case` into.
 -- Every tail meets its own alt, so the final `Right (a + b)` is never
 -- built.
 --

@@ -2,11 +2,11 @@
 
 (原文: `doc/reuse-monadic-bind-gap.md`。内容が乖離した場合は原文を正とする。)
 
-`Compiler.RC2.Reuse`(`rc2/doc/reuse-analysis.md`を参照)が、ベンチマークで支配的な実在のコードで働かない理由の調査記録である。最初に有望に見えた修正が、このケースには当てはまらなかった理由も書いてある。この調査の結果としてコードは変更していない。本書は、将来のセッションがこの経緯を一から導き直さずに済むように残してある。
+`Compiler.RC2.Opts.Reuse`(`rc2/doc/reuse-analysis.md`を参照)が、ベンチマークで支配的な実在のコードで働かない理由の調査記録である。最初に有望に見えた修正が、このケースには当てはまらなかった理由も書いてある。この調査の結果としてコードは変更していない。本書は、将来のセッションがこの経緯を一から導き直さずに済むように残してある。
 
 ## 動機
 
-`Compiler.RC2.ConAltNative`を導入したあと(`rc2/doc/con-alt-native.md`)、外部パッケージ`idris2-missing-containers`の`benchmarkHashMap`を測り直したところ、ほとんど変化がなかった。rc2はRefCより、`ConAltNative`の導入後で約36%速く、導入前は約31%だった。測定のばらつきの範囲内と思われる。`benchmarkHashMap`の合計約16.5秒のうち、`write`フェーズだけで約10秒を占める。ホットパスは`Data.Container.Internal.IOHashSet.replaceL2`(`install/idris2-missing-containers/src/Data/Container/Internal/IOHashSet.idr`。`runIOHashSet`自身の`where`ブロックの中)で、自己再帰によってバケットのリスト(素の`List t`)をたどる。
+`Compiler.RC2.Opts.ConAltNative`を導入したあと(`rc2/doc/con-alt-native.md`)、外部パッケージ`idris2-missing-containers`の`benchmarkHashMap`を測り直したところ、ほとんど変化がなかった。rc2はRefCより、`ConAltNative`の導入後で約36%速く、導入前は約31%だった。測定のばらつきの範囲内と思われる。`benchmarkHashMap`の合計約16.5秒のうち、`write`フェーズだけで約10秒を占める。ホットパスは`Data.Container.Internal.IOHashSet.replaceL2`(`install/idris2-missing-containers/src/Data/Container/Internal/IOHashSet.idr`。`runIOHashSet`自身の`where`ブロックの中)で、自己再帰によってバケットのリスト(素の`List t`)をたどる。
 
 ```idris
 replaceL2 : List t -> io (r, Maybe (List t))
@@ -83,7 +83,7 @@ def Main.replaceL2  (fun args=["v0:Boxed", ..., "v4:Boxed"] ret=Boxed)
       apply v26 v30
 ```
 
-`v4`(リストのセル)は、再利用の候補として提示されることなく、無条件にdropされる。`Compiler.RC2.Reuse`の適格性の検査(`rc2/src/Compiler/RC2/Reuse.idr`の`resolveAlt`)は、`usedConstructorsR`がalt自身の本体のどこかに、名前が一致するリテラルの`RCon`を見つけることを要求する(`RCExp.idr:436-451`)。ところが`usedConstructorsR`は、あらゆる呼び出しの形(`RApp`、`RAppName`、`RUnderApp`)に対して`empty`を返す。これは意図した設計である(`Reuse.idr`自身のモジュールの注記に「呼び出しは、ここでは常に行き止まりである。これは純粋にローカルな手続き内解析であり、呼び出し先が何をするかは見えない」とある)。実際の再構築は`Main.{replaceL2:0}`の中で起きる。これは*別の*ラムダリフティング済みの定義であり、この検査からは見えない。
+`v4`(リストのセル)は、再利用の候補として提示されることなく、無条件にdropされる。`Compiler.RC2.Opts.Reuse`の適格性の検査(`rc2/src/Compiler/RC2/Opts/Reuse.idr`の`resolveAlt`)は、`usedConstructorsR`がalt自身の本体のどこかに、名前が一致するリテラルの`RCon`を見つけることを要求する(`RCExp.idr:436-451`)。ところが`usedConstructorsR`は、あらゆる呼び出しの形(`RApp`、`RAppName`、`RUnderApp`)に対して`empty`を返す。これは意図した設計である(`Reuse.idr`自身のモジュールの注記に「呼び出しは、ここでは常に行き止まりである。これは純粋にローカルな手続き内解析であり、呼び出し先が何をするかは見えない」とある)。実際の再構築は`Main.{replaceL2:0}`の中で起きる。これは*別の*ラムダリフティング済みの定義であり、この検査からは見えない。
 
 しかも決定的なのは、そこへ至る呼び出しが`partial ... missing=1`であることである。つまり、完全に飽和した呼び出しではなく、**本物の部分適用**である。`case !(found k) of ...`は`>>=`を通って脱糖される。`>>=`のシグネチャ(`io a -> (a -> io b) -> io b`)が、継続を第一級のクロージャ値として組み立てることを要求するからである。ここで`io`は多相の型変数のままで(具体的な`IO`に単相化されない)、rc2には、継続がちょうど1回呼ばれるという静的な保証がない。構文上は行儀の悪い`Monad`/`HasIO`のインスタンスが、継続を0回や複数回呼ぶことがありうる。コンパイラは、そのすべてに対して正しくなければならない。
 

@@ -1,6 +1,6 @@
 # Cast constant folding: excluded directions and why (investigated, not pursued further)
 
-`Compiler.RC2.ConstFold`'s `foldableOp` (see its own doc comment) folds
+`Compiler.RC2.Opts.ConstFold`'s `foldableOp` (see its own doc comment) folds
 `Cast` only for fixed-width int/`Integer` operands on both sides, plus
 fixed-width int/`Integer` -> `String`. This document records why three
 further directions -- `Char -> String`, `Double -> String`, and any
@@ -33,7 +33,7 @@ quotes), `show` of codepoint 0x3042 (`'あ'`) similarly escapes to a
 multi-character numeric form. `stripQuotes` only ever removes one
 character per end, so for any such codepoint the result is the escape
 sequence's own text (e.g. backslash followed by `n`), not the actual
-character. `Compiler.RC2.ConstFold.constFoldOp` calls upstream's
+character. `Compiler.RC2.Opts.ConstFold.constFoldOp` calls upstream's
 `getOp` unmodified (no reimplementation), so folding `Cast CharType
 StringType` would inherit this bug verbatim -- confirmed by hand: `cast
 'あ'` folded through `castString` would yield the wrong multi-byte
@@ -189,7 +189,7 @@ Test: `castStringToIntegerNotFolded` in `Test17ConstFold.idr`.
 
 ## Files
 
-- `rc2/src/Compiler/RC2/ConstFold.idr` -- `foldableOp`'s own doc
+- `rc2/src/Compiler/RC2/Opts/ConstFold.idr` -- `foldableOp`'s own doc
   comment carries the short version of this reasoning; this document
   is the full write-up.
 - `idris2-src/src/Core/Primitives.idr` -- `castString`/`castTo`/
@@ -210,7 +210,7 @@ Test: `castStringToIntegerNotFolded` in `Test17ConstFold.idr`.
   `idris2_nagate_Double`) -- none of these are rc2 bugs.
 - `rc2/tests/Test17ConstFold.idr` -- regression tests confirming all
   three directions above stay unfolded.
-- `rc2/src/Compiler/RC2/InlineCExp.idr` -- `allLiteralArgs`/
+- `rc2/src/Compiler/RC2/Opts/InlineCExp.idr` -- `allLiteralArgs`/
   `hasUnfoldableConst` reuse `safeConst`; any change to `Db`'s
   treatment there has to keep the gcc `-Werror=overflow` guard working.
 

@@ -1,4 +1,4 @@
-# Results whose fields are not read (`Compiler.RC2.DeadFields`)
+# Results whose fields are not read (`Compiler.RC2.Opts.DeadFields`)
 
 A call whose result its caller takes apart at once, `case f args of C x y => ...`, may leave some
 fields unread: `case isLTE k j of Yes _ => a; No _ => b` reads neither the proof nor the
@@ -65,7 +65,7 @@ and later inlining and `FunDedup` give back the same executable. Neither program
 recursion of this shape; what the pass is for is one like `myLTE` above, which it turns from a
 stack overflow into a loop.
 
-## Constant constructors (`Compiler.RC2.ConstFields`)
+## Constant constructors (`Compiler.RC2.Opts.ConstFields`)
 
 The same question for the constants `ConstFold` folds a constructor into: a
 field no `case` alt of the whole program binds is never read, so a closure

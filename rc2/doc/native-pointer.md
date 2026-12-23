@@ -132,7 +132,7 @@ position (`callArgNativeReads`). The IR shows it as `Native Ptr`; C declares
 and to `void *` at the call. `CFGCPtr` stays boxed.
 
 A function parameter is native too (`ptrCalleeTable`, `ptrParams` in
-`Compiler.RC2.Loop`): a parameter whose every use is a call argument at a
+`Compiler.RC2.Opts.Loop`): a parameter whose every use is a call argument at a
 `TPtr` position of a `%foreign` declaration, or of another function's pointer
 parameter (found by a fixed number of rounds), becomes `Native Ptr` in the
 function's worker; the boxed wrapper converts. `Rewrite.stripOwnership` now also
@@ -140,14 +140,14 @@ clears a promoted local from a worker call's `postDrop`, which struct return
 (`doc/struct-return.md`) fills in before the promotion happens: the opaque
 `IDRIS2RC2_Raw *` made the C compiler reject the stale `idris2rc2_drop`.
 
-A loop variable is native as well. `Compiler.RC2.Loop` shadows a loop
+A loop variable is native as well. `Compiler.RC2.Opts.Loop` shadows a loop
 parameter read only as a raw pointer (`Loop.ptrParams`) as `Native Ptr`,
 as it does a `PrimType` one, and `nativePromotionFor` counts a continue
 argument into such a slot as a native read. The analysis is `Loop.callArgNativeReadsFor`, shared by `Loop` and
 `DualABI`, over a `CalleeTable` of `NativeTy` positions. `BenchPtrWalk.idr` (a pointer advanced on
 every iteration): 0.41 s to 0.116 s.
 
-`Compiler.RC2.MutualLoop` shares slots by the native type `callArgOrOpNativeTy`
+`Compiler.RC2.Opts.MutualLoop` shares slots by the native type `callArgOrOpNativeTy`
 gives each parameter, now a `NativeTy`, so a merged group of functions that
 tail-call each other carries a pointer in a `Native Ptr` slot (`BenchPtrMutual.idr`,
 0.125 s for 200M steps). A slot a member leaves unused is filled with a null

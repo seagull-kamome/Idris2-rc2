@@ -7,9 +7,9 @@ between two threads forcing the same cell may run the thunk twice, but
 only the first result stored is ever kept -- see "`Force`" below); a
 `Delay` that computes nothing (a constant, a lambda, or a
 constructor of atoms) is that value instead, with no cell at all.
-`Compiler.RC2.LazyCaf` folds a 0-ary top-level `Delay` definition onto
+`Compiler.RC2.Opts.LazyCaf` folds a 0-ary top-level `Delay` definition onto
 the existing CAF memoization instead of giving it its own cell, and
-`Compiler.RC2.LazyFold` turns a local delay forced exactly once into a
+`Compiler.RC2.Opts.LazyFold` turns a local delay forced exactly once into a
 direct call of its thunk. See "Measured" and "Verification" below for
 what changed and how it was checked.
 
@@ -151,7 +151,7 @@ only ever read and written through `av`, an IORef only through `v`.
 - **0-ary top-level definitions whose body is a `Delay`** (218/214) get
   no cell. Every non-constant CAF is already memoized (`RMemoize`,
   `insertMemoize` in `RC2.idr`, `caf-memoization.md`), so a cell would
-  memoize the same value twice. `Compiler.RC2.LazyCaf` (`applyLazyCaf`)
+  memoize the same value twice. `Compiler.RC2.Opts.LazyCaf` (`applyLazyCaf`)
   does this rewrite on the whole program, before lifting, once, in
   `RC2.idr`'s `compileExpr` -- not per module, because another module's
   own reference to the same definition is out of sight by the time a
@@ -226,12 +226,12 @@ only ever read and written through `av`, an IORef only through `v`.
 
 ## `ConstFold`
 
-`Compiler.RC2.ConstFold.foldConst` itself does not fold a `Force` of a
+`Compiler.RC2.Opts.ConstFold.foldConst` itself does not fold a `Force` of a
 `Delay` -- its own `RDelay`/`RForce` cases only resolve `captures`/`v`
 against whatever `resolveLocal` already knows (an alias or a folded
 constant), the same as any other operand. Folding a `Force`-of-a-`Delay`
 pair is
-`Compiler.RC2.LazyFold`'s own job: it runs right after Early inline
+`Compiler.RC2.Opts.LazyFold`'s own job: it runs right after Early inline
 (`RC2.idr`'s `rc2: Lazy fold`, the line `--timing 2` prints for it),
 once inlining has had a chance to bring a `Delay` and its one `Force`
 into the same function. `foldSingleForce` finds a `let v = delay

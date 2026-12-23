@@ -1,4 +1,4 @@
-# Dup/drop push-down (`Compiler.RC2.PushDown`)
+# Dup/drop push-down (`Compiler.RC2.Opts.PushDown`)
 
 ## What this pass does
 
@@ -112,7 +112,7 @@ that sits deeper in the arm than its leading run.
 
 ## Canonical runs
 
-After `Compiler.RC2.DeadVars` and the last `cancelDupDrop` sweep,
+After `Compiler.RC2.Opts.DeadVars` and the last `cancelDupDrop` sweep,
 `applyNormalizeRuns` puts a remaining refcount-only run into the canonical
 form of step 1 (all its dups, counts merged per local, then one drop) when
 that cancels a pair or `Emit` then writes it in fewer calls. The soundness

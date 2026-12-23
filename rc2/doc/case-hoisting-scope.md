@@ -5,7 +5,7 @@ This document records why hoisting a loop-invariant, single-alternative
 dropped, so a future session doesn't have to re-derive this before
 picking the idea back up. It also covers a second entry that turned out
 to be the same underlying gap wearing a different name --
-`Compiler.RC2.ConAltNative`'s once-planned extension across loop/
+`Compiler.RC2.Opts.ConAltNative`'s once-planned extension across loop/
 dual-ABI boundaries (see "A related gap" below) -- dropped for the same
 reasons.
 
@@ -19,7 +19,7 @@ a `case v0 of HashAlgorithm ... args=[..., v20, ...]` every iteration
 purely to extract one interface-dictionary method closure, even though
 the match has exactly one alt (a record, so no default is needed), so
 which branch runs is already known before the loop even starts.
-`Compiler.RC2.Loop`'s loop-invariant parameter elision already removes
+`Compiler.RC2.Opts.Loop`'s loop-invariant parameter elision already removes
 `v0` itself from the loop's own carried params, since it's passed
 unchanged through every continue -- but the `case` inside the loop body
 is untouched by that pass, so the redundant re-match/re-`dup` of `v20`
@@ -58,7 +58,7 @@ declaring that field as the `let`'s own variable.
    alt-less-plus-default) `RConCase` into a flat `RLet` chain -- one
    `RLet` per destructured field, then the alt's own body -- and drop
    the `RConCase` node entirely. Loop-invariance would then fall out
-   for free from `Compiler.RC2.Loop`'s existing `isInvariantExpr`/
+   for free from `Compiler.RC2.Opts.Loop`'s existing `isInvariantExpr`/
    `hoistInvariantPrefix` machinery, with no new loop-specific pass
    needed.
 
@@ -68,9 +68,9 @@ declaring that field as the `let`'s own variable.
    there's no "read field `k` of constructor `sc`" expression an `RLet`
    could hold as its `value`. Introducing one (e.g. an `RGetField`
    node) would touch every structural-analysis function in `RCExp.idr`
-   (`freeLocalsR`/`countUsesR`/`usedConstructorsR`), `Compiler.RC2.Reuse`
+   (`freeLocalsR`/`countUsesR`/`usedConstructorsR`), `Compiler.RC2.Opts.Reuse`
    (`dupOnShared` computation, `RReuseOffer` interaction), `Emit.idr`
-   (a new lowering case), and `Compiler.RC2.Loop`'s invariance check --
+   (a new lowering case), and `Compiler.RC2.Opts.Loop`'s invariance check --
    a genuinely new IR primitive, not a small local change, for a gap
    that (per the point above) is now known to be strictly narrower
    than originally scoped.
@@ -93,7 +93,7 @@ justified either cost: option 1 needs a genuinely new IR primitive with
 wide blast radius for a benefit smaller than originally believed;
 option 2 avoids the new primitive but buys only a narrow, loop-specific
 special case -- effectively one more single-purpose pass alongside the
-ones `Compiler.RC2.Loop`/`Compiler.RC2.Sink` already are, for a cost
+ones `Compiler.RC2.Opts.Loop`/`Compiler.RC2.Opts.Sink` already are, for a cost
 that's now known to be "one dup, once per iteration," not "one branch
 dispatch, once per iteration."
 
@@ -103,7 +103,7 @@ turns up a concrete case where this specific dup-per-iteration cost
 
 ## A related gap: `ConAltNative`'s loop/dual-ABI-boundary extension
 
-`Compiler.RC2.ConAltNative` (see `rc2/doc/con-alt-native.md`) caches a
+`Compiler.RC2.Opts.ConAltNative` (see `rc2/doc/con-alt-native.md`) caches a
 repeatedly-native-read constructor-destructured field, but only within
 a single case-alternative's own body. `TODO.md` used to carry a
 separate entry proposing to extend that caching across a loop
@@ -134,7 +134,7 @@ The dual-ABI-boundary half of the original proposal (a native shadow
 surviving *across a function call*, not just loop iterations) was never
 even scoped this closely -- it would need `ConAltNative` to reason about
 a constructor field's shadow status at a call site, an extension to
-`Compiler.RC2.DualABI`'s own argument/return Rep negotiation that was
+`Compiler.RC2.Opts.DualABI`'s own argument/return Rep negotiation that was
 never designed, on top of everything above.
 
 Decision: **dropped, not currently planned**, for the same reason as
@@ -149,11 +149,11 @@ declined on its own merits.
   finding rests on.
 - `rc2/src/Compiler/RC2/RCExp.idr` -- `RConAlt`/`RConCase`, `RLet`;
   where a hypothetical `RGetField`-style node would need to slot in.
-- `rc2/src/Compiler/RC2/Loop.idr` -- `isInvariantExpr`/
+- `rc2/src/Compiler/RC2/Opts/Loop.idr` -- `isInvariantExpr`/
   `hoistInvariantPrefix`, the existing loop-invariant-hoisting
   machinery a flattened `RLet` chain would have piggybacked on.
 - `rc2/BENCHMARKS.md` -- 2026-08-18 closure in-place growth entry,
   where this loop shape was first found.
-- `rc2/src/Compiler/RC2/ConAltNative.idr`, `rc2/doc/con-alt-native.md`
+- `rc2/src/Compiler/RC2/Opts/ConAltNative.idr`, `rc2/doc/con-alt-native.md`
   -- the existing single-alt-body field-shadow caching this document's
   "related gap" section builds on.

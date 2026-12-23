@@ -6,7 +6,7 @@
 
 インターフェース辞書の形をしたCAFとは、メソッドごとに1つのクロージャを持つレコードで、各クロージャは名前付きのトップレベル関数を、引数を何も埋めずに部分適用しただけのものである。このパスができる前は、これを呼び出しのたびに一から組み立て直していた。6メソッドの辞書なら、`idris2rc2_mkClosure`の新規確保が6回と、`IDRIS2RC2_Constructor`の新規確保が1回かかり、結果はメモ化されなかった(rc2には、CAFを共有する独自の仕組みがない)。
 
-この文書は、`Compiler.RC2.ConstFold`にすでにある`RCConstCon`の畳み込み(`rc2/doc/const-con-fold.md`)を、このような辞書の内部にまで届かせる拡張を扱う。拡張により、辞書全体を1つの不死のstaticにまとめられる。あわせて、この拡張によって見つかった正当性上の実際のギャップと、関連する既存のバグも扱う。
+この文書は、`Compiler.RC2.Opts.ConstFold`にすでにある`RCConstCon`の畳み込み(`rc2/doc/const-con-fold.md`)を、このような辞書の内部にまで届かせる拡張を扱う。拡張により、辞書全体を1つの不死のstaticにまとめられる。あわせて、この拡張によって見つかった正当性上の実際のギャップと、関連する既存のバグも扱う。
 
 ## 設計
 
@@ -20,9 +20,9 @@ RCConstPartial : Name -> (missing : Nat) -> (caps : List RCLocal) -> RCLocal
 
 この文書が扱う形では、`caps`は空である(`RCConstPartial n missing []`)。`RCConstCon`と違い、これは真の葉である。引数を何も埋めていないクロージャは、捕捉した引数をまったく持たないので、再帰してたどるべき入れ子がない。(捕捉した値が定数で`caps`が空でないクロージャは、最後の節で扱う。)
 
-`IsConstPartialLocal`は、専用の狭いウィットネス型である(`RCConstCon`に対する`IsConstLocal`と同じ考え方で作った)。`IsAnyConstLocal`は5つ目のコンストラクタ`ItIsConstPartial2`を持つ。このため、`RCConstPartial`に畳み込まれた辞書のフィールドは、`RCConstCon`が自身のフィールドにすでに課している`All IsAnyConstLocal args`の義務を、同じように満たす。`RCConstPartial`を構築するのは、`Compiler.RC2.ConstFold`だけである。
+`IsConstPartialLocal`は、専用の狭いウィットネス型である(`RCConstCon`に対する`IsConstLocal`と同じ考え方で作った)。`IsAnyConstLocal`は5つ目のコンストラクタ`ItIsConstPartial2`を持つ。このため、`RCConstPartial`に畳み込まれた辞書のフィールドは、`RCConstCon`が自身のフィールドにすでに課している`All IsAnyConstLocal args`の義務を、同じように満たす。`RCConstPartial`を構築するのは、`Compiler.RC2.Opts.ConstFold`だけである。
 
-### 畳み込み(`Compiler.RC2.ConstFold`)
+### 畳み込み(`Compiler.RC2.Opts.ConstFold`)
 
 畳み込みは、`foldConst`の節1つ(`ConstFold.idr:419`)である。この節が、リテラルで引数が0個の`RUnderApp`を、定数として`RV`に変換する。
 
@@ -82,7 +82,7 @@ typedef struct {
 
 ## 見つかったバグ
 
-### #1: `Compiler.RC2.DeadCode`が、畳み込み済みクロージャ自身の参照を見られなかった
+### #1: `Compiler.RC2.Opts.DeadCode`が、畳み込み済みクロージャ自身の参照を見られなかった
 
 `DeadCode.idr`の到達可能性を調べるウォーカー`usedFunctionNamesR`は、`RCExp`のノードが呼び出したり参照したりしうる`Name`をすべて計算する。ただし、調べるのは`RCExp`のノードそのものだけで、`RCLocal`自身のフィールドの中は見ていなかった。
 
@@ -131,9 +131,9 @@ RApp fc lazy (RCConstPartial n missing []) args   -- length args == missing
 
 - `idris2rc2_applyClosure`(アリティの検査、引数のコピー、`support/rc2/runtime.c`自身の関数ポインタのテーブルを通したディスパッチ)。
 - `constclosure_N`のstaticの読み出し。
-- ほかに参照するものがなくなれば、static自体(`Compiler.RC2.DeadCode`)。
+- ほかに参照するものがなくなれば、static自体(`Compiler.RC2.Opts.DeadCode`)。
 
-これらのどれよりも大きいのは、*加わる*ものである。**名前付きの**呼び出しになるため、`Compiler.RC2.SpecClosure`、`Compiler.RC2.LateInline`、`Compiler.RC2.DualABI`のすべてが、その中を見通せるようになる。`RApp`は、これらのどれから見ても不透明である。
+これらのどれよりも大きいのは、*加わる*ものである。**名前付きの**呼び出しになるため、`Compiler.RC2.Opts.SpecClosure`、`Compiler.RC2.Opts.LateInline`、`Compiler.RC2.Opts.DualABI`のすべてが、その中を見通せるようになる。`RApp`は、これらのどれから見ても不透明である。
 
 idris2-lspのビルド全体で計測した。16,400個の`apply`ノードのうち、4,842個が定数クロージャを対象にしていて、そのうち3,881個がそれを飽和させていた。`apply`は16,400から12,519に、`call`は49,530から53,409になった。不足適用(`length args < missing`。残りの961個)は、引き続き本物のクロージャを必要とし、変わらない。過剰適用は、`RC.idr`自身の`collectAppChain`からは生じない。`collectAppChain`は飽和した地点を越えて連鎖をまとめることがないからである。しかし特殊化が過剰適用を作ることがある。後述の「畳み込み済みクロージャの過剰適用」を参照。
 
@@ -177,7 +177,7 @@ RV _ cval@(RCConstPartial {}) =>
 
 `Test115ConstFoldClosure/ConstFoldClosure.idr`は、代わりに`%noinline`を付けた素通しのヘルパーを使って、これを再現している(`mkAlias : (String -> String) -> (String -> String); mkAlias f = f`)。`%noinline`は、*Lifted* IRではこれを本物の呼び出しのまま残す。`--dumplifted`で確認したところ、`Main.main`自身の定義には`%let b = Main.mkAlias(!a) in ...`が残っており、本物の2つ目の束縛である。
 
-その後`Compiler.RC2.InlineCExp`が、`mkAlias`の本体(引数をそのまま返すだけ)を呼び出し箇所に展開する。これはrc2自身の、独立した、Liftedレベルのインライナーで、上流の`%noinline`フラグを尊重しない。展開により、`ConstFold`が動く前に、`b`自身の値がちょうど`RV fc (RCLoc a)`になる。これが`env`を通って`RV fc (RCConstPartial ...)`に解決され、新しいアームにまさに行き当たる。
+その後`Compiler.RC2.Opts.InlineCExp`が、`mkAlias`の本体(引数をそのまま返すだけ)を呼び出し箇所に展開する。これはrc2自身の、独立した、Liftedレベルのインライナーで、上流の`%noinline`フラグを尊重しない。展開により、`ConstFold`が動く前に、`b`自身の値がちょうど`RV fc (RCLoc a)`になる。これが`env`を通って`RV fc (RCConstPartial ...)`に解決され、新しいアームにまさに行き当たる。
 
 構造として確認した。アームがなければ、テスト自身の`MkDict a b`の構築は、生成された`.c`の中で本物の`RCon`のまま残る(`Main_main`の中に、本物の`idris2rc2_newConstructor(2, 1)`の呼び出しがあり、フィールドの1つは実行時のローカルからコピーされる)。アームがあれば、`dict`は1つの不死の`RCConstCon`に畳み込まれ、その2つのフィールドは、*同じ*`constclosure_N`のstaticを参照する。そして`Main_main`には、コンストラクタを確保する呼び出しがまったく残らない。
 
@@ -209,9 +209,9 @@ RV _ cval@(RCConstPartial {}) =>
 ## ファイル
 
 - `rc2/src/Compiler/RC2/RCExp.idr`: `RCLocal`の新しい`RCConstPartial`のケース、`IsConstPartialLocal`、`IsAnyConstLocal`の5つ目のコンストラクタ、および`Eq`/`Ord`/`Show`への追加。
-- `rc2/src/Compiler/RC2/ConstFold.idr`: `RUnderApp fc n missing []`に対する`foldConst`の節(`RV fc (RCConstPartial ..)`に畳み込む)と、`RLet`の値を分類するアーム`RV _ (RCConstPartial {})`(その定数を`env`に入れる。加えて、畳み込み済みのクロージャ定数を、さらなる`let`による再束縛へ伝播させる。コミット`0e7c755`)と、`isConstLocalProof`の新しいケース。
+- `rc2/src/Compiler/RC2/Opts/ConstFold.idr`: `RUnderApp fc n missing []`に対する`foldConst`の節(`RV fc (RCConstPartial ..)`に畳み込む)と、`RLet`の値を分類するアーム`RV _ (RCConstPartial {})`(その定数を`env`に入れる。加えて、畳み込み済みのクロージャ定数を、さらなる`let`による再束縛へ伝播させる。コミット`0e7c755`)と、`isConstLocalProof`の新しいケース。
 - `rc2/src/Compiler/RC2/Emit/Util.idr`: `boxedConstPartialExpr`、`boxedConstExpr`の`constDefKey`の修正、および`constConFieldExpr`/`inlineExprFor`/`repOfLocal`/`varName`に追加した`RCConstPartial`のケース。
-- `rc2/src/Compiler/RC2/DeadCode.idr`: `usedFunctionNamesL`、および`usedFunctionNamesR`の網羅的な書き直し。
+- `rc2/src/Compiler/RC2/Opts/DeadCode.idr`: `usedFunctionNamesL`、および`usedFunctionNamesR`の網羅的な書き直し。
 - `rc2/src/Compiler/RC2/RC.idr`: `annotate`の`splitBorrows`/`dropIfLastUse`/`isBoxedOperand`/`(RV fc v)`のケース。`RCConstPartial`を不死として扱うように拡張した。
 - `rc2/src/Compiler/RC2/Util.idr`: `localRepIn`の`RCConstPartial`のケース(常に`RBoxed`)。
 - `rc2/support/rc2/runtime.c`: `idris2rc2_trampoline`の防御的な`REFCOUNT_MAX`のガード。

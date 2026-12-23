@@ -292,8 +292,8 @@ Only `DeadCode.pruneDeadDefs` and the top-level driver
 
    `getIncCompileData` also skips the CSE (`Compiler.Opts.CSE`) that the
    whole-program path runs, and Idris' inlining copies an interface
-   dictionary into every use. `Compiler.RC2.IncCse` runs the same CSE
-   over the module's definitions: on `Compiler.RC2.FunDedup` (a
+   dictionary into every use. `Compiler.RC2.Opts.IncCse` runs the same CSE
+   over the module's definitions: on `Compiler.RC2.Opts.FunDedup` (a
    `SortedMap` keyed by `Name`) `redirections` arrived with 1.37 million
    nodes and the module took over ten minutes, with about 220,000 lifted
    lambdas, mostly wrappers of the `Eq Name`/`Ord Name` methods. The
@@ -515,7 +515,7 @@ it's a primitive rc2 recognizes structurally. `getField` above is
 deliberately generic (`n : String` is an ordinary bound parameter, not
 a literal) -- every *real* call site in a real program supplies a
 literal (`getField myStruct "x"`), and whole-program compilation never
-notices because `Compiler.RC2.InlineCExp` always inlines a function this
+notices because `Compiler.RC2.Opts.InlineCExp` always inlines a function this
 small into every call site, so `prim__getField`'s own arguments at the
 only place it's ever actually emitted are already the caller's own
 literals; `getField`'s own standalone definition (with `n` still a
@@ -558,7 +558,7 @@ went on to reveal.
 
 The forcing-unconditional-inlining alternative floated earlier (forcing
 `prim__getField`/`prim__setField`-wrapping functions to always inline
-regardless of `Compiler.RC2.InlineCExp`'s normal size/eligibility
+regardless of `Compiler.RC2.Opts.InlineCExp`'s normal size/eligibility
 heuristics, so a *caller's* own incremental compile still inlines them
 down to literals even though `getField` itself is never compiled as a
 standalone function anywhere) was not pursued, in favor of the
@@ -587,7 +587,7 @@ session doesn't have to rediscover these tradeoffs from scratch:
 
 - ~~**Gaps #1/#2 duplicate a full 25-case `RCExp`/`RCLocal` walk twice.**~~
   Done. `untaggedConstructorRefsD` and `externalFunctionRefsD`
-  (`Emit/ExternRefs.idr`), plus `Compiler.RC2.DeadCode`'s own
+  (`Emit/ExternRefs.idr`), plus `Compiler.RC2.Opts.DeadCode`'s own
   `usedFunctionNamesD`, are now the same recursion -- `RCExp.idr`'s
   `foldRCNamesR`/`foldRCNamesD`, an exhaustive catch-all-free
   `Name`-collecting fold -- parameterised by a small `RCNameFold`
@@ -804,7 +804,7 @@ the next. `rc2/tests/verify.sh` stayed at 111/0/0 after every one.
      letting the linker discard individual unused functions at
      *section*, not whole-object-file, granularity.
    - **A name-freshening counter that assumed whole-program
-     uniqueness.** `Compiler.RC2.MutualLoop`'s own synthesized
+     uniqueness.** `Compiler.RC2.Opts.MutualLoop`'s own synthesized
      dispatcher names (`MN "rc2_mutualLoop" i`) number `i` from a
      fresh-per-compile counter -- globally unique in whole-program
      mode (one shared counter), but *not* across separate incremental

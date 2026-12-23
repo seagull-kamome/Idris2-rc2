@@ -1,6 +1,6 @@
 module Main
 
--- Compiler.RC2.StaticEval (rc2/doc/static-eval.md): a CAF or a call with constant arguments is
+-- Compiler.RC2.Opts.StaticEval (rc2/doc/static-eval.md): a CAF or a call with constant arguments is
 -- evaluated at compile time. check.sh looks at which ones were, and at the ones that must stay:
 -- one past a bound (a string doubled, an Integer squared, a shift, a long pack) and one that
 -- prints. The program prints the same as without the directive.

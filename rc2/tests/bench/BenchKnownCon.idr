@@ -1,7 +1,7 @@
 module Main
 
 -- A constructor built and only ever taken apart in the same function
--- -- the shape `Compiler.RC2.ConstFold`'s known-constructor fold
+-- -- the shape `Compiler.RC2.Opts.ConstFold`'s known-constructor fold
 -- removes (`doc/constructor-escape-analysis.md`, "Rewrite A").
 --
 -- `step` builds a `Just` and matches it twice. Without the fold every
@@ -11,7 +11,7 @@ module Main
 -- nothing is allocated.
 --
 -- `%noinline` keeps `step` a real call per iteration; calling it from
--- two places keeps `Compiler.RC2.LateInline` from splicing it.
+-- two places keeps `Compiler.RC2.Opts.LateInline` from splicing it.
 --
 -- A/B it with `--directive noknowncon`.
 

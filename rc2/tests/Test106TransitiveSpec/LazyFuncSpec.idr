@@ -2,7 +2,7 @@ module Test106TransitiveSpec.LazyFuncSpec
 
 -- Closure specialisation of `Prelude.Types.maybe`/`either`, whose
 -- function arguments are `Lazy` and reach the body through a `force`
--- (`Compiler.RC2.SpecClosure.unforceParam`;
+-- (`Compiler.RC2.Opts.SpecClosure.unforceParam`;
 -- doc/speculative-closure-specialization.md, "Forcing a closure
 -- parameter"). The scrutinees depend on the runtime arguments, so
 -- nothing folds away at compile time.

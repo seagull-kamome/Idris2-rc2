@@ -1,11 +1,11 @@
-# Constructor-reuse-in-place analysis (`Compiler.RC2.Reuse`)
+# Constructor-reuse-in-place analysis (`Compiler.RC2.Opts.Reuse`)
 
 Implementation notes for the IR-level reuse pass, written to let a future
 session (or a future you) regain full context without re-deriving the
 design or re-discovering the bugs that were already found and fixed here.
 Corresponds to commit `92078f8` ("Elevate constructor-reuse-in-place
 analysis to a dedicated IR pass"); the file-level module comment in
-`Compiler/RC2/Reuse.idr` is the authoritative summary, this document is
+`Compiler/RC2/Opts/Reuse.idr` is the authoritative summary, this document is
 the *why* and *what went wrong along the way* that doesn't fit there.
 
 ## The optimization itself
@@ -29,15 +29,15 @@ once by a dedicated pass, with Emit.idr left to just lower it.
 
 ```
 Lifted (Compiler.LambdaLift)
-  -> Compiler.RC2.InlineCExp      (whole-program inlining, before lambda lifting)
+  -> Compiler.RC2.Opts.InlineCExp      (whole-program inlining, before lambda lifting)
   -> Compiler.RC2.RC.normalize    (Phase 1: ANF-style, native type inference)
   -> Compiler.RC2.RC.annotate     (Phase 2: ownership -- RDup/RDrop/RFree)
-  -> Compiler.RC2.Reuse.resolveReuse   (this pass)
-  -> Compiler.RC2.ConAltNative    (native-shadow field caching)
-  -> Compiler.RC2.MutualLoop      (mutual tail recursion -> one merged function)
-  -> Compiler.RC2.Loop            (self-tail-call -> RLoop/RLoopContinue)
-  -> Compiler.RC2.Sink            (branch-local sinking, see doc/branch-sinking.md)
-  -> Compiler.RC2.DualABI         (worker/wrapper synthesis, call-site rewrite)
+  -> Compiler.RC2.Opts.Reuse.resolveReuse   (this pass)
+  -> Compiler.RC2.Opts.ConAltNative    (native-shadow field caching)
+  -> Compiler.RC2.Opts.MutualLoop      (mutual tail recursion -> one merged function)
+  -> Compiler.RC2.Opts.Loop            (self-tail-call -> RLoop/RLoopContinue)
+  -> Compiler.RC2.Opts.Sink            (branch-local sinking, see doc/branch-sinking.md)
+  -> Compiler.RC2.Opts.DualABI         (worker/wrapper synthesis, call-site rewrite)
   -> Compiler.RC2.Emit            (purely mechanical RCExp -> C)
 ```
 
@@ -621,7 +621,7 @@ place.
 
 ## Files
 
-- `rc2/src/Compiler/RC2/Reuse.idr` -- the pass itself (new module).
+- `rc2/src/Compiler/RC2/Opts/Reuse.idr` -- the pass itself (new module).
 - `rc2/src/Compiler/RC2/RCExp.idr` -- `RCon.reuseFrom`,
   `RReleaseReuse`, `RReuseOffer.dropOnUnique`
   (see the `dropOnUnique` addendum above).

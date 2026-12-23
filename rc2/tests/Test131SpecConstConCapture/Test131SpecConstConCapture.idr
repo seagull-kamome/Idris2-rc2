@@ -1,7 +1,7 @@
 module Main
 
 -- Constant-constructor specialization of a dictionary that a
--- continuation captures (`Compiler.RC2.SpecClosure`, `underAppSites`): in
+-- continuation captures (`Compiler.RC2.Opts.SpecClosure`, `underAppSites`): in
 -- `twice` the dictionary is used again after the first `>>=`, so the
 -- lifted continuation holds it in a partial application. That used to
 -- count as an escaping use and kept `twice` generic, with every method

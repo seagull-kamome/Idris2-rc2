@@ -32,7 +32,7 @@ CAFへの参照を含むフィールドも消せ、`DeadArgs`は外した引数�
 
 ## `strictnative`の残り: 作り手の証拠と既定にするかどうか(2026-11-18)
 
-`--directive strictnative`は実装した(`Compiler.RC2.StrictNative`、`rc2/doc/native-type-inference.md`の
+`--directive strictnative`は実装した(`Compiler.RC2.Opts.StrictNative`、`rc2/doc/native-type-inference.md`の
 "The strict mode")。宣言型で表現が決まる引数と結果だけを、関数の境界をまたいで native にする。
 値で型が決まる引数(`Value (vt k)`、型変数)は箱付きのままで、#343の形2とnewtype経由の形も通る
 (`Test187StrictNative`)。測定は`rc2/doc/native-type-inference.md`の"The strict mode"にある。native な worker の引数・結果は半分ほどに減るが、
@@ -62,9 +62,9 @@ Native type inference (`Compiler.RC2.Types`) only applies to values
 that stay within a single function's ANF-normalized body -- every
 function argument and return value used to always be boxed, meaning
 native representations got boxed and reboxed at every call boundary.
-Self-tail-calls sidestep this for loops specifically (`Compiler.RC2.Loop`,
+Self-tail-calls sidestep this for loops specifically (`Compiler.RC2.Opts.Loop`,
 see `rc2/doc/loop-conversion.md`), and the dual calling convention
-(`Compiler.RC2.DualABI`, see `rc2/doc/dual-abi.md`) closes the gap for
+(`Compiler.RC2.Opts.DualABI`, see `rc2/doc/dual-abi.md`) closes the gap for
 essentially every *non-tail-position* call boundary too. What's left, deliberately:
 a **tail-position** call to a function with a native-signature worker
 still goes through that function's own unchanged, fully-boxed wrapper,
@@ -319,7 +319,7 @@ done, start with callees whose tails are only `partial`s and `apply`s
 
 Since 2026-09-25: `ConstFold` folds a `case` on a non-escaping
 constructor and an `apply` of a non-escaping partial application,
-`Compiler.RC2.PushCon` pushes a `case` into the tails of a value whose
+`Compiler.RC2.Opts.PushCon` pushes a `case` into the tails of a value whose
 arms end in constructors, and `Compiler.RC2.Inline` inlines loop-free
 single-caller callees before RC annotation so their constructors meet
 those folds. See `rc2/doc/constructor-escape-analysis.md`.
@@ -527,7 +527,7 @@ RC annotate+Reuse+ConAltNative 3.03s、DualABI 3.02s、Inline 1.54s、ConstFold 
 
 
 ## 比較の入れ子の合成: 未実装の残り
-`Compiler.RC2.CmpMerge`は実装済み(`rc2/doc/native-type-inference.md`の"Merging nested comparisons"、計測もそこ)。残り:
+`Compiler.RC2.Opts.CmpMerge`は実装済み(`rc2/doc/native-type-inference.md`の"Merging nested comparisons"、計測もそこ)。残り:
 - `compare_Ord_Int`/`compare_Ord_Integer`が展開されないのは`delegatingThreshold`のため(24のままでは残り、40にすると全部展開される。
   書き換え後のサイズは25から40の間)。idris2-lsp全体で24にすると3.3%増える(`rc2/doc/inlining.md`)ので、しきい値を上げずに
   `compare_Ord_*`だけを許す個別の扱いを検討する。

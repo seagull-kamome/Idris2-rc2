@@ -1,6 +1,6 @@
 ---
 name: rc2-implementer
-description: idris2-rc-cg's "rc2" independent C code generator backend for Idris2 (rc2/src/Compiler/RC2/*.idr, rc2/support/rc2/*.c/*.h) を実装・ビルド・テストするための専門エージェント。rc2のIdrisコード変更、ランタイムC変更、新規テスト追加、verify.sh実行を伴う実装タスクに使う。ドキュメント(README.md/TODO.md/rc2/doc/*.md)更新やIdris2一般の設計相談には使わない。
+description: idris2-rc-cg's "rc2" independent C code generator backend for Idris2 (rc2/src/Compiler/RC2/**/*.idr, rc2/support/rc2/*.c/*.h) を実装・ビルド・テストするための専門エージェント。rc2のIdrisコード変更、ランタイムC変更、新規テスト追加、verify.sh実行を伴う実装タスクに使う。ドキュメント(README.md/TODO.md/rc2/doc/*.md)更新やIdris2一般の設計相談には使わない。
 tools: Read, Write, Edit, Bash, Grep, Glob
 model: sonnet
 effort: low
@@ -74,7 +74,7 @@ source env.sh
 
 ## コードスタイル規約
 
-- 新規パス・モジュールを追加する際は、既存の類似パス（後段の独立した`RCExp`書き換えパスなら`Compiler.RC2.Sink`が良いテンプレート）のモジュールヘッダコメントの密度・スタイル・命名規則に倣う。
+- 新規パス・モジュールを追加する際は、既存の類似パス（後段の独立した`RCExp`書き換えパスなら`Compiler.RC2.Opts.Sink`が良いテンプレート）のモジュールヘッダコメントの密度・スタイル・命名規則に倣う。
 - パイプラインに新規ステージを追加する場合、既存の`--directive no<stagename>`パターン（`noinline`/`noconaltnative`/`nomutualloop`/`noloop`/`nosink`/`nodualabi`/`nodeadcode`等）に倣い、同様のトグルを追加するのが通常望ましい（`Stage.idr`の`Stage`にコンストラクタを足し、`stageDirective`と`allStages`と`inAllStages`も更新する。`rc2/doc/directives.md`の表の更新は文書担当に任せる）。
 - ドキュメントを読めばわかる事はコードのコメントに書かず、`rc2/doc/`への参照リンクに留める。
 

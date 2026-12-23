@@ -4,7 +4,7 @@ module Test115ConstFoldClosure.ConstFoldClosureCallthrough
 -- Licensed under the BSD 3-Clause License.
 
 -- Correctness/leak regression for dispatching through a
--- Compiler.RC2.ConstFold-folded interface dictionary (see
+-- Compiler.RC2.Opts.ConstFold-folded interface dictionary (see
 -- Test115ConstFoldClosure/ConstFoldClosure.idr section 1 for the structural fold itself), modeled
 -- directly on Test172Closures/ClosureInPlaceGrow's own rigor: call the folded
 -- dictionary's own methods many times in a loop, confirming correct
@@ -13,7 +13,7 @@ module Test115ConstFoldClosure.ConstFoldClosureCallthrough
 -- `Greeter Dog`'s own dictionary is built exactly once, folded to a
 -- single immortal `RCConstCon` referencing two `RCConstPartial`
 -- fields, and that one static is what `loopCall`'s own self-tail loop
--- (`Compiler.RC2.Loop`) reads on every one of its 500 iterations --
+-- (`Compiler.RC2.Opts.Loop`) reads on every one of its 500 iterations --
 -- `idris2rc2_applyClosure`'s own non-unique dispatch path
 -- (`idris2rc2_dispatchWithExtra`/`idris2rc2_trampoline`) therefore runs
 -- against an object whose header is permanently

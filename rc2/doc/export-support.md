@@ -19,7 +19,7 @@ An `%export`ed function's own always-Boxed compiled entry point
 user-given name, with native C parameter/return types: it boxes each
 native argument, calls the original entry point, trampolines the
 result, and unboxes it back to a native C value. This mirrors how
-`%foreign`'s own FFI worker synthesis (`Compiler.RC2.DualABI`'s Stage
+`%foreign`'s own FFI worker synthesis (`Compiler.RC2.Opts.DualABI`'s Stage
 3c) already treats the boxed/native boundary, except in the opposite
 direction (native-in calling boxed, rather than boxed-in calling
 native).
@@ -211,7 +211,7 @@ shows the pattern in practice: its `getXExport`/`scalePoint` exports
 are the only things that structurally need the `"test_point"` struct,
 but the file also keeps a `%foreign`-bound `prim__makePoint`/
 `prim__freePoint` pair (declared over that same struct) referenced from
-`main`, purely so `Compiler.RC2.DeadCode.pruneDeadDefs` doesn't strip
+`main`, purely so `Compiler.RC2.Opts.DeadCode.pruneDeadDefs` doesn't strip
 them -- and the struct typedef along with them -- out from under the
 exports.
 
@@ -522,7 +522,7 @@ behaviour.
 
 ## DeadCode survival
 
-An `%export`ed name is a root `Compiler.RC2.DeadCode.pruneDeadDefs`
+An `%export`ed name is a root `Compiler.RC2.Opts.DeadCode.pruneDeadDefs`
 must never drop, regardless of whether anything else in the program
 calls it -- `Compiler.RC2.RC2.compileExpr`'s own `roots` list already
 included `exported cdata`'s names for exactly this reason, before this

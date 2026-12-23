@@ -1,7 +1,7 @@
 module Main
 
 -- Two functions that tail-call each other (merged into one loop by
--- Compiler.RC2.MutualLoop), both advancing a pointer: its slot should be a
+-- Compiler.RC2.Opts.MutualLoop), both advancing a pointer: its slot should be a
 -- native Ptr (rc2/doc/native-pointer.md).
 %foreign "CExpr:((char*)$1 + 1)"
 prim__next : AnyPtr -> AnyPtr

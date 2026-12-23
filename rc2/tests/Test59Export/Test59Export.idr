@@ -36,7 +36,7 @@ import System.FFI
 -- `add`/`scale` are exported scalar-only wrappers. `unused` is
 -- %export'd but never called from anywhere in this program -- proving
 -- `%export`'s own root stays reachable through
--- `Compiler.RC2.DeadCode.pruneDeadDefs` even with no ordinary caller.
+-- `Compiler.RC2.Opts.DeadCode.pruneDeadDefs` even with no ordinary caller.
 
 %export "C:idris2rc2_test_add"
 add : Int -> Int -> Int
@@ -84,7 +84,7 @@ prim__runCheck60 : PrimIO Int
 -- `prim__makePoint`/`prim__freePoint` are otherwise unreferenced from
 -- any live Idris call graph (the companion C's own run_check builds
 -- its point directly, bypassing Idris entirely) -- calling them here
--- keeps Compiler.RC2.DeadCode.pruneDeadDefs from stripping them, which
+-- keeps Compiler.RC2.Opts.DeadCode.pruneDeadDefs from stripping them, which
 -- would otherwise strip their own CFStruct "test_point" registration
 -- (Compiler.RC2.Emit's StructDefs, populated only from live %foreign
 -- defs) out from under getXExport's own getField call.

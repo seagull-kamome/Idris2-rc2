@@ -7,7 +7,7 @@ name="$2"
 pass() { echo "PASS  $name ($1)"; }
 fail() { echo "FAIL  $name ($1)"; }
 
-# Compiler.RC2.Reuse's nested-let resolution (doc/reuse-analysis.md,
+# Compiler.RC2.Opts.Reuse's nested-let resolution (doc/reuse-analysis.md,
 # "Nested let values"): the same-named constructor sits inside a `let`
 # value, so the offered shell is claimed by `con ... reuse=` there. An
 # output diff cannot see whether a claim happened at all (a missed one
@@ -59,7 +59,7 @@ else
     fail "noreusenested compile failed, see $off.log"
 fi
 
-# Compiler.RC2.Reuse's re-check after DualABI (doc/reuse-analysis.md,
+# Compiler.RC2.Opts.Reuse's re-check after DualABI (doc/reuse-analysis.md,
 # "Re-checking dead offers after DualABI"): Main.chainE's offer on its
 # parameter is claimed by the `Right` rebuilt after the inner struct-return
 # call, as well as by the `Left` alt's own tail -- two claims. Without the

@@ -11,10 +11,10 @@ import Test87SpecConstCon.ConstConForwarding
 %cg rc2 noinlinecalls
 
 -- Constant-constructor argument specialization
--- (`Compiler.RC2.SpecClosure.applySpecConstCon`, see
+-- (`Compiler.RC2.Opts.SpecClosure.applySpecConstCon`, see
 -- `doc/constant-constructor-specialization.md`): a callee whose
 -- parameter is a dictionary *record* it only ever destructures,
--- called with a dictionary `Compiler.RC2.ConstFold` has already folded
+-- called with a dictionary `Compiler.RC2.Opts.ConstFold` has already folded
 -- to a single `RCConstCon`, gets a clone with that constant
 -- substituted. The substitution folds the `case` away and leaves each
 -- method field as an `RCConstPartial`, which ConstFold's own `RApp`
@@ -29,7 +29,7 @@ import Test87SpecConstCon.ConstConForwarding
 -- Two distinct constants reach the same `(callee, argPos)` here, so
 -- this also covers the multi-clone path: `plain` and `flipped` each
 -- get their own clone of `classify`, and the generic original is left
--- with no callers for `Compiler.RC2.DeadCode` to prune.
+-- with no callers for `Compiler.RC2.Opts.DeadCode` to prune.
 --
 -- `countMatches` covers the other half of the gate: a dictionary that
 -- is *also* threaded onward, to the same argument position of its own

@@ -15,7 +15,7 @@
 ||| Licensed under the BSD 3-Clause License.
 module Compiler.RC2.Emit.Util
 
-import Compiler.RC2.ConstFold
+import Compiler.RC2.Opts.ConstFold
 import Compiler.RC2.RCExp
 import Compiler.RC2.Types
 import Compiler.RC2.Util
@@ -88,7 +88,7 @@ cCleanString cs = showcCleanString (unpack cs) ""
                 else strCons c
 
 ||| Idris `Name` -> C identifier mangling. `export`ed for
-||| `Compiler.RC2.DualABI`'s own reuse (Stage 4's own worker naming
+||| `Compiler.RC2.Opts.DualABI`'s own reuse (Stage 4's own worker naming
 ||| embeds the *original* function's own mangled name -- see
 ||| `DualABI.idr`'s own `freshName` doc comment -- so a worker's own C
 ||| name is legible on sight instead of an opaque counter).
@@ -659,7 +659,7 @@ data StructDefs : Type where
 export
 data LibraryMode : Type where
 
--- The boxed functions whose result is never a pending closure (`Compiler.RC2.Pending`):
+-- The boxed functions whose result is never a pending closure (`Compiler.RC2.Opts.Pending`):
 -- a non-tail call to one needs no trampoline.
 export
 data TrampolineFree : Type where
@@ -888,7 +888,7 @@ dupVars : {auto oft : Ref OutfileText Output}
 dupVars = holdBackVars True
 
 ||| For `extra=0` a dup of `v` held back like `dupVars [v]`'s. For `extra > 0` (made by
-||| `Compiler.RC2.DupMerge`), emits `idris2rc2_dup_n(v, N);` where
+||| `Compiler.RC2.Opts.DupMerge`), emits `idris2rc2_dup_n(v, N);` where
 ||| `N = extra + 1`, a runtime primitive doing one increment of `N`
 ||| instead of `N` separate `idris2rc2_dup` calls. See
 ||| `Compiler.RC2.RCExp`'s `RDup` and its own `extra` field.
@@ -1055,7 +1055,7 @@ mutual
         pure (e :: es)
 
     ||| The boxed C expression for constant constructor value `l` (an
-    ||| `RCConstCon` -- see `Compiler.RC2.ConstFold`), staged as a
+    ||| `RCConstCon` -- see `Compiler.RC2.Opts.ConstFold`), staged as a
     ||| fixed-size mirror of `IDRIS2RC2_Constructor`'s own layout (see
     ||| `emitRC`'s `RCon` case for the dynamic-allocation equivalent) --
     ||| a flexible array member has no static-initializer syntax in
@@ -1253,10 +1253,10 @@ rcVarToNativeC : {auto a : Ref ArgCounter Nat}
               -> {auto lm : Ref InlineMap (SortedMap LocalId (String, List String))}
               -> NativeTy -> RCLocal -> Core (String, List String)
 -- `RCNull` here is never a real value to unbox -- it only ever reaches
--- this function as one of Compiler.RC2.MutualLoop's own `RCNull`
+-- this function as one of Compiler.RC2.Opts.MutualLoop's own `RCNull`
 -- padding slots (a smaller-arity member's unused trailing loop param,
 -- see `buildGroup`'s own `padded`), reaching a param
--- Compiler.RC2.Loop's native-shadow promotion happened to promote to
+-- Compiler.RC2.Opts.Loop's native-shadow promotion happened to promote to
 -- `RNative` because some *other* member of the same merged group does
 -- read that slot natively -- MutualLoop's own invariant ("members with
 -- a smaller arity simply never reference their own unused trailing
@@ -1286,7 +1286,7 @@ rcVarToNativeC ty l = do
 ||| deterministic function of `sc`'s own id, computed identically
 ||| wherever it's needed (the offering RConAlt's own uniqueness check,
 ||| the RCon(s) that may claim it, any RReleaseReuse that releases it)
-||| with no lookup table required at all: Compiler.RC2.Reuse already resolved *which* RCon (if any)
+||| with no lookup table required at all: Compiler.RC2.Opts.Reuse already resolved *which* RCon (if any)
 ||| claims a given offer, encoding that pairing directly as data
 ||| (RCon.reuseFrom = Just sc) rather than something Emit has to
 ||| rediscover via a name-keyed map at emission time.
@@ -1299,7 +1299,7 @@ reuseVarName sc = "reuse_" ++ varName sc
 ||| uniqueness check that either repurposes `sc`'s storage in place or
 ||| (if `sc` turned out shared) dup's every entry in `dupOnShared` --
 ||| already exactly the set that needs it, precomputed by
-||| Compiler.RC2.Reuse -- and drops `sc` normally. A fixed template,
+||| Compiler.RC2.Opts.Reuse -- and drops `sc` normally. A fixed template,
 ||| the same shape every time; no set computation of any kind happens
 ||| here.
 |||

@@ -4,7 +4,7 @@ module Test106TransitiveSpec.DelaySpec
 -- `walk step n = n :: walk step (step n)` holds both `step` and the next `n`.
 -- With a function that captures nothing (`bump`, the step of `[k ..]` in
 -- Prelude's `countFrom`) the thunk is redirected to a clone specialised for it, and
--- the cell keeps only `n` (`Compiler.RC2.SpecClosure`, `RDelay`;
+-- the cell keeps only `n` (`Compiler.RC2.Opts.SpecClosure`, `RDelay`;
 -- doc/speculative-closure-specialization.md, "A delayed cell"). A closure that
 -- captures something (`\x => x + k`, the step of `[k, k + 2 ..]`) stays generic.
 -- The counts depend on the run-time arguments, so nothing folds away at compile time.

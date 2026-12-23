@@ -27,7 +27,7 @@ If one of these stops reproducing, or a fix lands, remove the entry.
   loop exits. That cost `sort` 23% and 2.36x its allocations.
 
   rc2 removes these arguments in its own pass,
-  `Compiler.RC2.DeadArgs` (`rc2/doc/dead-args.md`, test
+  `Compiler.RC2.Opts.DeadArgs` (`rc2/doc/dead-args.md`, test
   `Test99DeadArgs`), so this needs no further investigation when it
   shows up in a dump. It is off only under
   `--directive nodeadargs`.
@@ -321,7 +321,7 @@ needs a mark of the thread that says the exit has begun.
 
 ## rc2: a call into another module is still wrapped in a trampoline
 
-`Compiler.RC2.Pending` (`rc2/doc/trampoline-elision.md`) leaves `idris2rc2_trampoline` off
+`Compiler.RC2.Opts.Pending` (`rc2/doc/trampoline-elision.md`) leaves `idris2rc2_trampoline` off
 a non-tail call whose callee never returns a pending closure. It decides that from the
 definitions of the compile it runs in. A per-module (incremental) compile sees only its own
 definitions, so a callee in another module is unknown and is taken to be pending: every

@@ -96,7 +96,7 @@ localRepIn _ (RCConstCon {}) = RBoxed
 localRepIn _ (RCConstPartial {}) = RBoxed
 
 ||| A per-pass monotonic counter, `Ref`-keyed by the empty phantom
-||| `FreshId`. `Compiler.RC2.DualABI` and `Compiler.RC2.MutualLoop` each
+||| `FreshId`. `Compiler.RC2.Opts.DualABI` and `Compiler.RC2.Opts.MutualLoop` each
 ||| bracket their own run with `newRef FreshId 0` and pull disambiguating
 ||| ids from here. Their own `freshName` builders stay per-module -- the
 ||| naming schemes differ.
@@ -110,7 +110,7 @@ freshId = do i <- get FreshId; put FreshId (i + 1); pure i
 ||| A single monotonic counter for every `RCLoc`/argument variable id in the
 ||| whole program (one `toRCDefs` call), so fresh ids never collide and no
 ||| body scan is needed. Starts at `1` (`newRef VarId 1`): `0` is reserved as
-||| `Compiler.RC2.DeadVars`' "no real variable" marker; see
+||| `Compiler.RC2.Opts.DeadVars`' "no real variable" marker; see
 ||| rc2/doc/dead-vars.md.
 export
 data VarId : Type where

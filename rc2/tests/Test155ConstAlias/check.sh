@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Post-compile check run by verify.sh (see its "Per-test checks"
 # comment); by hand: ./TestN/check.sh build TestN
-# Constant aliases (Compiler.RC2.DeadVars, rc2/doc/dead-vars.md, "Constant
+# Constant aliases (Compiler.RC2.Opts.DeadVars, rc2/doc/dead-vars.md, "Constant
 # aliases"): `let x = <constant>` and the `dup`/`drop` of x are gone, and
 # with `--directive noconstalias` they are back. The output is the same.
 set -u

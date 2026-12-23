@@ -20,15 +20,15 @@ nix-shell -p gcc gmp pkg-config --run \
 
 ```
 Lifted (Compiler.LambdaLift)
-  -> Compiler.RC2.InlineCExp      (whole-program inlining, before lambda lifting)
+  -> Compiler.RC2.Opts.InlineCExp      (whole-program inlining, before lambda lifting)
   -> Compiler.RC2.RC.normalize    (Phase 1: ANF-style, native type inference)
   -> Compiler.RC2.RC.annotate     (Phase 2: ownership -- RDup/RDrop/RFree)
-  -> Compiler.RC2.Reuse           (constructor-reuse-in-place)
-  -> Compiler.RC2.ConAltNative    (native-shadow field caching)
-  -> Compiler.RC2.MutualLoop      (mutual tail recursion -> merged function)
-  -> Compiler.RC2.Loop            (self-tail-call -> RLoop/RLoopContinue)
-  -> Compiler.RC2.Sink            (branch-local sinking, see doc/branch-sinking.md)
-  -> Compiler.RC2.DualABI         (worker/wrapper synthesis, call-site rewrite)
+  -> Compiler.RC2.Opts.Reuse           (constructor-reuse-in-place)
+  -> Compiler.RC2.Opts.ConAltNative    (native-shadow field caching)
+  -> Compiler.RC2.Opts.MutualLoop      (mutual tail recursion -> merged function)
+  -> Compiler.RC2.Opts.Loop            (self-tail-call -> RLoop/RLoopContinue)
+  -> Compiler.RC2.Opts.Sink            (branch-local sinking, see doc/branch-sinking.md)
+  -> Compiler.RC2.Opts.DualABI         (worker/wrapper synthesis, call-site rewrite)
   -> [ .rcexpr dumped here ]
   -> Compiler.RC2.Emit            (purely mechanical RCExp -> C)
 ```
@@ -71,7 +71,7 @@ def <Name>  (<kind> ...)
 | 構文 | コンストラクタ | 意味 |
 |---|---|---|
 | `v0`、`v1`、`v42`、... | `RCLoc n` | 通常のローカル変数。関数のパラメータ、または`let`/パターンマッチ/ループパラメータで束縛されたもので、コンパイラが割り当てた整数で識別される。**IDは、パスをまたいで、また定義自身の引数と本体のあいだでも、安定していない。**ループのネイティブshadowは、元のパラメータ自身のIDとは別の*新しい* IDを受け取る(第8節を参照)。具体的な数字から読み取れるのは、「ここでは同じ番号は同じ値」ということだけである。 |
-| `[__]` | `RCNull` | Cのリテラルの`NULL`。出どころは2つある。1つ目はnullaryコンストラクタの値(`Nil`/`Nothing`/`Z`/`MkUnit`。ヒープ割り当てがまったく不要で、NULLか非NULLかでマッチする)。2つ目は`Compiler.RC2.MutualLoop`が、アリティの小さいグループメンバーの未使用の末尾スロットを埋めるために入れるパディングである。 |
+| `[__]` | `RCNull` | Cのリテラルの`NULL`。出どころは2つある。1つ目はnullaryコンストラクタの値(`Nil`/`Nothing`/`Z`/`MkUnit`。ヒープ割り当てがまったく不要で、NULLか非NULLかでマッチする)。2つ目は`Compiler.RC2.Opts.MutualLoop`が、アリティの小さいグループメンバーの未使用の末尾スロットを埋めるために入れるパディングである。 |
 | `[erased]` | `RCErased` | プログラムが一度も見ない値(消去された引数やフィールド)。Cの`NULL`として出力する。パスが`[__]`と区別できるように、独自のコンストラクタになっている。 |
 | `[world]` | `RCWorld` | IOプリミティブの呼び出しに通される`%World`トークン。Cの`NULL`として出力する。 |
 | `#0`、`#"hello"`、`#'x'`、... | `RConst c` | ネイティブにできる、または安価なリテラルを、そのままインライン化したもの。`var_N`もlet束縛もdup/dropもない。どの定数が該当するかは、`doc/native-type-inference.md`の「`RCLocal.RCConst`」の節を参照する。 |
@@ -131,9 +131,9 @@ Altの構文は次のとおりである。`case`の中で使い、altごとに1�
 
 木の他の場所でのlocalの*使用*は、すべて注釈のない素の`vN`/`[__]`/`#c`である。参照カウントの増減は、暗黙には行われない。必ず直前の独立した行(`dup`/`drop`/`free`)に現れる。演算自身のオペランドに限っては、`postDrop=[...]`フィールドに現れる(演算は、オペランドを読んで結果を出す処理を一息で行うので、読み取りを包む`drop`を置ける文の位置がない)。
 
-`dup vN`の直後に、`vN`を自身の`postDrop`に挙げる`op`/`extprim`/`cmp`/呼び出しが続く形は、読むだけのノードでは「+1、読む、-1」にあたる。最終的なIRには、こうした組は残っていない。`Compiler.RC2.DupMerge`(`cancelRun`)が打ち消すからである。このパスは、先頭に並ぶ`dup`の列全体を、ノードの元の`postDrop`と突き合わせて判断し、ローカル変数ごとに`min (extra + 1, entries)`個を打ち消す。次の2種類のノードでは、`dup`が残る。1つは、Integer/Int64/Doubleの算術`op`または文字列の`op`(`Emit.Util.isReuseConsumingOp`)である。このランタイムプリミティブはオペランドを自分で消費し、`postDrop`フィールドを無視するので、`dup`は実際に引き渡される参照になる。もう1つは、`postDrop`にない別のオペランドを消費する呼び出しまたは`extprim`である。呼び出された側が、そのオペランドの親を解放する可能性がある。同じパスは、別名の`let x = w; drop [x]`(インライン化された`where`束縛関数の、変更されないパラメータを、あるarmが読まない場合に生じる)も、`w`がBoxedのローカル変数なら`drop [w]`に書き換える。
+`dup vN`の直後に、`vN`を自身の`postDrop`に挙げる`op`/`extprim`/`cmp`/呼び出しが続く形は、読むだけのノードでは「+1、読む、-1」にあたる。最終的なIRには、こうした組は残っていない。`Compiler.RC2.Opts.DupMerge`(`cancelRun`)が打ち消すからである。このパスは、先頭に並ぶ`dup`の列全体を、ノードの元の`postDrop`と突き合わせて判断し、ローカル変数ごとに`min (extra + 1, entries)`個を打ち消す。次の2種類のノードでは、`dup`が残る。1つは、Integer/Int64/Doubleの算術`op`または文字列の`op`(`Emit.Util.isReuseConsumingOp`)である。このランタイムプリミティブはオペランドを自分で消費し、`postDrop`フィールドを無視するので、`dup`は実際に引き渡される参照になる。もう1つは、`postDrop`にない別のオペランドを消費する呼び出しまたは`extprim`である。呼び出された側が、そのオペランドの親を解放する可能性がある。同じパスは、別名の`let x = w; drop [x]`(インライン化された`where`束縛関数の、変更されないパラメータを、あるarmが読まない場合に生じる)も、`w`がBoxedのローカル変数なら`drop [w]`に書き換える。
 
-`case`の直前に並ぶ`dup`/`drop`の列は、あるarmがその列で`dup`されたローカル変数の`drop`で始まるとき、`Compiler.RC2.PushDown`によってarmの中へ移される(`doc/pushdown.md`)。そのため、入れ子のパターンは`dup f; drop [parent]; case f of ... -> dup g; drop [f]`ではなく、`case f of ... -> dup g; drop [parent]`と読める。
+`case`の直前に並ぶ`dup`/`drop`の列は、あるarmがその列で`dup`されたローカル変数の`drop`で始まるとき、`Compiler.RC2.Opts.PushDown`によってarmの中へ移される(`doc/pushdown.md`)。そのため、入れ子のパターンは`dup f; drop [parent]; case f of ... -> dup g; drop [f]`ではなく、`case f of ... -> dup g; drop [parent]`と読める。
 
 あるローカル変数`vN`が正しく扱われているかを監査するには、次の手順をとる。
 
@@ -145,7 +145,7 @@ Altの構文は次のとおりである。`case`の中で使い、altごとに1�
 
 ## 7. 自己末尾呼び出しがループになったかどうかを読む
 
-本体が`loop [...] initial=[...]`で始まる定義では、少なくとも1つの自己末尾呼び出し(マージ後は、メンバーをまたぐ相互末尾呼び出し)が`goto`に変換されている。その中にある`continue loop [...]`は、どれも変換された呼び出し箇所である。末尾位置に通常の`call SameName [...]`がまだ残っている定義は、変換されていない。相互再帰の場合は、自分自身が属していない`{rc2_mutualLoop:N}`のマージ済み関数を、通常のクロージャ/`call`の経路で呼んでいるものも、変換されていない。こうした定義は、汎用の「クロージャを構築してトランポリンする」経路を通る。`Compiler.RC2.Loop`/`Compiler.RC2.MutualLoop`を変更する前後で、「この定義の本体が`loop`で始まるか」を比べるのが、ある再帰関数がこの最適化の対象になっているかどうかを確かめる最も速い方法である。生成されたCを見る前に、これで判断できる。
+本体が`loop [...] initial=[...]`で始まる定義では、少なくとも1つの自己末尾呼び出し(マージ後は、メンバーをまたぐ相互末尾呼び出し)が`goto`に変換されている。その中にある`continue loop [...]`は、どれも変換された呼び出し箇所である。末尾位置に通常の`call SameName [...]`がまだ残っている定義は、変換されていない。相互再帰の場合は、自分自身が属していない`{rc2_mutualLoop:N}`のマージ済み関数を、通常のクロージャ/`call`の経路で呼んでいるものも、変換されていない。こうした定義は、汎用の「クロージャを構築してトランポリンする」経路を通る。`Compiler.RC2.Opts.Loop`/`Compiler.RC2.Opts.MutualLoop`を変更する前後で、「この定義の本体が`loop`で始まるか」を比べるのが、ある再帰関数がこの最適化の対象になっているかどうかを確かめる最も速い方法である。生成されたCを見る前に、これで判断できる。
 
 ## 8. ネイティブshadow化されたループパラメータを読む
 
@@ -171,12 +171,12 @@ def Main.sumTo  (fun args=[v0, v1])
 
 ## 8.5. 省かれた(ループ不変の)パラメータを読む
 
-`loop`自身のパラメータリストには、外側の関数のトップレベルの引数1つにつき1エントリが必ずあるとは限らない。`Compiler.RC2.Loop`の`applyLoop`は、各パラメータについて、本体のすべての`continue loop`がそれを完全に変更せずに渡しているかどうかを調べる(まったく同じローカル変数であることが条件で、等しく見える再計算では足りない)。そうしたパラメータは、どの反復でも再代入されないことが証明される。そのため、`goto`をまたいで無駄に持ち回すのをやめ、`loop`自身のパラメータリストと`initial`から完全に取り除かれる。
+`loop`自身のパラメータリストには、外側の関数のトップレベルの引数1つにつき1エントリが必ずあるとは限らない。`Compiler.RC2.Opts.Loop`の`applyLoop`は、各パラメータについて、本体のすべての`continue loop`がそれを完全に変更せずに渡しているかどうかを調べる(まったく同じローカル変数であることが条件で、等しく見える再計算では足りない)。そうしたパラメータは、どの反復でも再代入されないことが証明される。そのため、`goto`をまたいで無駄に持ち回すのをやめ、`loop`自身のパラメータリストと`initial`から完全に取り除かれる。
 
 そのパラメータがその後どうなるかは、ネイティブshadowの対象だったかどうかで決まる。
 
 - **Boxedのまま残った場合**: ほかには何も変わらない。元のIDは、外側の関数のトップレベルの引数のままであり、このパスが走る前と同じように、ループ本体のどこからでも直接読める。
-- **ネイティブshadowの対象だった場合**: `loop`の*すぐ外側*に、1回だけの`let`+`drop`の組としてホイスティングされる。これは、下の第9節の`Compiler.RC2.ConAltNative`の例が、分解したフィールドのネイティブな読み取りをキャッシュするために使うのと、まったく同じ記法である。`Compiler.RC2.Loop`自身の`applyLoop`はこれをそのまま再利用し、1つのaltの本体ではなく、ループ全体を包む。
+- **ネイティブshadowの対象だった場合**: `loop`の*すぐ外側*に、1回だけの`let`+`drop`の組としてホイスティングされる。これは、下の第9節の`Compiler.RC2.Opts.ConAltNative`の例が、分解したフィールドのネイティブな読み取りをキャッシュするために使うのと、まったく同じ記法である。`Compiler.RC2.Opts.Loop`自身の`applyLoop`はこれをそのまま再利用し、1つのaltの本体ではなく、ループ全体を包む。
 
 具体例として、`Test110Loop/LoopInvariantParam.idr`の`sumWithTag tag limit acc n = if n >= limit then acc + cast (length tag) else sumWithTag tag limit (acc + n) (n + 1)`を見る。`tag : String`と`limit : Int`は、どちらも再帰呼び出しのたびにまったく変更されずに渡される。実際に変化するのは`acc`/`n`だけである。
 
@@ -216,7 +216,7 @@ cmp >=Int [v10, v3]
 
 ## 8.7. sinkingされた(分岐ローカルな)式を読む
 
-`Compiler.RC2.Sink`(`doc/branch-sinking.md`を参照)は、`Compiler.RC2.Loop`の直後に走る。そのため、効果はまったく同じダンプに現れる。`case`/`cmp`の直前にあって、片方のarmでしか読まれない`let`が、代わりにその1つのarmの*内側*へ移動する。もう片方のarmにあった、その`let`のための不要になった`drop [...]`は消える。これは、第8.6節のホイスティング(計算をループの*外*へ出す)の鏡像である。sinkingは、計算を、それを実際に必要とする分岐のarmの*内側*へ入れる。そのarmに実際に到達したときだけ実行されるので、ホイスティングの「呼び出しごとに無条件で1回」よりも、さらに実行回数が少なくなる。第8.5/8.6節とは違って、sinkingにはループがまったく不要である。`tests/Test22BranchSinking.idr`のダンプは、通常の再帰しない関数で、同じ形を示している。`tests/Test110Loop/LoopInvariantParam.idr`に吸収された、元の`Test21BoxedInvariantNotHoisted.idr`のケースの、`Sink`後のダンプでは、第8.6節が意図的に`loop [...]`の内側に残している`let v5 = ...`に対して、これが働いている。この束縛に対して、ホイスティングとsinkingは競合せず、補完し合う(`doc/branch-sinking.md`の「Sinking versus hoisting」の節を参照する)。
+`Compiler.RC2.Opts.Sink`(`doc/branch-sinking.md`を参照)は、`Compiler.RC2.Opts.Loop`の直後に走る。そのため、効果はまったく同じダンプに現れる。`case`/`cmp`の直前にあって、片方のarmでしか読まれない`let`が、代わりにその1つのarmの*内側*へ移動する。もう片方のarmにあった、その`let`のための不要になった`drop [...]`は消える。これは、第8.6節のホイスティング(計算をループの*外*へ出す)の鏡像である。sinkingは、計算を、それを実際に必要とする分岐のarmの*内側*へ入れる。そのarmに実際に到達したときだけ実行されるので、ホイスティングの「呼び出しごとに無条件で1回」よりも、さらに実行回数が少なくなる。第8.5/8.6節とは違って、sinkingにはループがまったく不要である。`tests/Test22BranchSinking.idr`のダンプは、通常の再帰しない関数で、同じ形を示している。`tests/Test110Loop/LoopInvariantParam.idr`に吸収された、元の`Test21BoxedInvariantNotHoisted.idr`のケースの、`Sink`後のダンプでは、第8.6節が意図的に`loop [...]`の内側に残している`let v5 = ...`に対して、これが働いている。この束縛に対して、ホイスティングとsinkingは競合せず、補完し合う(`doc/branch-sinking.md`の「Sinking versus hoisting」の節を参照する)。
 
 ## 9. 具体例
 
@@ -270,7 +270,7 @@ def {rc2_mutualLoop:0}  (fun args=[v1, v2])
       ...
 ```
 
-`Main.isEvenM`/`Main.isOddM`は、それぞれ薄いラッパーになった。合成された`{rc2_mutualLoop:N}`関数への`call`が1つあるだけで、自分自身のタグ(`#0`/`#1`)と、実際の引数を渡している。マージされた関数自身が、そのタグで分岐する(`case v1 of 0 -> ...isEvenM自身の本体...; 1 -> ...isOddMの本体...`)。*メンバー間*の遷移(`isEvenM (S k) = isOddM k`)は、`continue loop [#1, v3]`にすぎない。タグを`1`に切り替えてループするだけで、同じメンバー内の遷移とまったく同じ扱いになる。これは、`TODO.md`の「Mutual tail recursion loop conversion」の節が述べているものの、具体的な形である。マージされた関数自身から見れば、自己でもメンバー間でも、すべての遷移が通常の自己末尾呼び出しである。そのため、`Compiler.RC2.MutualLoop`の直後に走る`Compiler.RC2.Loop`は、特別な場合分けなしにそれを変換できる。
+`Main.isEvenM`/`Main.isOddM`は、それぞれ薄いラッパーになった。合成された`{rc2_mutualLoop:N}`関数への`call`が1つあるだけで、自分自身のタグ(`#0`/`#1`)と、実際の引数を渡している。マージされた関数自身が、そのタグで分岐する(`case v1 of 0 -> ...isEvenM自身の本体...; 1 -> ...isOddMの本体...`)。*メンバー間*の遷移(`isEvenM (S k) = isOddM k`)は、`continue loop [#1, v3]`にすぎない。タグを`1`に切り替えてループするだけで、同じメンバー内の遷移とまったく同じ扱いになる。これは、`TODO.md`の「Mutual tail recursion loop conversion」の節が述べているものの、具体的な形である。マージされた関数自身から見れば、自己でもメンバー間でも、すべての遷移が通常の自己末尾呼び出しである。そのため、`Compiler.RC2.Opts.MutualLoop`の直後に走る`Compiler.RC2.Opts.Loop`は、特別な場合分けなしにそれを変換できる。
 
 ### 比較/分岐の融合(`Char`に対する`Prelude.EqOrd.==`)
 
@@ -302,7 +302,7 @@ def Prelude.EqOrd.==  (fun args=[v0, v1])
 
 ## 12. 機械的に確認する: `tools/rcexpr-lint`
 
-第6節の、すべての経路を手でたどる手法は有効だが、遅く、手作業では間違えやすい。同じ手法で見つけた`Compiler.RC2.Sink`のuse-after-freeは、実際のバグが特定されるまでに、ダンプのトレースに何時間もかかった。`tools/rcexpr-lint`は、「これはリークかuse-after-freeか」の確認を自動化する。`.rcexpr`ファイルをパースし(`Language.RCExpr.AST`/`Lexer`/`Parser`。`libs/rc2base`にある、この文法専用の独立したパーサーで、このツール以外でも再利用できる)、各`def`の本体を歩きながら、`Boxed`のローカル変数ごとに生きている参照の数を保持する。すでに0のものを読んだりdropしたりしたら、それを指摘する。
+第6節の、すべての経路を手でたどる手法は有効だが、遅く、手作業では間違えやすい。同じ手法で見つけた`Compiler.RC2.Opts.Sink`のuse-after-freeは、実際のバグが特定されるまでに、ダンプのトレースに何時間もかかった。`tools/rcexpr-lint`は、「これはリークかuse-after-freeか」の確認を自動化する。`.rcexpr`ファイルをパースし(`Language.RCExpr.AST`/`Lexer`/`Parser`。`libs/rc2base`にある、この文法専用の独立したパーサーで、このツール以外でも再利用できる)、各`def`の本体を歩きながら、`Boxed`のローカル変数ごとに生きている参照の数を保持する。すでに0のものを読んだりdropしたりしたら、それを指摘する。
 
 ```sh
 cd tools/rcexpr-lint && source ../../env.sh

@@ -1,7 +1,7 @@
 module Main
 
--- Measures Compiler.RC2.Loop's call-argument-based native-shadow
--- eligibility plus Compiler.RC2.DualABI's RLoopContinue native
+-- Measures Compiler.RC2.Opts.Loop's call-argument-based native-shadow
+-- eligibility plus Compiler.RC2.Opts.DualABI's RLoopContinue native
 -- promotion (rc2/doc/loop-conversion.md; see
 -- Test110Loop/LoopCallArgNativeShadow.idr, which absorbed the former
 -- Test58LoopContinueNativePromotion.idr):

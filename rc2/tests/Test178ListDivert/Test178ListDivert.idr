@@ -5,7 +5,7 @@ module Main
 
 -- `++`, `map`, `filter` and `mapMaybe` on lists: upstream's %transform rules make them
 -- two-pass functions over an intermediate list (`tailRecAppend`, `mapTR`, ...), which
--- Compiler.RC2.ListDivert replaces by naive definitions that TRMC turns into one loop
+-- Compiler.RC2.Opts.ListDivert replaces by naive definitions that TRMC turns into one loop
 -- (rc2/doc/list-divert.md) when `--directive listdivert` is given. check.sh builds that
 -- variant and looks for the upstream helpers in its IR and for the filled holes of the
 -- loops; its output is the same as this default build's.

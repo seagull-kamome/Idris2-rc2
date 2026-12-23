@@ -1,6 +1,6 @@
 module Main
 
--- Measures Compiler.RC2.DualABI's call-argument promotion (rc2/doc/
+-- Measures Compiler.RC2.Opts.DualABI's call-argument promotion (rc2/doc/
 -- dual-abi.md; see Test13NativeArgChain.idr, which absorbed the former
 -- Test56NativeCallArgChain.idr): an RLet-bound worker call's result
 -- that's consumed only as *another* worker's own native argument used

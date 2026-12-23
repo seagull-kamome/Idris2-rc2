@@ -2,7 +2,7 @@ module Test118FFI.WideDualABIWorker
 
 import Data.IORef
 
--- Regression test for Compiler.RC2.DualABI's own dual-ABI worker
+-- Regression test for Compiler.RC2.Opts.DualABI's own dual-ABI worker
 -- synthesis with MORE than Compiler.RC2.Emit.MaxExtractFunArgs (8)
 -- top-level parameters. Mirrors a real bug report: an externally-
 -- sourced package had a lambda-lifted internal helper with 9+
@@ -32,7 +32,7 @@ import Data.IORef
 -- past the bound (the array-taking IDRIS2RC2_FUNSTAR). check.sh tests the
 -- two declarations.
 --
--- And Compiler.RC2.DualABI's Stage 3c (FFI worker synthesis,
+-- And Compiler.RC2.Opts.DualABI's Stage 3c (FFI worker synthesis,
 -- `ffiWorkerTable`) with MORE than the old
 -- `Compiler.RC2.EmitUtil.MaxExtractFunArgs` (20) parameters on a
 -- `%foreign` declaration itself (formerly a separate

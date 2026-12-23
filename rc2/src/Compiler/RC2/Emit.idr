@@ -1,7 +1,7 @@
 ||| RCExp -> C. Mostly mechanical: every ownership decision (dup/drop/free,
 ||| and what to drop and when), every native-vs-boxed representation
 ||| decision, and the constructor-reuse-in-place decision were already made
-||| by Compiler.RC2.RC/Compiler.RC2.Reuse and are baked into the tree as
+||| by Compiler.RC2.RC/Compiler.RC2.Opts.Reuse and are baked into the tree as
 ||| data (explicit RDup/RDrop/RFree nodes, RLet's Rep field, RCon's
 ||| reuseFrom, RReuseOffer, RReleaseReuse). This module never
 ||| (re)analyses any of those; it just maintains a small incrementally-built
@@ -48,11 +48,11 @@
 module Compiler.RC2.Emit
 
 import Compiler.RC2.RCExp
-import Compiler.RC2.DeadCode
-import Compiler.RC2.Pending
+import Compiler.RC2.Opts.DeadCode
+import Compiler.RC2.Opts.Pending
 import Compiler.RC2.Types
 import Compiler.RC2.Stage
-import Compiler.RC2.TargetOs
+import Compiler.RC2.Opts.TargetOs
 
 import Compiler.CompileExpr
 import Compiler.Generated
@@ -190,7 +190,7 @@ mutual
     ||| A `let` that only projects a field out of a single-alt case goes
     ||| through `emitFieldProjection` instead.
     |||
-    ||| A store bound to `deadId` (`Compiler.RC2.DeadVars`: nothing reads its
+    ||| A store bound to `deadId` (`Compiler.RC2.Opts.DeadVars`: nothing reads its
     ||| result) is only its statement, without a `var_0 = NULL`.
     declareLet : EmitDeps (FC -> LocalId -> Rep -> RCExp -> Core ())
     declareLet fc var rep value = do
@@ -261,7 +261,7 @@ mutual
     ||| temporary first (a plain simultaneous-assignment safeguard
     ||| against aliasing, e.g. `f x y = f y x` -- nothing here is an
     ||| ownership decision, `annotate` (Phase 2) already decided every
-    ||| argument's dup/move before Compiler.RC2.Loop ever ran, see
+    ||| argument's dup/move before Compiler.RC2.Opts.Loop ever ran, see
     ||| `RLoopContinue`'s own doc comment), reassign each loop param
     ||| variable from its own temporary -- boxed or native, per that
     ||| param's own `Rep` (`LoopParams`'s own top-of-stack entry) --
@@ -356,7 +356,7 @@ mutual
 
     ||| As `declareNative`, but for a `SinkReturn (RNative ty)`/
     ||| `SinkReturn (RInlineNative ty)` tail position instead of an
-    ||| `RLet` -- `Compiler.RC2.DualABI`'s own Stage 3b, see `Sink`'s own
+    ||| `RLet` -- `Compiler.RC2.Opts.DualABI`'s own Stage 3b, see `Sink`'s own
     ||| doc comment. A `return` has no statement position *after* it for
     ||| a pending Boxed-operand drop to land in, unlike `declareNative`'s
     ||| `RLet` -- see `rc2/doc/dual-abi.md`'s "no statement position
@@ -485,7 +485,7 @@ mutual
 
     ||| A case branch (or default): emit the drops RC.idr's `annotate`
     ||| already decided on (the peeled leading RDrop), then the body
-    ||| itself (an `RReuseOffer`, if Compiler.RC2.Reuse left one on this
+    ||| itself (an `RReuseOffer`, if Compiler.RC2.Opts.Reuse left one on this
     ||| alt, is just part of that body -- `emitInto`'s own peeling
     ||| chain lowers it mechanically like any other wrapper, nothing
     ||| special-cased here). Mirrors RC2/RefC's `concaseBody`.
@@ -494,7 +494,7 @@ mutual
     ||| fields (read straight out of the scrutinee's own storage,
     ||| `sc->args[k]` -- plain pointer aliasing, not independently
     ||| reference-counted) that survive past this branch already carry
-    ||| their own explicit leading `RDup` here -- `Compiler.RC2.Reuse`'s
+    ||| their own explicit leading `RDup` here -- `Compiler.RC2.Opts.Reuse`'s
     ||| own `resolveAlt` precomputes this (its own `else` branch for an
     ||| ordinary matched alt, `dupOnShared` for a reuse-eligible one),
     ||| the same "destructured via aliasing" rule either way, so this
@@ -520,7 +520,7 @@ mutual
     ||| shared by every alt `emitConCaseInto`/`emitAltChain` render,
     ||| whether or not this particular alt ended up needing its own
     ||| condition check (the destructuring itself doesn't depend on
-    ||| that). A field `Compiler.RC2.DeadVars` blanked to `deadId` (`0`, never a
+    ||| that). A field `Compiler.RC2.Opts.DeadVars` blanked to `deadId` (`0`, never a
     ||| genuine variable id -- see that module's own doc comment) gets
     ||| no declaration at all: nothing anywhere in `body` could
     ||| possibly reference it, that's exactly what earned it the `0` in
@@ -639,7 +639,7 @@ mutual
         resolvedSink <- resolveSink fc sink
         let defaultAction = map (\body => branchBody resolvedSink body tailPosition) def
         -- `sc` is Boxed in every case Phase 1/2 ever produce on their
-        -- own -- but Compiler.RC2.Loop's own native-shadow promotion
+        -- own -- but Compiler.RC2.Opts.Loop's own native-shadow promotion
         -- (see its `applyLoop`) can redirect a loop param's *every*
         -- read, including here, to a fresh `RNative` shadow (a loop-
         -- carried numeric value pattern-matched against literal
@@ -744,7 +744,7 @@ mutual
            then update RepMap (insert paramId RBoxed)
            else declareLet fc paramId RBoxed (RV fc initVal)
     -- The enclosing worker's own `NULL`-typed parameter
-    -- (`Compiler.RC2.NullParams`) is already declared under this name, as
+    -- (`Compiler.RC2.Opts.NullParams`) is already declared under this name, as
     -- the same type: nothing to declare.
     declareLoopParam inPrologueDrop fc paramId rep@(RNative ty) initVal = do
         declared <- repOfLocal (RCLoc paramId)
@@ -761,7 +761,7 @@ mutual
                else emit fc "\{tyCType ty} \{idName paramId} = \{valStr};"
             removeVars pending
     -- A loop param is read again every iteration, so it never has the
-    -- single-use shape `RInlineNative` requires -- Compiler.RC2.Loop
+    -- single-use shape `RInlineNative` requires -- Compiler.RC2.Opts.Loop
     -- never actually constructs this case -- kept total (falling back
     -- to a plain native declaration) rather than assumed unreachable.
     declareLoopParam inPrologueDrop fc paramId (RInlineNative ty) initVal =
@@ -833,7 +833,7 @@ mutual
     ||| Native ty -- an `RLet`'s own tail is always an `ROp`/`RPrimVal`
     ||| here (Phase 1's own ANF normalisation guarantees it); a bare
     ||| `RV` is reachable too, but only via `emitInto`'s own native-
-    ||| `SinkReturn` dispatch (`Compiler.RC2.DualABI`'s own Stage 3b),
+    ||| `SinkReturn` dispatch (`Compiler.RC2.Opts.DualABI`'s own Stage 3b),
     ||| never via an `RLet`.
     -- Returns the native C expression for `e` together with any Boxed
     -- locals `e`'s own tail op reads but doesn't own a further use of --
@@ -849,7 +849,7 @@ mutual
     -- A bare local read. (declareNative/
     -- inlineNative's own RLet callers only ever see an ROp/RPrimVal
     -- tail here, since Phase 1's own ANF normalisation binds every
-    -- non-trivial operand to its own let). Compiler.RC2.DualABI's own
+    -- non-trivial operand to its own let). Compiler.RC2.Opts.DualABI's own
     -- native-return tail-value walk (`tailValueReps`) can genuinely
     -- find a bare `RV` at a real tail position instead -- e.g. a
     -- parameter, or an already-native intermediate, returned unchanged
@@ -858,7 +858,7 @@ mutual
     -- `tailValueReps`'s own seeding), so there's nothing Boxed being
     -- read at all, unlike the ROp case below.
     emitNativeValue ty (RV fc v) = rcVarToNativeC ty v
-    -- A direct worker call whose own result Compiler.RC2.DualABI's own
+    -- A direct worker call whose own result Compiler.RC2.Opts.DualABI's own
     -- Stage 4 promoted an enclosing RLet's Rep to match (see
     -- `applyCallSiteRewriteBody`'s own doc comment: "does the rest of
     -- this let's own scope read the call's result natively, skip the
@@ -890,7 +890,7 @@ mutual
              RRet _ _ => retUnsupported "emitNativeValue"
              _ => pure (call, map idName postDrop ++ concatMap snd argsWithPending)
     -- A direct, self-contained call to a %foreign declaration's own
-    -- raw C function (`RAppFFIInline`, `Compiler.RC2.DualABI`'s own
+    -- raw C function (`RAppFFIInline`, `Compiler.RC2.Opts.DualABI`'s own
     -- Stage 5), reached here whenever an enclosing `RLet`'s own Rep
     -- was promoted to match this call's own implied native return --
     -- see the `RAppNameRep` case just above for the identical
@@ -1106,7 +1106,7 @@ emitRC sink (RCon fc n coninfo tag args reuseFrom) _ = do
                              ++ ", "  ++ maybe "-1" show tag  ++ ");"
 
             emit fc " // constructor \{show n}"
-            -- `reuseFrom` (Compiler.RC2.Reuse) already decided
+            -- `reuseFrom` (Compiler.RC2.Opts.Reuse) already decided
             -- whether this construction may claim an offered
             -- scrutinee's storage -- just lower it: reference the
             -- same deterministically-named reservation variable its
@@ -1156,7 +1156,7 @@ emitRC sink (ROp fc _ op args postDrop) _ = do
     -- `postDrop`: see emitRC's own doc comment. Separately, any
     -- ephemeral box `boxOpArgParts` had to fabricate for a Native operand,
     -- and any InlineMap'd pending drop it returns, is dropped too --
-    -- `annotate` runs before `Compiler.RC2.Loop`'s native-shadow
+    -- `annotate` runs before `Compiler.RC2.Opts.Loop`'s native-shadow
     -- promotion ever decides a local is Native, so it can't have
     -- known about these.
     --
@@ -1330,7 +1330,7 @@ fnSignature n args retRep isWorker = do
     let useVarArglist = not isWorker && nargs > MaxExtractFunArgs
     -- `static`: a `MutualLoop`-merged dispatcher's own name
     -- (`MN mutualLoopTag i`, `isMutualLoopMerged`) numbers `i` from
-    -- a fresh-per-compile counter (`Compiler.RC2.MutualLoop`'s own
+    -- a fresh-per-compile counter (`Compiler.RC2.Opts.MutualLoop`'s own
     -- `FreshId`) -- unique across the whole compile in whole-program
     -- mode (one shared counter), but *not* across separate per-module
     -- incremental compiles, each starting its own counter at 0 again
@@ -1366,10 +1366,10 @@ createCFunctions : {auto c : Ref Ctxt Defs}
                 -> Core ()
 createCFunctions n (MkRCFun args retRep isWorker body) = do
     -- `args`/`retRep` are dual-ABI groundwork (see RCExp.idr's own doc
-    -- comment on MkRCFun, and Compiler.RC2.DualABI's own module note).
+    -- comment on MkRCFun, and Compiler.RC2.Opts.DualABI's own module note).
     -- Both can hold `RNative`/`RInlineNative` entries (a
     -- dual-ABI worker's own eligible parameters/return,
-    -- Compiler.RC2.DualABI's own Stage 3a+3b), so both this function's
+    -- Compiler.RC2.Opts.DualABI's own Stage 3a+3b), so both this function's
     -- own C declaration (its return type here, each parameter's own
     -- type just below) and RepMap registration (so *reads* within
     -- `body` render correctly -- rcVarToNativeC/rcVarToBoxedC are

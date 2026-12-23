@@ -3,7 +3,7 @@ module Test114Inline.FunDedup
 -- Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
 -- Licensed under the BSD 3-Clause License.
 
--- Compiler.RC2.FunDedup (rc2/doc/fun-dedup.md): functions whose bodies
+-- Compiler.RC2.Opts.FunDedup (rc2/doc/fun-dedup.md): functions whose bodies
 -- are equal up to the numbering of their locals become one. The two
 -- loops below differ only in their names (and each calls itself, which
 -- must not make them different); the two wrappers around them are equal
