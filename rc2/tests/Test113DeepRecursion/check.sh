@@ -7,17 +7,26 @@ name="$2"
 pass() { echo "PASS  $name ($1)"; }
 fail() { echo "FAIL  $name ($1)"; }
 
-# TrmcHoles and TrmcMutual (rc2/doc/trmc.md, "Several hole indexes"):
-# `alternate` fills field 1 of `A` and field 0 of `B`, so it fills
-# `last . hk`, an index read at run time, not one constant index per
-# branch of a `case` on `hk`. Inlining moves `alternate`'s loop into
-# `main`, so this counts over the whole dump.
+# The hole reference (rc2/doc/trmc.md, "The hole is an address"): every
+# `fill` stores through a native `Int`, so no hole is `dup`ed or `drop`ped.
+# TrmcHoles' `alternate` has holes at field 1 of `A` and field 0 of `B`,
+# both reached through the same fill. Inlining moves its loop into `main`,
+# so this looks at the whole dump.
 dump="$TMP/${name}_rc2.rcexpr"
-varFills="$(grep -cE '^ *fill v[0-9]+ \. v[0-9]+ =' "$dump" || true)"
-if [ "$varFills" -ge 1 ]; then
-    pass "TrmcHoles: $varFills fill(s) at a run-time index"
+boxedHoles="$(awk '
+    { s = $0; while (match(s, /v[0-9]+:Native Int"/)) { native[substr(s, RSTART, index(substr(s, RSTART), ":") - 1)] = 1; s = substr(s, RSTART + RLENGTH) } }
+    /^ *fill v[0-9]+ = / { fills++; hole[fills] = $2 }
+    END { for (i = 1; i <= fills; i++) if (!(hole[i] in native)) bad++; print bad + 0 "/" fills + 0 }
+' "$dump")"
+case "$boxedHoles" in
+    0/0) fail "TRMC: no fill in $dump" ;;
+    0/*) pass "TRMC: ${boxedHoles#0/} fill(s), every hole a native address" ;;
+    *) fail "TRMC: $boxedHoles fill(s) through a Boxed hole in $dump" ;;
+esac
+if grep -qE '^ *hole v[0-9]+ \. 0$' "$dump" && grep -qE '^ *hole v[0-9]+ \. 1$' "$dump"; then
+    pass "TrmcHoles: holes at fields 0 and 1"
 else
-    fail "TrmcHoles: no fill at a run-time index (want >= 1) in $dump"
+    fail "TrmcHoles: want holes at both field 0 and field 1 in $dump"
 fi
 
 # A fill returns unit, C `NULL`, which annotate does not count

@@ -327,7 +327,7 @@ earlyInlineRounds strict directives roots defs0 = do
 ||| names are not literals, is dropped earlier, by `normalizeProgram`.)
 toRCDefs : {auto c : Ref Ctxt Defs} -> {auto v : Ref VarId Int} -> Maybe Strict -> List String -> (incremental : Bool) -> (roots : List Name)
         -> (thunks : SortedSet Name) -> List (Name, RCDef) -> Core (List (Name, RCDef))
-toRCDefs strict directives incremental roots thunks preFolded = do
+toRCDefs strict0 directives incremental roots thunks preFolded = do
     folded <- unlessOff [NoConstFold] directives preFolded $
         logTime 2 "rc2: ConstFold (whole-program fixpoint)" $ foldConstProgram (not (stageOff NoKnownCon directives)) preFolded
     -- doc/constructor-escape-analysis.md's "Rewrite B": after ConstFold,
@@ -359,7 +359,7 @@ toRCDefs strict directives incremental roots thunks preFolded = do
     -- this early. The splices are refolded and re-pushed here; the later
     -- LateInline stage handles whatever is left.
     earlyInlined <- unlessOff [NoEarlyInline, NoLateInline, NoConstFold] directives dictSpecialized $
-        logTime 2 "rc2: Early inline" $ earlyInlineRounds strict directives roots dictSpecialized
+        logTime 2 "rc2: Early inline" $ earlyInlineRounds strict0 directives roots dictSpecialized
     -- doc/caf-memoization.md: right after ConstFold (and the
     -- specialization pass above, whose own clones are never 0-arg CAFs
     -- regardless) and strictly before Phase 2 (toRCDefPostFold's own
@@ -375,8 +375,9 @@ toRCDefs strict directives incremental roots thunks preFolded = do
     lazyFolded <- logTime 2 "rc2: Lazy fold" $ pure $ map (\(n, d) => (n, foldSingleForceDef d)) cmpMerged
     reraised <- unlessOff [NoArityRaise] directives lazyFolded $
         logTime 2 "rc2: Arity raise (after early inline)" $ applyArityRaise lazyFolded
-    trmced <- unlessOff [NoTrmc] directives reraised $ logTime 2 "rc2: TRMC" $ applyTrmc reraised
-    ctxed <- unlessOff [NoCtx] directives trmced $ logTime 2 "rc2: Closure contexts" $ applyClosureCtx trmced
+    (trmced, trmcHoles) <- unlessOff [NoTrmc] directives (reraised, []) $ logTime 2 "rc2: TRMC" $ applyTrmc reraised
+    (ctxed, ctxHoles) <- unlessOff [NoCtx] directives (trmced, []) $ logTime 2 "rc2: Closure contexts" $ applyClosureCtx trmced
+    let strict = showNatives (TPrim IntType) (trmcHoles ++ ctxHoles) strict0
     memoized0 <- logTime 2 "rc2: CAF memoization" $ pure (insertMemoize thunks ctxed)
     -- doc/shared-subtrees.md: FunDedup's merge first, unless it is off.
     memoized <- if stageOff NoShareSubtrees directives || incremental then pure memoized0

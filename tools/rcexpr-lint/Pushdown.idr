@@ -80,7 +80,8 @@ own (ROpNode _ o as pd) = if consumingOp o then { consumes := as } noOwn else Mk
 own (RExtPrimNode _ _ as pd) = MkOwn [] as pd []
 own (RStructGetNode s _ pd) = MkOwn [] [s] pd []
 own (RStructSetNode s _ v pd) = MkOwn [] [s, v] pd []
-own (RFillNode c _ v pd) = MkOwn [v] [c] pd []
+own (RHoleNode c _) = { reads := [c] } noOwn
+own (RFillNode h v pd) = MkOwn [v] [h] pd []
 own (RCmp _ as pd _ _) = MkOwn [] as pd []
 own (RConCaseNode s _ _) = { reads := [s] } noOwn
 own (RConstCaseNode s _ _) = { reads := [s] } noOwn
@@ -214,7 +215,8 @@ brief (ROpNode _ o as pd) = "op " ++ o ++ " " ++ showLs as ++ " postDrop=" ++ sh
 brief (RExtPrimNode _ o as pd) = "extprim " ++ o ++ " " ++ showLs as ++ " postDrop=" ++ showLs pd
 brief (RStructGetNode s f pd) = "structGet " ++ show s ++ " " ++ f ++ " postDrop=" ++ showLs pd
 brief (RStructSetNode s f v pd) = "structSet " ++ show s ++ " " ++ f ++ " " ++ show v ++ " postDrop=" ++ showLs pd
-brief (RFillNode c f v pd) = "fill " ++ show c ++ " " ++ f ++ " " ++ show v ++ " postDrop=" ++ showLs pd
+brief (RHoleNode c f) = "hole " ++ show c ++ " " ++ f
+brief (RFillNode h v pd) = "fill " ++ show h ++ " " ++ show v ++ " postDrop=" ++ showLs pd
 brief (RCmp o as pd _ _) = "cmp " ++ o ++ " " ++ showLs as ++ " postDrop=" ++ showLs pd ++ " ..."
 brief (RConCaseNode s _ _) = "case " ++ show s ++ " ..."
 brief (RConstCaseNode s _ _) = "case " ++ show s ++ " (const) ..."
@@ -449,7 +451,8 @@ valKind e = case e of
     other RErasedNode = "constant"
     other (RRetPackNode _ _ _) = "retpack"
     other (RStackConNode _ _ _) = "stackcon"
-    other (RFillNode _ _ _ _) = "fill"
+    other (RHoleNode _ _) = "hole"
+    other (RFillNode _ _ _) = "fill"
     other (RCallFFI _ _ _) = "ffi"
     other (RExtPrimNode _ _ _ _) = "extprim"
     other (RStructGetNode _ _ _) = "structGet"

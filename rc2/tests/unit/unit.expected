@@ -14,8 +14,8 @@ ROp: same
 RExtPrim: same
 RStructGet: same
 RStructSet: same
+RHole: same
 RFill: same
-RFill, constant index: same
 RCmpCase: same
 RConCase: same
 RConstCase: same
@@ -67,8 +67,8 @@ ROp: strip same, drop same, uses more
 RExtPrim: strip same, drop same, uses more
 RStructGet: strip same, drop same, uses more
 RStructSet: strip same, drop same, uses more
+RHole: strip same, drop same, uses same
 RFill: strip same, drop same, uses more
-RFill, constant index: strip same, drop same, uses more
 RCmpCase: strip same, drop same, uses more
 RConCase: strip same, drop same, uses same
 RConstCase: strip same, drop same, uses same

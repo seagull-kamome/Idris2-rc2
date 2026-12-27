@@ -83,6 +83,8 @@ markNativeOccurrences fid sid (RLet fc var rep value body) =
 markNativeOccurrences fid sid (RCmpCase fc op args postDrop t f) =
     RCmpCase fc op (map (\a => if a == RCLoc fid then RCLoc sid else a) args) postDrop
              (markNativeOccurrences fid sid t) (markNativeOccurrences fid sid f)
+markNativeOccurrences fid sid (RFill fc hole value postDrop) =
+    RFill fc (if hole == RCLoc fid then RCLoc sid else hole) value postDrop
 markNativeOccurrences fid sid (RDup fc v extra cont) = RDup fc v extra (markNativeOccurrences fid sid cont)
 markNativeOccurrences fid sid (RDrop fc vs cont) = RDrop fc vs (markNativeOccurrences fid sid cont)
 markNativeOccurrences fid sid (RFree fc v cont) = RFree fc v (markNativeOccurrences fid sid cont)
@@ -224,13 +226,11 @@ reannotateFieldOwnership fid owned (RStructSet fc structVar sf value postDrop) =
 -- Returning the pre-branch `owned` here would double-drop -- see
 -- `doc/con-alt-native.md`'s "Reusing the original Boxed field..."
 -- section, bug #2.
--- `value` is consumed like an `RCon` field; `cell` is only borrowed,
--- like `RStructSet`'s `structVar`.
-reannotateFieldOwnership fid owned (RFill fc cell k value postDrop) =
+-- `value` is consumed like an `RCon` field; `hole` is a native operand,
+-- which `markNativeOccurrences` has redirected, like an `RCmpCase`'s.
+reannotateFieldOwnership fid owned (RFill fc hole value postDrop) =
     let (nDups, owned1) = countDupsNeeded fid owned [value]
-        isCell = cell == RCLoc fid
-        postDrop' = postDrop ++ (if isCell && owned1 then [fid] else [])
-    in (if isCell then False else owned1, wrapNDups fc fid nDups (RFill fc cell k value postDrop'))
+    in (owned1, wrapNDups fc fid nDups (RFill fc hole value postDrop))
 reannotateFieldOwnership fid owned (RCmpCase fc op args postDrop t f) =
     -- markNativeOccurrences already redirected every native-context
     -- occurrence in `args` to the shadow id -- args is left untouched

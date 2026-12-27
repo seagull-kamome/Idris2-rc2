@@ -407,8 +407,9 @@ mutual
       let readAs = checkRead dn "structSet target" st sv ++ checkRead dn "structSet value" st value
           (st', dropAs) = doDrops dn "structSet postDrop" st postDrop
       in (st', readAs ++ dropAs)
-  walk dn st (RFillNode cell _ value postDrop) =
-      let readAs = checkRead dn "fill cell" st cell ++ checkRead dn "fill value" st value
+  walk dn st (RHoleNode cell _) = (st, checkRead dn "hole" st cell)
+  walk dn st (RFillNode hole value postDrop) =
+      let readAs = checkRead dn "fill hole" st hole ++ checkRead dn "fill value" st value
           (st', dropAs) = doDrops dn "fill postDrop" st postDrop
       in (st', readAs ++ dropAs)
   walk dn st (RCmp _ args postDrop whenTrue whenFalse) =

@@ -277,10 +277,10 @@ nullLets="$(awk '
     { s = $0; sub(/^ */, "", s) }
     s ~ /^\/\// || s ~ /^idris2rc2_drop[0-9]*\(/ { next }
     filled && s ~ /^IDRIS2RC2_Value \* var_[0-9]+ = \(\(IDRIS2RC2_Value \*\)NULL\);/ { bad++ }
-    { filled = (s ~ /^\(\(IDRIS2RC2_Constructor \*\)var_[0-9]+\)->args\[[0-9a-z_]+\] = /) }
+    { filled = (s ~ /^\*\(IDRIS2RC2_Value \*\*\)\(intptr_t\)var_[0-9]+ = /) }
     END { print bad + 0 }
 ' "$TMP/${name}_rc2.c")"
-fills="$(grep -cE '^ *\(\(IDRIS2RC2_Constructor \*\)var_[0-9]+\)->args\[[0-9a-z_]+\] = ' "$TMP/${name}_rc2.c" || true)"
+fills="$(grep -cE '^ *\*\(IDRIS2RC2_Value \*\*\)\(intptr_t\)var_[0-9]+ = ' "$TMP/${name}_rc2.c" || true)"
 if [ "$fills" -ge 1 ] && [ "$nullLets" = "0" ]; then
     pass "Dead stores -- $fills fill(s), none bound to a NULL nothing reads"
 else

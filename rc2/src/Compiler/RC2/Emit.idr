@@ -937,6 +937,9 @@ mutual
         -- *does* emit that statement can drop right after it.
         pure (nativeOpExpr op (map fst argsWithPending), map idName postDrop ++ concatMap snd (toList argsWithPending))
     emitNativeValue ty (RPrimVal fc c) = pure (nativeLitExpr c, [])
+    emitNativeValue ty (RHole fc cell field) = do
+        (cellC, pending) <- rcVarToBoxedC cell
+        pure ("(int64_t)(intptr_t)&((IDRIS2RC2_Constructor *)\{cellC})->args[\{show field}]", pending)
     -- RC.idr's own ANF-normalisation wraps any non-trivial operand (e.g. a
     -- literal) in a synthetic RLet before the "real" ROp/RPrimVal --
     -- declare it (native or boxed, whichever Compiler.RC2.Types decided)
@@ -1241,7 +1244,8 @@ emitRC sink e@(RStructSet fc _ _ _ _) _ = do
     emitStoreStmt e
     finalizeSink fc sink "((IDRIS2RC2_Value *)NULL)"
 
-emitRC sink e@(RFill fc _ _ _ _) _ = do
+emitRC sink (RHole fc _ _) _ = unreachableInEmitRC "RHole"
+emitRC sink e@(RFill fc _ _ _) _ = do
     emitStoreStmt e
     finalizeSink fc sink "((IDRIS2RC2_Value *)NULL)"
 
@@ -1286,15 +1290,12 @@ emitStoreStmt (RStructSet fc structVar (MkStructField sn _ fn ty _) value postDr
     removeVars $ map idName postDrop
     removeVars (p1 ++ p2)
 -- `value` moves into the hole; the hole held nothing to drop (doc/trmc.md).
-emitStoreStmt (RFill fc cell field value postDrop) = do
-    (cellC, p1) <- rcVarToBoxedC cell
+emitStoreStmt (RFill fc hole value postDrop) = do
+    (holeC, p1) <- rcVarToNativeC (TPrim IntType) hole
     (valC, p2) <- rcVarToBoxedC value
-    (fieldC, p3) <- case field of
-                         RCConst (I k) => pure (show k, the (List String) [])
-                         _ => rcVarToNativeC (TPrim IntType) field
-    emit fc $ "((IDRIS2RC2_Constructor *)\{cellC})->args[\{fieldC}] = \{valC};"
+    emit fc $ "*(IDRIS2RC2_Value **)(intptr_t)\{holeC} = \{valC};"
     removeVars $ map idName postDrop
-    removeVars (p1 ++ p2 ++ p3)
+    removeVars (p1 ++ p2)
 emitStoreStmt e = throw $ InternalError "[rc2] emitStoreStmt: not a store"
 
 addCommaToList : List String -> List String

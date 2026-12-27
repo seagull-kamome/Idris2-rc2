@@ -17,8 +17,10 @@ import Compiler.RC2.Util
 import Core.CompileExpr
 import Core.Context.Log
 
+import Data.DPair
 import Data.SortedMap
 import Data.SortedSet
+import Data.Vect
 
 %default covering
 
@@ -104,21 +106,22 @@ trmcTailCallees _ _ = []
 -- Rewriting
 
 ||| The locals of an accumulating twin: `res` is the chain's first cell and
-||| `last` the cell whose hole is open, both NULL until the first site has
-||| built a cell. `hk` holds that hole's field index when the group's sites
-||| use more than one.
+||| `last` the address of its open hole, both null until the first site has
+||| built a cell. `last` is a native `Int` that owns nothing: `res` keeps the
+||| whole chain alive.
 record Acc where
   constructor MkAcc
   res : LocalId
   last : LocalId
-  hk : Maybe LocalId
 
-||| `noChain` when `last` is NULL (no cell built yet), else `withChain`. A
-||| `case` on a constructor represented by NULL is rc2's NULL test for a
-||| value of any type (`Emit.Util.conAltCondExpr`), so no new node is needed.
+||| The `last` of a chain with no cell yet.
+noHole : RCLocal
+noHole = RCConst (I 0)
+
+||| `noChain` when no cell is built yet, else `withChain`.
 ifNoChain : FC -> LocalId -> (noChain, withChain : RCExp) -> RCExp
 ifNoChain fc last noChain withChain =
-  RConCase fc (RCLoc last) [MkRConAlt (NS (mkNamespace "_builtin") (UN (Basic "NIL"))) NIL Nothing [] noChain] (Just withChain)
+  RCmpCase fc (Element (EQ IntType) IsEQ) [RCLoc last, noHole] [] noChain withChain
 
 ||| `value` without its final expression (the call), its leading lets
 ||| kept in front of `rest`.
@@ -127,24 +130,14 @@ withoutFinal (RLet fc var rep value body) rest = RLet fc var rep value (withoutF
 withoutFinal _ rest = rest
 
 ||| `acc` maps every group member to its accumulating twin; `sites` are
-||| this member's sites into the group. `ks` are the group's distinct
-||| hole indexes; with more than one, every twin takes the current one
-||| as an extra argument.
-rewriteBody : {auto v : Ref VarId Int} -> SortedMap Name Name -> List Nat -> Sites -> Acc -> RCExp -> Core RCExp
-rewriteBody acc ks sites (MkAcc res last hk) = go
+||| this member's sites into the group.
+rewriteBody : {auto v : Ref VarId Int} -> SortedMap Name Name -> Sites -> Acc -> RCExp -> Core RCExp
+rewriteBody acc sites (MkAcc res last) = go
   where
-    -- With several hole indexes the index is `hk` itself, read at run time:
-    -- one fill, not one per index under a `case` on `hk`.
-    fill : FC -> LocalId -> Maybe LocalId -> RCLocal -> RCExp -> Core RCExp
-    fill fc last hk value rest = do
+    fill : FC -> RCLocal -> RCExp -> Core RCExp
+    fill fc value rest = do
         u <- freshVarId
-        let filled = case hk of
-                          Just h => RFill fc (RCLoc last) (RCLoc h) value []
-                          Nothing => RFill fc (RCLoc last) (RCConst (I (cast (fromMaybe 0 (head' ks))))) value []
-        pure $ RLet fc u RBoxed filled rest
-
-    holeArg : Nat -> List RCLocal
-    holeArg k = if length ks > 1 then [RCConst (I (cast k))] else []
+        pure $ RLet fc u RBoxed (RFill fc (RCLoc last) value []) rest
 
     siteOf : List RCLocal -> Maybe (Name, List RCLocal, Nat)
     siteOf args = case mapMaybe (\a => case a of
@@ -158,15 +151,15 @@ rewriteBody acc ks sites (MkAcc res last hk) = go
     finish : RCExp -> Core RCExp
     finish e = do
         r <- freshVarId
-        ifNoChain emptyFC last e . RLet emptyFC r RBoxed e <$> fill emptyFC last hk (RCLoc r) (RV emptyFC (RCLoc res))
+        ifNoChain emptyFC last e . RLet emptyFC r RBoxed e <$> fill emptyFC (RCLoc r) (RV emptyFC (RCLoc res))
 
     other : RCExp -> Core RCExp
     other e = case e of
         RAppName fc Nothing g as' => case lookup g acc of
-            Just g' => pure (RAppName fc Nothing g' (as' ++ [RCLoc res, RCLoc last] ++ map RCLoc (toList hk)))
+            Just g' => pure (RAppName fc Nothing g' (as' ++ [RCLoc res, RCLoc last]))
             Nothing => finish e
         RCrash _ _ => pure e
-        RV fc x => ifNoChain fc last e <$> fill fc last hk x (RV fc (RCLoc res))
+        RV fc x => ifNoChain fc last e <$> fill fc x (RV fc (RCLoc res))
         _ => finish e
 
     go : RCExp -> Core RCExp
@@ -191,13 +184,16 @@ rewriteBody acc ks sites (MkAcc res last hk) = go
                                         _ => a) args
                 cell = RCon fc n ci tag holed Nothing
             -- The first cell becomes the chain's `res`; later ones fill the
-            -- open hole. Only the new `res` is chosen by the `case`, so the
+            -- open hole. Only the new `res` is chosen by the test, so the
             -- call that continues stays one, not one per branch.
             res' <- freshVarId
-            withChain <- fill fc last hk (RCLoc c) (RV fc (RCLoc res))
+            hole <- freshVarId
+            withChain <- fill fc (RCLoc c) (RV fc (RCLoc res))
             pure $ RLet fc c RBoxed cell
+                 -- Before the test below, which consumes `c`.
+                 $ RLet fc hole (RNative (TPrim IntType)) (RHole fc (RCLoc c) k)
                  $ RLet fc res' RBoxed (ifNoChain fc last (RV fc (RCLoc c)) withChain)
-                 $ RAppName fc Nothing g' (as' ++ [RCLoc res', RCLoc c] ++ holeArg k)
+                 $ RAppName fc Nothing g' (as' ++ [RCLoc res', RCLoc hole])
     go e = other e
 
 -------------------------------------------------------------------------------
@@ -207,9 +203,11 @@ rewriteBody acc ks sites (MkAcc res last hk) = go
 ||| group with at least one site each get an accumulating twin
 ||| `MN "rc2_trmc_<f>"`; the twins tail-call each other, which Loop (one
 ||| member) or MutualLoop (several) turns into a loop. Everything else
-||| is left as is. See `rc2/doc/trmc.md`, "Phase 2 design".
+||| is left as is. Also returns the twins' `last` parameters, each a native
+||| `Int` by construction (`NativeUse.showNatives`). See `rc2/doc/trmc.md`,
+||| "Phase 2 design".
 export
-applyTrmc : {auto c : Ref Ctxt Defs} -> {auto v : Ref VarId Int} -> List (Name, RCDef) -> Core (List (Name, RCDef))
+applyTrmc : {auto c : Ref Ctxt Defs} -> {auto v : Ref VarId Int} -> List (Name, RCDef) -> Core (List (Name, RCDef), List LocalId)
 applyTrmc defs = do
     _ <- newRef FreshId 0
     -- Bound here, not in `where`: a `where` binding is re-evaluated at
@@ -237,13 +235,15 @@ applyTrmc defs = do
     multi <- logTime 3 "rc2: TRMC (SCC)" $ pure $ filter (\g => length g >= 2) (tarjanSCCs graph)
     let inMulti : SortedSet Name := fromList (foldr (++) [] multi)
     groups <- logTime 3 "rc2: TRMC (groups)" $ pure $ mapMaybe (group allSites) (multi ++ map (\n => [n]) (filter (\n => not (contains n inMulti)) (keys allSites)))
-    twins <- the (Core (List (SortedMap Name Name, List Nat, SortedMap Name Sites))) $
-                 traverse (\(members, ks, sites) => do
+    twins <- the (Core (List (SortedMap Name Name, SortedMap Name Sites))) $
+                 traverse (\(members, sites) => do
                               acc <- fromList <$> traverse (\m => (m,) <$> fresh existing m) members
-                              pure (acc, ks, sites)) groups
-    let byMember : SortedMap Name (SortedMap Name Name, List Nat, Sites) :=
-          fromList (concatMap (\(acc, ks, sites) => map (\(m, ss) => (m, (acc, ks, ss))) (SortedMap.toList sites)) twins)
-    logTime 3 "rc2: TRMC (rewrite)" $ foldr (++) [] <$> traverse (one byMember) defs
+                              pure (acc, sites)) groups
+    let byMember : SortedMap Name (SortedMap Name Name, Sites) :=
+          fromList (concatMap (\(acc, sites) => map (\(m, ss) => (m, (acc, ss))) (SortedMap.toList sites)) twins)
+    logTime 3 "rc2: TRMC (rewrite)" $ do
+        rs <- traverse (one byMember) defs
+        pure (foldr (++) [] (map fst rs), mapMaybe snd rs)
   where
     fresh : {auto r : Ref FreshId Int} -> SortedSet Name -> Name -> Core Name
     fresh existing n = do
@@ -251,31 +251,26 @@ applyTrmc defs = do
         let cand = MN ("rc2_trmc_" ++ cName n) i
         if contains cand existing then fresh existing n else pure cand
 
-    ||| A component's members, its sites into itself and their distinct
-    ||| hole indexes, if it has any site.
-    group : SortedMap Name Sites -> List Name -> Maybe (List Name, List Nat, SortedMap Name Sites)
+    ||| A component's members and its sites into itself, if it has any.
+    group : SortedMap Name Sites -> List Name -> Maybe (List Name, SortedMap Name Sites)
     group allSites members =
         let intoGroup : Sites -> Sites
             intoGroup ss = SortedMap.fromList (filter (\(_, (g, _, _)) => elem g members) (SortedMap.toList ss))
             own : List (Name, Sites)
             own = map (\m => (m, intoGroup (fromMaybe SortedMap.empty (lookup m allSites)))) members
-            ks : List Nat
-            ks = nub (foldr (++) [] (map (\(_, ss) => map (\(_, _, k) => k) (values ss)) own))
-        in if null ks then Nothing else Just (members, ks, SortedMap.fromList own)
+        in if all (null . snd) own then Nothing else Just (members, SortedMap.fromList own)
 
-    one : SortedMap Name (SortedMap Name Name, List Nat, Sites) -> (Name, RCDef) -> Core (List (Name, RCDef))
+    one : SortedMap Name (SortedMap Name Name, Sites) -> (Name, RCDef) -> Core (List (Name, RCDef), Maybe LocalId)
     one byMember (n, d@(MkRCFun args ret w body)) = case lookup n byMember of
-        Nothing => pure [(n, d)]
-        Just (acc, ks, sites) => do
+        Nothing => pure ([(n, d)], Nothing)
+        Just (acc, sites) => do
             let n' = fromMaybe n (lookup n acc)
             res <- freshVarId
             last <- freshVarId
-            hk <- if length ks > 1 then Just <$> freshVarId else pure Nothing
-            accBody <- rewriteBody acc ks sites (MkAcc res last hk) body
-            -- The entry only starts the twin with no chain (`res`, `last`
-            -- NULL), so the body exists once; LateInline splices the call.
-            let entry = RAppName emptyFC Nothing n' (map (RCLoc . fst) args ++ [RCNull, RCNull]
-                                                       ++ map (const (RCConst (I 0))) (toList hk))
-            pure [ (n, MkRCFun args ret w entry)
-                 , (n', MkRCFun (args ++ [(res, RBoxed), (last, RBoxed)] ++ map (, RBoxed) (toList hk)) RBoxed False accBody) ]
-    one _ nd = pure [nd]
+            accBody <- rewriteBody acc sites (MkAcc res last) body
+            -- The entry only starts the twin with no chain, so the body
+            -- exists once; LateInline splices the call.
+            let entry = RAppName emptyFC Nothing n' (map (RCLoc . fst) args ++ [RCNull, noHole])
+            pure ([ (n, MkRCFun args ret w entry)
+                  , (n', MkRCFun (args ++ [(res, RBoxed), (last, RBoxed)]) RBoxed False accBody) ], Just last)
+    one _ nd = pure ([nd], Nothing)

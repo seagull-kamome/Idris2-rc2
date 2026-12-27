@@ -1,7 +1,8 @@
 # Tail recursion modulo constructor (TRMC)
 
 Status: phases 1 to 3 implemented (2026-09-26 and 2026-09-27,
-`Compiler.RC2.Opts.Trmc`); phase 4 was measured, dropped or done elsewhere (see "Plan"). What
+`Compiler.RC2.Opts.Trmc`), phase 4's hole address too (2026-12-27); the
+rest of phase 4 was done elsewhere (see "Plan"). What
 remains is tracked in `TODO.md` ("tail recursion modulo constructor").
 Motivation is in `KNOWN-BUGS.md` ("deep non-tail recursion overflows
 the C stack").
@@ -43,33 +44,30 @@ For an eligible function `f`, the pass emits two functions.
 **`f#`** (`MN "rc2_trmc_<f>"`) is the accumulating version. Its
 parameters are `f`'s parameters plus two more, `res` and `last`:
 - `res` is the first cell of the chain, returned at the end.
-- `last` is the cell whose hole is still open.
+- `last` is the address of the hole that is still open, a native `Int`
+  ("The hole is an address" below).
 
-Both are ordinary owned `Boxed` locals, and both are NULL until the first
-site has built a cell ("no chain" below). `f#`'s body is `f`'s body with
+`res` is an ordinary owned `Boxed` local. Until the first site has built a
+cell, `res` is NULL and `last` is 0 ("no chain" below). `f#`'s body is `f`'s body with
 each tail rewritten:
 
 | Tail of `f` | Tail in `f#` |
 |---|---|
-| recursive site: `let v = call f as'; C [.., v, ..]` | `let c = C [.., NULL, ..]; let res' = (no chain: c; else fill last.k := c; res); call f# as' res' c` |
+| recursive site: `let v = call f as'; C [.., v, ..]` | `let c = C [.., NULL, ..]; let h = hole c.k; let res' = (no chain: c; else fill last = c; res); call f# as' res' h` |
 | plain self tail call `call f as'` | `call f# as' res last` |
-| any other tail `e` | no chain: `e`; else `let r = e; fill last.k := r; drop last; res` |
+| any other tail `e` | no chain: `e`; else `let r = e; fill last = r; res` |
 | `crash` | unchanged |
 
-Here `k` is the hole's field index, which is static per function.
+Here `k` is the hole's field index, which each site knows statically.
 
-"No chain" is a `case last of _builtin.NIL [nil] -> ...; _ -> ...`. An
-alt of a constructor represented by NULL is how rc2 tests a value for NULL
-whatever its type (`Emit.Util.conAltCondExpr` emits `NULL == last`), so the
-test needs no new node, and every pass already reads it right: a `[__]` is
-the NIL alt's value. At a site only `res'` is chosen by the `case`; the
-call that continues is written once.
+"No chain" is a `cmp EQ_Int [last, #0]`. At a site only `res'` is chosen by
+the test; the call that continues is written once.
 
 **`f`** keeps its name and signature, so no caller changes. Its body only
 starts the chain:
 
 ```
-call f# as [__] [__]
+call f# as [__] #0
 ```
 
 LateInline splices this one call into every caller, so `f`'s body exists
@@ -95,94 +93,91 @@ The benchmarks of `rc2/tests/bench` run as fast as before (`BenchListFuse`,
 which maps and filters a long list through TRMC loops, within 0.3%).
 
 After Loop conversion, `f#` is a loop over the original parameters plus
-`res` and `last`. Each iteration does one allocation (usually a
-`reuse=` of the dying input cell), one field store, and one extra
-refcount on the cell passed along as `last`.
+`res` and `last`, `last` a C `int64_t`. Each iteration does one allocation
+(usually a `reuse=` of the dying input cell) and one field store.
 
 ### Several hole indexes (phase 3)
 
-When the sites fill different field indexes, such as `Bind` and `App`
-in one term traversal, `f#` takes a third extra parameter, `hk`: the
-index of `last`'s hole. Each site passes its own index as a constant,
-and a fill takes `hk` as its index:
+The sites may fill different field indexes, such as `Bind` and `App` in one
+term traversal. Nothing in `f#` depends on it: each site takes the address of
+its own hole (`hole c . 0`, `hole c . 1`), and a fill stores through the
+address whatever field it is. Every constructor keeps its fields in `args`
+(`constructor-layout.md`).
 
-```
-let _ = fill last . hk = c; call f# as' res c #1
-```
-
-`RFill`'s index is an `RCLocal` with a proof (`IsFillIndex`) that it is
-an `Int` constant or a local: `fill last . 1` with one index,
-`fill last . hk` with several. Emit writes `args[k]` or `args[hk]`; every
-constructor keeps its fields in `args` (`constructor-layout.md`), so one
-store does for every index. A pass that rewrites locals takes the proof
-again with `mapFillIndex`. A function with a single index gets no `hk`,
-exactly as in phase 1. `hk` stays boxed, as TRMC runs after native
-inference; it is an immediate `Int`, so reading it is a shift.
-
-Until 2026-11-24 the fill was a `case` over `hk` with one constant
-`RFill` per index, and the code after it was copied into every branch.
-On `rc2-norepl` those copies were 1,371 `case`s, 38k IR lines, about two
-thirds of what TRMC added. With the index in `RFill`, the C went from
-106.9 MB to 104.8 MB.
+Before the hole was an address, `f#` took the index of `last`'s hole as a
+third extra parameter, `hk`, and until 2026-11-24 a fill was a `case` over it.
 
 ### Several recursive fields (phase 3)
 
 Of a site such as `Node (f l) x (f r)`, only the last-evaluated
 recursive call becomes the hole. The earlier ones stay ordinary calls
 to `f`; once LateInline has spliced the entry, they call `f#` with no
-chain (`call f# l [__] [__]`). They are not tail calls, so `f` and `f#`
+chain (`call f# l [__] #0`). They are not tail calls, so `f` and `f#`
 never form a cycle that MutualLoop would merge. A tree map therefore loops
 down its right spine and recurses only as deep as the tree's left
 branches.
 
-### Why `last` is an owned reference, not a raw hole address
+### The hole is an address
 
-A raw `Value **` hole would need a new non-refcounted `Rep`, which
-every pass that matches on `Rep` would have to learn. Keeping `last`
-as an ordinary owned `Boxed` reference leaves RC (`annotate`), Reuse,
-Loop, DualABI and DeadVars unchanged.
+`last` is the hole's address, held as a native `Int` (`int64_t`). It counts
+no reference, so it needs no `dup` or `drop`, and no new `Rep`: every pass
+already carries a native `Int`.
 
-The newest cell is held twice: once by the previous cell's field, and
-once by `last`. RC inserts the `dup` itself, because `c` is both
-consumed by `fill` and passed on as `last`. The old `last` is dropped
-at its final use, `fill`'s `postDrop`. So every cell ends with a
-refcount of 1.
+**It stays valid because `res` owns the chain.** `res` holds the first cell
+and each cell's hole field holds the next one, so the newest cell is alive as
+long as `res` is. `f#` gives `res` up only in the tail that returns it, after
+the last fill (and in `crash`, which does not return).
 
-The price is one increment and one decrement per element. A hole
-address would save those, and can come later (phase 4) if it shows up
-in benchmarks.
+**It is taken before the cell is consumed.** At a site, `let h = hole c . k`
+comes before the `fill` or the `res'` that takes `c`. After that `c` may not
+be named without a `dup`.
 
-## New IR node: `RFill`
+**Passes learn its type from the pass that made it.** TRMC runs after native
+inference, so the parameter is declared `Boxed`, and Loop and DualABI make it
+native as they do any parameter that is read natively. `last` has no read on
+some paths (a `filter` step that drops its element only passes it on), which
+the default mode would take as no evidence
+(`native-type-inference.md`, "The default: a use on every path"). `applyTrmc`
+therefore returns the `last` parameters, and `toRCDefs` adds them to the
+table of declared types (`NativeUse.showNatives`).
+
+A `Boxed` `last` is still correct, only slower: with `--directive noloop` it
+is a boxed `Int`.
+
+## The IR nodes: `RHole` and `RFill`
 
 ```
-RFill : FC -> (cell : RCLocal) -> (field : Nat) -> (value : RCLocal) -> (postDrop : List LocalId) -> RCExp
+RHole : FC -> (cell : RCLocal) -> (field : Nat) -> RCExp
+RFill : FC -> (hole : RCLocal) -> (value : RCLocal) -> (postDrop : List LocalId) -> RCExp
 ```
 
-It evaluates to Unit, like `RStructSet`, and is always `let`-bound:
-- It stores `value` into `cell`'s field `field` without dropping the
-  old content, which is the `NULL` hole.
+`RHole` (`hole v1 . 1` in the dump) is the address of a field, bound by a
+native `Int` `let`. It borrows `cell`, and has no `postDrop`: the pass that
+builds it always consumes `cell` afterwards. It is not an `ROp`, so Sink,
+which moves a pure op to where it is used, does not carry it past that
+consumption. Emit lowers it to
+`(int64_t)(intptr_t)&((IDRIS2RC2_Constructor *)cell)->args[field]`.
+
+`RFill` (`fill v2 = v3`) evaluates to Unit, like `RStructSet`, and is always
+`let`-bound:
+- It stores `value` at `hole` without dropping the old content, which is the
+  `NULL` hole.
 - It consumes `value`.
-- It only borrows `cell`: `postDrop` drops `cell` when this is its last
-  use, the same convention as `RStructSet`'s `postDrop`.
+- It reads `hole` as a native `Int`; `postDrop` names it only where it is
+  held `Boxed`.
 
-Emit lowers it to
-`((IDRIS2RC2_Constructor *)cell)->args[field] = value;`.
+Emit lowers it to `*(IDRIS2RC2_Value **)(intptr_t)hole = value;`.
 
-Every pass that knows `RStructSet` gets a matching `RFill` case. That
-is 12 files today (`grep -c RStructSet`). The cases that matter are:
+The cases that matter in the passes are:
 
-- **RC (`annotate`):** `cell`, and `field` when it is a local, are
-  borrowed operands with `postDrop`, and `value` is a consumed operand.
-  Every fold over the locals an expression reads counts `field`, and Loop
-  dups it as an invariant parameter like `cell`.
+- **RC (`annotate`):** `value` is a consumed operand, `hole` and `cell` are
+  borrowed.
 - **DeadVars/Sink:** `RFill` has an effect. It must never be removed
   as a dead `let`, never sunk into a branch, and never moved past
   another `RFill`.
-- **DualABI:** `value` and `cell` are always `Boxed`, so `RFill` is
-  never a native read. A local `field` is `Boxed` too, and Emit unboxes it.
-- **Pretty, and rc2base's AST/Parser/Lint:** a `fill` line. rc2base keeps
-  the index as text, so `rcexpr-lint` does not check a local index as a
-  read.
+- **NativeUse, Loop, ConAltNative, LateInline:** `hole` is a native read at
+  `Int`, like an operand of an `RCmpCase`.
+- **Pretty, and rc2base's AST/Parser/Lint:** the `hole` and `fill` lines.
 
 The hole itself is written as `RCNull` in the `RCon`'s argument list.
 That is safe because nothing after this pass projects fields out of a
@@ -239,9 +234,8 @@ A `notrmc` directive disables the pass, like every other stage.
   `f#`. That is 364 functions in idris2-lsp. Later passes can shrink
   `f` again: LateInline splices it, DeadCode drops an unused `f#`.
   Check idris2-lsp's build time and C size with `--timing 3`.
-- **Per-element work:** one loop iteration plus one store, one
-  increment and one decrement, instead of a C call, a return and a
-  frame. It should be faster as well as safe; verify with a benchmark.
+- **Per-element work:** one loop iteration plus one store, instead of a
+  C call, a return and a frame. It should be faster as well as safe; verify with a benchmark.
 - **Evaluation order:** see eligibility 4.
 - **`f#`'s result is not struct-returnable** (`res` is a parameter).
   `f` may lose struct return where its recursive tails used to be
@@ -258,11 +252,10 @@ A `notrmc` directive disables the pass, like every other stage.
    - Re-measure with the `scratchpad` `trmc` tool (sites left), the
      `sort` benchmark against Chez, and idris2-lsp's `--timing 3`.
 2. **Phase 2 (done):** mutual recursion. See "Phase 2 design" below.
-3. **Phase 3 (done):** differing field indexes (`hk`) and multi-field
+3. **Phase 3 (done):** differing field indexes and multi-field
    sites (rewrite the last-evaluated call).
-4. **Phase 4 (measured, not pursued):** an optional raw hole address,
-   if the refcount traffic on `last` shows up. It does not; see "Phase 4
-   measured, not pursued". Also constructor contexts (Koka's `ctx`) for
+4. **Phase 4 (done):** a raw hole address instead of an owned `last`; see
+   "Phase 4 results". Also constructor contexts (Koka's `ctx`) for
    difference lists, representing `zs . (y ::)` as `(res, last)`: done
    by `Compiler.RC2.Opts.ClosureCtx` (`closure-accumulator.md`).
 
@@ -308,27 +301,23 @@ Phase 2 makes it a set, a *group*:
    (`MutualLoop.tarjanSCCs`) with at least one site. A one-member group
    is exactly the phase 1 and 3 case.
 3. **Accumulators.** Every member `m` gets `m#`. Its parameters are
-   `m`'s own plus `res`, `last`, and `hk` if the group's sites use more
-   than one hole index. Every member takes the same extra parameters,
+   `m`'s own plus `res` and `last`. Every member takes the same extra parameters,
    including a member with no site of its own (`f` in the helper
    pattern), because the chain passes through it.
 4. **Bodies.** A member's `m#` body is `m` with each tail rewritten as
    in phase 1, where "`f`" now means any member:
    - a site calling member `g`:
-     `let c = C [.., NULL, ..]; fill last := c; call g# as' res c k`;
-   - a tail call to member `g`: `call g# as' res last hk`;
+     `let c = C [.., NULL, ..]; let h = hole c.k; fill last = c; call g# as' res h`;
+   - a tail call to member `g`: `call g# as' res last`;
    - any other tail: fill `last` with it and return `res`.
-
-   The fill takes `hk` as its index when the group has several (phase 3).
 5. **Entries.** Each `m` keeps its name and signature, and its body is
-   `call m# as [__] [__] #0` (`#0` for `hk` when the group has one), as in
-   phase 1.
+   `call m# as [__] #0`, as in phase 1.
 
 The `m#` functions now tail-call each other and nothing else in the
 group. MutualLoop runs after RC. It merges them into one function, as
 it does any mutual tail recursion, and Loop turns that into one loop.
-`hk`, `res` and `last` are ordinary parameters to MutualLoop's slot
-sharing; `hk` is read only as a fill's index.
+`res` and `last` are ordinary parameters to MutualLoop's slot sharing, and
+`last`, a native `Int` of every member, gets a slot of its own class.
 
 ### Why a group, not per-function rewriting
 
@@ -447,7 +436,7 @@ same tree, with only `Trmc.idr` differing):
 **Correctness.** `Test113DeepRecursion/TrmcMutual.idr` matches Chez's output and runs
 clean under valgrind. With `--directive notrmc` it overflows the C
 stack. In its dump, both pairs end up as one MutualLoop loop that
-dispatches on the member tag and on `hk`.
+dispatches on the member tag.
 
 **idris2-lsp** (same measurement as phases 1 and 3):
 
@@ -477,24 +466,24 @@ Tarjan and took 0.60s. The graph now leaves out self edges and
 functions without an edge to another function, since a one-member
 group needs no SCC.
 
-## Phase 4 measured, not pursued (2026-09-27)
+## Phase 4 results (2026-12-27)
 
-**A raw hole address instead of an owned `last`.** It would save one
-`dup` of each new cell and one `drop` of the previous one. The saving
-was measured without implementing it:
-- the generated C of a benchmark that maps and filters a 1M-element
-  list 50 times was edited by hand, deleting `last`'s `dup`s and
-  `drop`s in both TRMC loops (entry, each site, each finish);
-- the edited program ran clean under valgrind, with the same memory
-  still in use at exit as the original.
+**A raw hole address instead of an owned `last`** ("The hole is an address").
+It saves one `dup` of each new cell and one `drop` of the previous one. Best
+of 25 runs of loops that do little but rebuild a list (`x + 1` over
+`List Int`), gcc -O2:
 
-It ran in 27.33s instead of 27.39s (0.3%). Both counts touch a cell
-that was just written and is still in cache, so they are cheap. The
-cost of these loops lies elsewhere: Chez runs the same benchmark in
-7.4s. perf puts most of rc2's time on loading the input cells'
-refcounts (cache misses) and on atomic `dup`/`drop` of their fields,
-plus `malloc`: the input list is shared, so `map` cannot reuse its
-cells.
+| | owned `last` | address |
+|---|---|---|
+| 1,000 elements, input unique (cells reused) | 0.211s | 0.133s (-37%) |
+| 1M elements, input unique | 0.234s | 0.169s (-28%) |
+| 1,000 elements, input shared (cells allocated) | 0.271s | 0.232s (-14%) |
+
+The gain is a fixed cost per element, so it shrinks as the loop does more, or
+waits for memory. Phase 4 was first dropped (2026-09-27) on such a loop: a map
+and filter over a shared 1M-element list, where deleting the counts by hand
+saved 0.3%. The input cells it could not reuse, and the cache misses on them,
+hid it.
 
 **A hole under a `case` in a field** (`Node x (case m of .. Just (f
 e))`, left by inlining `Maybe`'s `map`) occurs 3 times in idris2-lsp.

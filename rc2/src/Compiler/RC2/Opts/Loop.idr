@@ -265,6 +265,8 @@ markInvariantNative p sid (RLet fc var rep value body) =
 markInvariantNative p sid (RCmpCase fc op args postDrop t f) =
     RCmpCase fc op (map (\a => if a == RCLoc p then RCLoc sid else a) args) postDrop
              (markInvariantNative p sid t) (markInvariantNative p sid f)
+markInvariantNative p sid (RFill fc hole value postDrop) =
+    RFill fc (if hole == RCLoc p then RCLoc sid else hole) value postDrop
 markInvariantNative p sid (RLoopContinue fc args postDrop) =
     RLoopContinue fc (map (\a => if a == RCLoc p then RCLoc sid else a) args) postDrop
 markInvariantNative p sid (RDup fc v extra cont) = RDup fc v extra (markInvariantNative p sid cont)
@@ -357,8 +359,9 @@ dupInvariantBoxed p (RForce fc lr v postDrop) =
     wrapInvariantDups fc p (countInvariantDups p [v]) (RForce fc lr v postDrop)
 dupInvariantBoxed p (RStructSet fc structVar sf value postDrop) =
     wrapInvariantDups fc p (countInvariantDups p [structVar, value]) (RStructSet fc structVar sf value postDrop)
-dupInvariantBoxed p (RFill fc cell field value postDrop) =
-    wrapInvariantDups fc p (countInvariantDups p [cell, field, value]) (RFill fc cell field value postDrop)
+-- `hole` is a native operand, redirected like an `RCmpCase`'s below.
+dupInvariantBoxed p (RFill fc hole value postDrop) =
+    wrapInvariantDups fc p (countInvariantDups p [value]) (RFill fc hole value postDrop)
 dupInvariantBoxed p (RCmpCase fc op args postDrop t f) =
     -- markInvariantNative already redirected every native-context
     -- occurrence in `args` to the shadow id -- args is left untouched

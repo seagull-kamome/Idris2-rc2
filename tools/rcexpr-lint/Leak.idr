@@ -353,7 +353,8 @@ scanExp sc (RExtPrimNode _ _ _ _) = sc
 scanExp sc (RForceNode _ _ _) = sc
 scanExp sc (RStructGetNode _ _ _) = sc
 scanExp sc (RStructSetNode _ _ _ _) = sc
-scanExp sc (RFillNode _ _ _ _) = sc
+scanExp sc (RHoleNode _ _) = sc
+scanExp sc (RFillNode _ _ _) = sc
 scanExp sc (RCmp op args pd t f) = scanExp (scanExp (noteUndischarged (hasUnboxedType op) args pd sc) t) f
 scanExp sc (RConCaseNode _ alts mDef) =
     let sc' = foldl (\s, a => scanExp s a.altBody) sc alts
@@ -434,7 +435,7 @@ leaf _ (Val _) st _ fs = MkRes (Just st) fs
 ||| A store into a hole or a C struct field, under the dups and lets of its
 ||| own operands: its value is unit, C `NULL`.
 storeValue : RCExp -> Bool
-storeValue (RFillNode _ _ _ _) = True
+storeValue (RFillNode _ _ _) = True
 storeValue (RStructSetNode _ _ _ _) = True
 storeValue (RDupNode _ _ b) = storeValue b
 storeValue (RDropNode _ b) = storeValue b
@@ -584,7 +585,8 @@ mutual
   walk env m st (RStructSetNode _ _ _ pd) =
       let (st', fs) = consumeAll env "structSet postDrop" ByDrop st pd
       in leaf env m st' "structSet" fs
-  walk env m st (RFillNode _ _ value pd) =
+  walk env m st (RHoleNode _ _) = leaf env m st "hole" []
+  walk env m st (RFillNode _ value pd) =
       let (st1, f1) = consumeAll env "fill value" (ByStore "constructor") st [value]
           (st2, f2) = consumeAll env "fill postDrop" ByDrop st1 pd
       in leaf env m st2 "fill" (f1 ++ f2)

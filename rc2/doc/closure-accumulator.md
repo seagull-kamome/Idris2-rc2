@@ -53,7 +53,7 @@ zs_n v = zs_(n-1) (y_n :: v) = ... = k (y_1 :: y_2 :: ... :: y_n :: v)
 So `zs_n` is `k` composed with the chain `y_1 :: ... :: y_n :: _`,
 which has a hole at the end. That chain is what TRMC builds:
 - `res` is the first cell;
-- `last` is the cell whose tail is the hole.
+- `last` is the address of the newest cell's tail, the hole.
 
 The operations become:
 - **Extending by `(y ::)`:** allocate `y :: NULL`, fill `last`'s hole
@@ -90,9 +90,9 @@ these:
 
 | Occurrence | In `f` (entry) | In `f#` |
 |---|---|---|
-| self call with `partial L [caps, c]` | `let cell = C [caps, NULL@k]; call f# [args', c, cell, cell]` | `let cell = C [caps, NULL@k]; fill last.k := cell; call f# [args', c, res, cell]` |
+| self call with `partial L [caps, c]` | `let cell = C [caps, NULL@k]; let h = hole cell.k; call f# [args', c, cell, h]` | `let cell = C [caps, NULL@k]; let h = hole cell.k; fill last = cell; call f# [args', c, res, h]` |
 | self call with `c` unchanged | unchanged | `call f# [args', c, res, last]` |
-| `apply c [v]` | unchanged | `fill last.k := v; apply c [res]` |
+| `apply c [v]` | unchanged | `fill last = v; apply c [res]` |
 
 The `fill` for an extension sits at the self call that passes the cell,
 not at the `let` that builds it. An arm that does not pass the cell
@@ -113,10 +113,11 @@ The dead `L` definitions drop out through DeadCode once no
 Everything reuses `trmc.md`'s argument:
 - Cells are fresh and reachable only from the chain until
   `apply c [res]` hands `res` to `k`.
-- `last` is an ordinary owned reference to the newest cell.
-- `RFill` consumes the value and borrows the cell.
+- `last` is an address and owns nothing. `res` keeps the chain alive up to
+  that point, and no hole is filled after it.
+- `RFill` consumes the value.
 
-RC places every dup and drop for `res`, `last`, the cells and `c`.
+RC places every dup and drop for `res`, the cells and `c`.
 
 `c` itself changes role. Before the rewrite it was consumed each step
 by the `partial L` capturing it. In `f#` it is passed along unchanged,
@@ -163,7 +164,7 @@ or have an effect. The order is unobservable.
 ## Cost and risk
 
 - **Code size:** each rewritten function exists twice, as with TRMC.
-- **Per step:** one cell, one store and a refcount pair on `last`,
+- **Per step:** one cell and one store,
   instead of one closure. `sort` also stops paying the n/2-deep chain
   of applications.
 - **Condition 3 is the delicate part.** A `c` applied twice on one path,

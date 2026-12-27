@@ -96,9 +96,9 @@ mutual
       RForce fc lr (f v) (mapIds f postDrop)
   mapLocalsRCExp f g (RStructSet fc structVar sf value postDrop) =
       RStructSet fc (f structVar) sf (f value) (mapIds f postDrop)
-  mapLocalsRCExp f g (RFill fc cell field @{ok} value postDrop) =
-      let Element field' ok' = mapFillIndex f field ok
-      in RFill fc (f cell) field' @{ok'} (f value) (mapIds f postDrop)
+  mapLocalsRCExp f g (RHole fc cell field) = RHole fc (f cell) field
+  mapLocalsRCExp f g (RFill fc hole value postDrop) =
+      RFill fc (f hole) (f value) (mapIds f postDrop)
   mapLocalsRCExp f g (RCmpCase fc op args postDrop whenTrue whenFalse) =
       RCmpCase fc op (map f args) (mapIds f postDrop) (mapLocalsRCExp f g whenTrue) (mapLocalsRCExp f g whenFalse)
   mapLocalsRCExp f g (RConCase {ne} fc sc alts mDef) =

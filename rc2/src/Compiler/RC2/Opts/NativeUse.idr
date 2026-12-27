@@ -148,6 +148,8 @@ nativeArgTypes p (RReuseOffer _ _ _ _ cont) = nativeArgTypes p cont
 nativeArgTypes p (RConCase _ _ alts mDef) =
     concat (map (\(MkRConAlt _ _ _ _ body) => nativeArgTypes p body) alts)
       `union` maybe empty (nativeArgTypes p) mDef
+-- A store's hole is an address, which Emit reads natively whatever binds it.
+nativeArgTypes p (RFill _ hole _ _) = if hole == RCLoc p then SortedSet.singleton IntType else empty
 -- The scrutinee position counts too: `Compiler.RC2.Emit`'s own
 -- `emitConstCaseInto` renders it per its own `Rep`, so dispatching on a
 -- native local needs no unboxing at all -- exactly the "countdown's own
@@ -223,6 +225,7 @@ nativeArgTypesFor tracked (RReuseOffer _ _ _ _ cont) = nativeArgTypesFor tracked
 nativeArgTypesFor tracked (RConCase _ _ alts mDef) =
     concatMaps (map (\(MkRConAlt _ _ _ _ body) => nativeArgTypesFor tracked body) alts)
       `unionMaps` maybe empty (nativeArgTypesFor tracked) mDef
+nativeArgTypesFor tracked (RFill _ hole _ _) = addTracked tracked hole IntType empty
 -- See `nativeArgTypes`'s own `RConstCase` case for why the scrutinee
 -- position counts.
 nativeArgTypesFor tracked (RConstCase _ sc alts mDef) =
@@ -256,6 +259,11 @@ record Strict where
   params : SortedMap LocalId (List NativeTy)
   returns : SortedMap Name (List NativeTy)
   cons : SortedMap Name (List (Maybe (List NativeTy)))
+
+||| `strict` with each of `ps`, parameters a pass made, shown to be a native `ty`.
+export
+showNatives : NativeTy -> List LocalId -> Maybe Strict -> Maybe Strict
+showNatives ty ps = map { params $= \m => foldl (\acc, p => insert p [ty] acc) m ps }
 
 ||| Whether the function `n`'s declared result lets it be held as `ty`: a shown result has to list it; one not
 ||| shown is refused when `closed`, and otherwise left to the producers (every tail a native value of `ty`,
@@ -314,6 +322,7 @@ opOperandTypes op args = maybe [] (\ty => map (, ty) (toList args)) (ownType op)
 typedReadsHere : RCExp -> List (RCLocal, PrimType)
 typedReadsHere (ROp _ _ op args _) = opOperandTypes op args
 typedReadsHere (RCmpCase _ op args _ _ _) = map (, cmpOpTy op) (toList args)
+typedReadsHere (RFill _ hole _ _) = [(hole, IntType)]
 typedReadsHere (RConstCase _ sc alts _) = concatMap (\(MkRConstAlt cs _) => mapMaybe (\c => map (sc,) (constTy c)) (forget cs)) alts
   where
     constTy : Constant -> Maybe PrimType

@@ -47,7 +47,8 @@ genuinelyUsedR (RExtPrim _ _ _ args _) = fromList args
 genuinelyUsedR (RStructGet _ structVar _ _) = singleton structVar
 genuinelyUsedR (RForce _ _ v _) = singleton v
 genuinelyUsedR (RStructSet _ structVar _ value _) = fromList [structVar, value]
-genuinelyUsedR (RFill _ cell field value _) = fromList [cell, field, value]
+genuinelyUsedR (RHole _ cell _) = singleton cell
+genuinelyUsedR (RFill _ hole value _) = fromList [hole, value]
 genuinelyUsedR (RCmpCase _ _ args _ t f) =
     union (fromList (toList args)) (union (genuinelyUsedR t) (genuinelyUsedR f))
 genuinelyUsedR (RConCase _ sc alts mDef) =

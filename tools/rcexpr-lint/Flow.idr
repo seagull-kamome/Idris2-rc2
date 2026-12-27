@@ -208,7 +208,8 @@ mutual
   val d rs w (RExtPrimNode _ _ args _) = (addRefs args w, Top)
   val d rs w (RStructGetNode _ _ _) = (w, Top)
   val d rs w (RStructSetNode _ _ _ _) = (w, Top)
-  val d rs w (RFillNode _ _ _ _) = (w, Top)
+  val d rs w (RHoleNode _ _) = (w, Top)
+  val d rs w (RFillNode _ _ _) = (w, Top)
   val d rs w (RCmp _ _ _ t f) =
       let (w1, a) = val d rs w t
           (w2, b) = val d rs w1 f

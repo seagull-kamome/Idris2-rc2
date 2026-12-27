@@ -167,6 +167,8 @@ always-populated field (`RDelay`/`RForce`'s own `lr`), not this one.
 | `case v0 of`<br>`  0 ->`<br>`    <body>`<br>`  _ ->`<br>`    <default>` | `RConstCase` | Dispatch on scrutinee `v0`'s *value* against literal constants (an integer switch, or a `String`/`Double` equality chain) rather than a constructor tag. |
 | `0`, `1:B8`, `"hi"`, `'x'` (bare) | `RPrimVal` | A literal value in its own right (as opposed to `#c`/`RCConst`, which is specifically an *operand* reference with no let/allocation -- `RPrimVal` is what a synthetic `let` binds when a literal *does* need its own boxed identity, e.g. staged into a file-scope constant). |
 | `erased` | `RErased` | A value Idris2's own multiplicity analysis proved is never inspected -- nothing to compute, nothing to represent. |
+| `hole v0 . 1` | `RHole` | The address of `v0`'s field 1, a hole that a later `fill` stores into, as a native `Int` (`v0` is borrowed). Only made by TRMC and `ClosureCtx`; see `doc/trmc.md`. |
+| `fill v1 = v2` | `RFill` | Stores `v2` (consumed) at the address `v1`; the old content is a hole and is not dropped. Its value is C `NULL`, which nothing reads. |
 | `crash "msg"` | `RCrash` | An unreachable path (e.g. a `case` Idris2 proved exhaustive some other way) or an explicit runtime panic. Lowers to `idris2rc2_crashC("msg")`, which prints `ERROR: msg` and exits. |
 | `dup v0`<br>`<body>` | `RDup` | Increment `v0`'s refcount ("add a reference"), then continue -- what a borrowed use lowers to. |
 | `drop [v0, v1]`<br>`<body>` | `RDrop` | Decrement each listed local's refcount (recursively freeing at zero), then continue. The single most common ownership-cleanup shape; `Compiler.RC2.RC`'s `annotate` wraps at most one of these around a branch's own entry. |

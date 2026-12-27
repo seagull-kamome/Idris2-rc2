@@ -154,9 +154,14 @@ def TestCleanJoinInLetValue  (fun args= ["v1:Boxed", "v2:Boxed"] ret= Boxed)
   v5
 
 def TestCleanFillUnit  (fun args= ["v1:Boxed", "v2:Boxed", "v3:Boxed"] ret= Boxed)
-  let v4 : Boxed =
-    fill v1 . 1 = v2 postDrop= []
-  let v5 : Boxed =
+  let v4 : Native Int =
+    hole v1 . 1
+  let v5 : Native Int =
+    hole v1 . 0
+  let v6 : Boxed =
+    fill v4 = v2 postDrop= []
+  let v7 : Boxed =
     dup v3
-    fill v1 . 0 = v3 postDrop= [v1]
+    fill v5 = v3 postDrop= []
+  drop [v1]
   v3

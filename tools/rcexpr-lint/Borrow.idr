@@ -222,7 +222,8 @@ indirect acc (RExtPrimNode _ _ args _) = localsRefs args acc
 indirect acc (RForceNode _ _ _) = acc
 indirect acc (RStructGetNode _ _ _) = acc
 indirect acc (RStructSetNode _ _ v _) = localRefs v acc
-indirect acc (RFillNode _ _ v _) = localRefs v acc
+indirect acc (RHoleNode _ _) = acc
+indirect acc (RFillNode _ v _) = localRefs v acc
 indirect acc (RCmp _ args _ t f) = indirect (indirect (localsRefs args acc) t) f
 indirect acc (RConCaseNode _ alts mDef) =
     let acc' = foldl (\a, alt => indirect a alt.altBody) acc alts

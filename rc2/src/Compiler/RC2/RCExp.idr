@@ -169,29 +169,6 @@ data IsAnyConstLocal : RCLocal -> Type where
      ItIsConstCon2    : IsAnyConstLocal (RCConstCon n ci t args)
      ItIsConstPartial2 : IsAnyConstLocal (RCConstPartial n missing caps)
 
-||| What `RFill` may take as the hole's index: an `Int` constant, or a local
-||| (doc/trmc.md). That the local holds an `Int` is the `Rep`'s business, which
-||| Emit reads it through.
-public export
-data IsFillIndex : RCLocal -> Type where
-     FixedIdx : IsFillIndex (RCConst (I k))
-     VarIdx   : IsFillIndex (RCLoc l)
-
-||| For a pass that rewrites `RFill`'s index: the proof again, if it still holds.
-export
-isFillIndex : (l : RCLocal) -> Maybe (IsFillIndex l)
-isFillIndex (RCConst (I _)) = Just FixedIdx
-isFillIndex (RCLoc _) = Just VarIdx
-isFillIndex _ = Nothing
-
-||| `f field` with its proof, or `field` itself when `f` maps it to something
-||| `RFill` cannot take.
-export
-mapFillIndex : (RCLocal -> RCLocal) -> (field : RCLocal) -> (0 _ : IsFillIndex field) -> Subset RCLocal IsFillIndex
-mapFillIndex f field ok = case isFillIndex (f field) of
-    Just ok' => Element (f field) ok'
-    Nothing => Element field ok
-
 export
 covering
 Eq RCLocal where
@@ -504,17 +481,19 @@ data RCExp : Type where
      ||| Write of one C struct field, evaluating to Unit. Same
      ||| reasoning as `RStructGet`.
      RStructSet : FC -> (structVar : RCLocal) -> StructField -> (value : RCLocal) -> (postDrop : List LocalId) -> RCExp
-     ||| Store `value` into field `field` of the constructor cell `cell`,
-     ||| evaluating to Unit: the hole a TRMC-built cell left open
-     ||| (`doc/trmc.md`). The old content is a hole and is not dropped;
-     ||| `value` is consumed; `cell` is only borrowed, so `postDrop` only
-     ||| ever means "drop `cell`", as for `RStructSet`. Only produced by
-     ||| `Compiler.RC2.Opts.Trmc`.
-     ||| `field` is the hole's index: a constant, or a local holding it when
-     ||| one TRMC twin fills holes at several (doc/trmc.md); `fieldOk` says
-     ||| which.
-     RFill : FC -> (cell : RCLocal) -> (field : RCLocal) -> {auto 0 fieldOk : IsFillIndex field}
-           -> (value : RCLocal) -> (postDrop : List LocalId) -> RCExp
+     ||| The address of field `field` of the constructor cell `cell`, as a
+     ||| native `Int`: the hole of a cell being built modulo constructor
+     ||| (`doc/trmc.md`). It holds no reference, so it is valid only while
+     ||| something else keeps the cell alive, which the chain's first cell
+     ||| does. `cell` is only borrowed and has no `postDrop`: whoever builds
+     ||| this node consumes `cell` after it.
+     RHole : FC -> (cell : RCLocal) -> (field : Nat) -> RCExp
+     ||| Store `value` at the address `hole` (an `RHole`'s), evaluating to
+     ||| Unit. The old content is a hole and is not dropped; `value` is
+     ||| consumed. `hole` is a native `Int`, so `postDrop` names it only
+     ||| where it is held Boxed, as for an `ROp`'s operand. Only produced by
+     ||| `Compiler.RC2.Opts.Trmc` and `Compiler.RC2.Opts.ClosureCtx`.
+     RFill : FC -> (hole : RCLocal) -> (value : RCLocal) -> (postDrop : List LocalId) -> RCExp
      ||| A comparison fused into a two-way branch with no Bool ever
      ||| materialised. Only produced by Phase 1's `tryFuseCompare` --
      ||| see `doc/native-type-inference.md`'s "Comparisons are a
@@ -775,7 +754,8 @@ nodeRefs (ROp _ _ _ args pd) = map (Operand,) (toList args) ++ map ((PostDrop,) 
 nodeRefs (RExtPrim _ _ _ args pd) = map (Operand,) args ++ map ((PostDrop,) . RCLoc) pd
 nodeRefs (RStructGet _ sv _ pd) = (Operand, sv) :: map ((PostDrop,) . RCLoc) pd
 nodeRefs (RStructSet _ sv _ val pd) = (Operand, sv) :: (Operand, val) :: map ((PostDrop,) . RCLoc) pd
-nodeRefs (RFill _ cell field val pd) = (Operand, cell) :: (Operand, field) :: (Operand, val) :: map ((PostDrop,) . RCLoc) pd
+nodeRefs (RHole _ cell _) = [(Operand, cell)]
+nodeRefs (RFill _ hole val pd) = (Operand, hole) :: (Operand, val) :: map ((PostDrop,) . RCLoc) pd
 nodeRefs (RCmpCase _ _ args pd _ _) = map (Operand,) (toList args) ++ map ((PostDrop,) . RCLoc) pd
 nodeRefs (RConCase _ sc _ _) = [(Operand, sc)]
 nodeRefs (RConstCase _ sc _ _) = [(Operand, sc)]
@@ -807,7 +787,7 @@ mapPostDrops f (ROp fc lazy op args pd) = ROp fc lazy op args (f pd)
 mapPostDrops f (RExtPrim fc lazy p args pd) = RExtPrim fc lazy p args (f pd)
 mapPostDrops f (RStructGet fc sv sf pd) = RStructGet fc sv sf (f pd)
 mapPostDrops f (RStructSet fc sv sf val pd) = RStructSet fc sv sf val (f pd)
-mapPostDrops f (RFill fc cell k val pd) = RFill fc cell k val (f pd)
+mapPostDrops f (RFill fc hole val pd) = RFill fc hole val (f pd)
 mapPostDrops f (RCmpCase fc op args pd t e) = RCmpCase fc op args (f pd) t e
 mapPostDrops f (RForce fc lr v pd) = RForce fc lr v (f pd)
 mapPostDrops f (RLoopContinue fc args pd) = RLoopContinue fc args (f pd)
@@ -820,6 +800,7 @@ mapPostDrops _ e@(RLet {}) = e
 mapPostDrops _ e@(RCon {}) = e
 mapPostDrops _ e@(RRetPack {}) = e
 mapPostDrops _ e@(RStackCon {}) = e
+mapPostDrops _ e@(RHole {}) = e
 mapPostDrops _ e@(RConCase {}) = e
 mapPostDrops _ e@(RConstCase {}) = e
 mapPostDrops _ e@(RPrimVal {}) = e
@@ -956,7 +937,8 @@ ownedUsedGo targets wanted st@(_, found) e =
     step (RExtPrim _ _ _ args _) = hits st args
     step (RStructGet _ structVar _ _) = hit st structVar
     step (RStructSet _ structVar _ value _) = hit (hit st structVar) value
-    step (RFill _ cell field value _) = hit (hit (hit st cell) field) value
+    step (RHole _ cell _) = hit st cell
+    step (RFill _ hole value _) = hit (hit st hole) value
     step (RLet _ _ _ value body) =
         ownedUsedGo targets wanted (ownedUsedGo targets wanted st value) body
     step (RCmpCase _ _ args _ t f) =
@@ -1154,7 +1136,8 @@ foldRCNamesR nf = go
     go (RExtPrim _ _ _ args postDrop) = ls args <+> ls (map RCLoc postDrop)
     go (RStructGet _ structVar _ postDrop) = l structVar <+> ls (map RCLoc postDrop)
     go (RStructSet _ structVar _ value postDrop) = l structVar <+> l value <+> ls (map RCLoc postDrop)
-    go (RFill _ cell field value postDrop) = l cell <+> l field <+> l value <+> ls (map RCLoc postDrop)
+    go (RHole _ cell _) = l cell
+    go (RFill _ hole value postDrop) = l hole <+> l value <+> ls (map RCLoc postDrop)
     go (RCmpCase _ _ args postDrop whenTrue whenFalse) =
         ls (toList args) <+> ls (map RCLoc postDrop) <+> go whenTrue <+> go whenFalse
     go (RConCase _ sc alts mDef) =

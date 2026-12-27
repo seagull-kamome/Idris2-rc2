@@ -347,8 +347,8 @@ field index and, of several recursive fields, the last-evaluated one.
   whose last field maps the arguments through a `mapAppend` clone that
   calls `substEnv` per head.
   Their depth is the term's, not a list's.
-- A raw hole address (phase 4) and holes under a `case` in a field were
-  measured and dropped: `trmc.md`, "Phase 4 measured, not pursued".
+- Holes under a `case` in a field were measured and dropped: `trmc.md`,
+  "Phase 4 results".
 
 ## Performance: closure-valued loop parameters, beyond difference lists
 

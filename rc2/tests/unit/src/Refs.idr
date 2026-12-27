@@ -41,7 +41,8 @@ oldDirectReads (ROp _ _ _ args pd) = toList args ++ map RCLoc pd
 oldDirectReads (RExtPrim _ _ _ args pd) = args ++ map RCLoc pd
 oldDirectReads (RStructGet _ sv _ pd) = sv :: map RCLoc pd
 oldDirectReads (RStructSet _ sv _ val pd) = sv :: val :: map RCLoc pd
-oldDirectReads (RFill _ cell field val pd) = cell :: field :: val :: map RCLoc pd
+oldDirectReads (RHole _ cell _) = [cell]
+oldDirectReads (RFill _ hole val pd) = hole :: val :: map RCLoc pd
 oldDirectReads (RCmpCase _ _ args pd _ _) = toList args ++ map RCLoc pd
 oldDirectReads (RConCase _ sc _ _) = [sc]
 oldDirectReads (RConstCase _ sc _ _) = [sc]
@@ -71,8 +72,9 @@ oldMentionedAcc acc (RExtPrim _ _ _ args postDrop) = insertAll args (insertAll (
 oldMentionedAcc acc (RStructGet _ structVar _ postDrop) = insert structVar (insertAll (map RCLoc postDrop) acc)
 oldMentionedAcc acc (RStructSet _ structVar _ value postDrop) =
     insert structVar (insert value (insertAll (map RCLoc postDrop) acc))
-oldMentionedAcc acc (RFill _ cell field value postDrop) =
-    insert cell (insert field (insert value (insertAll (map RCLoc postDrop) acc)))
+oldMentionedAcc acc (RHole _ cell _) = insert cell acc
+oldMentionedAcc acc (RFill _ hole value postDrop) =
+    insert hole (insert value (insertAll (map RCLoc postDrop) acc))
 oldMentionedAcc acc (RCmpCase _ _ args postDrop t f) =
     oldMentionedAcc (oldMentionedAcc (insertAll (toList args) (insertAll (map RCLoc postDrop) acc)) t) f
 oldMentionedAcc acc (RConCase _ sc alts mDef) =
@@ -120,7 +122,8 @@ oldFree (ROp _ _ _ args _) = fromList (toList args)
 oldFree (RExtPrim _ _ _ args _) = fromList args
 oldFree (RStructGet _ structVar _ _) = singleton structVar
 oldFree (RStructSet _ structVar _ value _) = fromList [structVar, value]
-oldFree (RFill _ cell field value _) = fromList [cell, field, value]
+oldFree (RHole _ cell _) = singleton cell
+oldFree (RFill _ hole value _) = fromList [hole, value]
 oldFree (RCmpCase _ _ args _ t f) =
     union (fromList (toList args)) (union (oldFree t) (oldFree f))
 oldFree (RConCase _ sc alts mDef) =
@@ -161,7 +164,8 @@ oldMentions l (ROp _ _ _ args _) = elem l (toList args)
 oldMentions l (RExtPrim _ _ _ args _) = elem l args
 oldMentions l (RStructGet _ structVar _ _) = structVar == l
 oldMentions l (RStructSet _ structVar _ value _) = structVar == l || value == l
-oldMentions l (RFill _ cell field value _) = cell == l || field == l || value == l
+oldMentions l (RHole _ cell _) = cell == l
+oldMentions l (RFill _ hole value _) = hole == l || value == l
 oldMentions l (RCmpCase _ _ args _ t f) =
     elem l (toList args) || oldMentions l t || oldMentions l f
 oldMentions l (RConCase _ sc alts mDef) =
@@ -196,7 +200,8 @@ oldCount l (ROp _ _ _ args _) = length (filter (== l) (toList args))
 oldCount l (RExtPrim _ _ _ args _) = length (filter (== l) args)
 oldCount l (RStructGet _ structVar _ _) = if structVar == l then 1 else 0
 oldCount l (RStructSet _ structVar _ value _) = length (filter (== l) [structVar, value])
-oldCount l (RFill _ cell field value _) = length (filter (== l) [cell, field, value])
+oldCount l (RHole _ cell _) = length (filter (== l) [cell])
+oldCount l (RFill _ hole value _) = length (filter (== l) [hole, value])
 oldCount l (RCmpCase _ _ args _ t f) =
     length (filter (== l) (toList args)) + oldCount l t + oldCount l f
 oldCount l (RConCase _ sc alts mDef) =
@@ -275,8 +280,8 @@ oldStrip ids (RForce fc lr v postDrop) =
     RForce fc lr v (filter (oldKeep ids) postDrop)
 oldStrip ids (RStructSet fc structVar sf value postDrop) =
     RStructSet fc structVar sf value (filter (oldKeep ids) postDrop)
-oldStrip ids (RFill fc cell k value postDrop) =
-    RFill fc cell k value (filter (oldKeep ids) postDrop)
+oldStrip ids (RFill fc hole value postDrop) =
+    RFill fc hole value (filter (oldKeep ids) postDrop)
 -- A worker call made before the promotion (struct return, doc/struct-return.md)
 -- already lists its Boxed arguments in `postDrop`.
 oldStrip ids (RAppNameRep {sameLen} fc n argReps retRep postDrop args) =
@@ -302,7 +307,7 @@ oldDrop f (RAppFFIInline fc ccs fargs ret pd args) = RAppFFIInline fc ccs fargs 
 oldDrop f (RStructGet fc sv sf pd) = RStructGet fc sv sf (filter (/= f) pd)
 oldDrop f (RForce fc lr v pd) = RForce fc lr v (filter (/= f) pd)
 oldDrop f (RStructSet fc sv sf val pd) = RStructSet fc sv sf val (filter (/= f) pd)
-oldDrop f (RFill fc cell k val pd) = RFill fc cell k val (filter (/= f) pd)
+oldDrop f (RFill fc hole val pd) = RFill fc hole val (filter (/= f) pd)
 oldDrop f (RCmpCase fc op args pd t e) =
     RCmpCase fc op args (filter (/= f) pd) (oldDrop f t) (oldDrop f e)
 oldDrop f (RLoopContinue fc args pd) = RLoopContinue fc args (filter (/= f) pd)
@@ -329,7 +334,8 @@ oldUses p e = existsInvariantUse e
     existsInvariantUse (RForce _ _ v _) = v == RCLoc p
     existsInvariantUse (RStructSet _ structVar _ value _) =
         structVar == RCLoc p || value == RCLoc p
-    existsInvariantUse (RFill _ cell field value _) = cell == RCLoc p || field == RCLoc p || value == RCLoc p
+    existsInvariantUse (RHole _ cell _) = cell == RCLoc p
+    existsInvariantUse (RFill _ hole value _) = hole == RCLoc p || value == RCLoc p
     existsInvariantUse (RCmpCase _ _ args _ t f) =
         any (== RCLoc p) (toList args) || existsInvariantUse t || existsInvariantUse f
     existsInvariantUse (RConCase _ sc alts mDef) =
@@ -393,8 +399,8 @@ corpus =
   , ("RExtPrim", RExtPrim EmptyFC Nothing f [l 10, l 11] [i 12])
   , ("RStructGet", RStructGet EmptyFC (l 10) field [i 11])
   , ("RStructSet", RStructSet EmptyFC (l 10) field (l 11) [i 12])
-  , ("RFill", RFill EmptyFC (l 10) (l 11) (l 12) [i 13])
-  , ("RFill, constant index", RFill EmptyFC (l 10) (RCConst (I 0)) (l 12) [i 13])
+  , ("RHole", RHole EmptyFC (l 10) 1)
+  , ("RFill", RFill EmptyFC (l 10) (l 11) [i 12])
   , ("RCmpCase", RCmpCase EmptyFC (Element (LT IntType) IsLT) [l 10, l 11] [i 12] (RV EmptyFC (l 13)) (RV EmptyFC (l 14)))
   , ("RConCase", RConCase EmptyFC (l 10) [MkRConAlt f DATACON (Just 0) [i 11, i 12] (RV EmptyFC (l 13))] (Just (RV EmptyFC (l 14))))
   , ("RConstCase", RConstCase EmptyFC (l 10) [MkRConstAlt (I 0 ::: []) (RV EmptyFC (l 11))] (Just (RV EmptyFC (l 12))))

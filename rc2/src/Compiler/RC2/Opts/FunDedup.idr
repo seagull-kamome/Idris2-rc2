@@ -79,9 +79,8 @@ mapNamesG f cl l = go
     go (RExtPrim fc lazy p args postDrop) = RExtPrim fc lazy p (ls args) postDrop
     go (RStructGet fc sv sf postDrop) = RStructGet fc (l sv) sf postDrop
     go (RStructSet fc sv sf value postDrop) = RStructSet fc (l sv) sf (l value) postDrop
-    go (RFill fc cell field @{ok} value postDrop) =
-        let Element field' ok' = mapFillIndex l field ok
-        in RFill fc (l cell) field' @{ok'} (l value) postDrop
+    go (RHole fc cell field) = RHole fc (l cell) field
+    go (RFill fc hole value postDrop) = RFill fc (l hole) (l value) postDrop
     go (RCmpCase fc op args postDrop t e) = RCmpCase fc op (map l args) postDrop (go t) (go e)
     go (RConCase {ne} fc sc alts mDef) =
         RConCase {ne = nonEmptyMap ne} fc (l sc) (map (\(MkRConAlt n ci tag as body) => MkRConAlt n ci tag as (go body)) alts) (map go mDef)
@@ -164,7 +163,8 @@ where
   go (RExtPrim _ _ _ args _) = ls args
   go (RStructGet _ sv _ _) = l sv
   go (RStructSet _ sv _ value _) = l sv || l value
-  go (RFill _ cell _ value _) = l cell || l value
+  go (RHole _ cell _) = l cell
+  go (RFill _ hole value _) = l hole || l value
   go (RCmpCase _ _ args _ t e) = any l args || go t || go e
   go (RConCase _ sc alts mDef) =
       l sc || any (\(MkRConAlt _ _ _ _ body) => go body) alts || maybe False go mDef
@@ -382,8 +382,9 @@ mutual
          then Just env else Nothing
   eqE env (RExtPrim _ l1 p1 a1 pd1) (RExtPrim _ l2 p2 a2 pd2) =
       if l1 == l2 && p1 == p2 && eqLs env a1 a2 && eqIds env pd1 pd2 then Just env else Nothing
-  eqE env (RFill _ c1 k1 v1 pd1) (RFill _ c2 k2 v2 pd2) =
-      if eqL env k1 k2 && eqL env c1 c2 && eqL env v1 v2 && eqIds env pd1 pd2 then Just env else Nothing
+  eqE env (RHole _ c1 k1) (RHole _ c2 k2) = if k1 == k2 && eqL env c1 c2 then Just env else Nothing
+  eqE env (RFill _ h1 v1 pd1) (RFill _ h2 v2 pd2) =
+      if eqL env h1 h2 && eqL env v1 v2 && eqIds env pd1 pd2 then Just env else Nothing
   eqE env (RCmpCase _ o1 a1 pd1 t1 e1) (RCmpCase _ o2 a2 pd2 t2 e2) =
       if show (Subset.fst o1) == show (Subset.fst o2) && eqLs env (toList a1) (toList a2) && eqIds env pd1 pd2
          then eqE env t1 t2 >>= \env1 => eqE env1 e1 e2

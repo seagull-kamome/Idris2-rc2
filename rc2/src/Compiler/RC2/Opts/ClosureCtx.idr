@@ -140,7 +140,14 @@ rewriteBody f f' j c k exts sites mode = go
     fill : FC -> LocalId -> RCLocal -> RCExp -> Core RCExp
     fill fc last value rest = do
         u <- freshVarId
-        pure $ RLet fc u RBoxed (RFill fc (RCLoc last) (RCConst (I (cast k))) value []) rest
+        pure $ RLet fc u RBoxed (RFill fc (RCLoc last) value []) rest
+
+    ||| `rest` given the address of the hole of the new cell `v`, taken
+    ||| before `rest` consumes `v`.
+    withHole : FC -> LocalId -> (LocalId -> Core RCExp) -> Core RCExp
+    withHole fc v rest = do
+        h <- freshVarId
+        RLet fc h (RNative (TPrim IntType)) (RHole fc (RCLoc v) k) <$> rest h
 
     replaceAt : Nat -> RCLocal -> List RCLocal -> List RCLocal
     replaceAt _ _ [] = []
@@ -176,9 +183,9 @@ rewriteBody f f' j c k exts sites mode = go
                              Acc res last => pure (RAppName fc Nothing f' (args ++ [RCLoc res, RCLoc last]))
                    else let args' = replaceAt j (RCLoc c) args
                         in case mode of
-                                Entry => pure (RAppName fc Nothing f' (args' ++ [RCLoc v, RCLoc v]))
-                                Acc res last =>
-                                    fill fc last (RCLoc v) (RAppName fc Nothing f' (args' ++ [RCLoc res, RCLoc v]))
+                                Entry => withHole fc v $ \h => pure (RAppName fc Nothing f' (args' ++ [RCLoc v, RCLoc h]))
+                                Acc res last => withHole fc v $ \h =>
+                                    fill fc last (RCLoc v) (RAppName fc Nothing f' (args' ++ [RCLoc res, RCLoc h]))
             _ => pure e
     go e@(RApp fc Nothing (RCLoc c') (a ::: [])) = if c' == c then applied fc a else pure e
     -- `contextSites` has walked every node with children in an eligible body.
@@ -216,8 +223,9 @@ contextParam f params exts body =
 
 ||| Every function with a context parameter becomes an entry plus its
 ||| accumulating twin `MN "rc2_ctx_<f>"`; everything else is left as is.
+||| Also returns the twins' `last` parameters, as `Trmc.applyTrmc`.
 export
-applyClosureCtx : {auto v : Ref VarId Int} -> List (Name, RCDef) -> Core (List (Name, RCDef))
+applyClosureCtx : {auto v : Ref VarId Int} -> List (Name, RCDef) -> Core (List (Name, RCDef), List LocalId)
 applyClosureCtx defs = do
     _ <- newRef FreshId 0
     -- Bound here, not in `where`: a `where` binding is re-evaluated at
@@ -227,7 +235,9 @@ applyClosureCtx defs = do
                                                                 _ => Nothing) defs)
     let exts : SortedMap Name Extender := fromList (mapMaybe (\(n, d) => map (n,) (extenderOf newtypes d)) defs)
     let existing : SortedSet Name := fromList (map fst defs)
-    if null exts then pure defs else foldr (++) [] <$> traverse (one exts existing) defs
+    if null exts then pure (defs, []) else do
+        rs <- traverse (one exts existing) defs
+        pure (foldr (++) [] (map fst rs), mapMaybe snd rs)
   where
     fresh : {auto r : Ref FreshId Int} -> SortedSet Name -> Name -> Core Name
     fresh existing n = do
@@ -235,16 +245,16 @@ applyClosureCtx defs = do
         let cand = MN ("rc2_ctx_" ++ cName n) i
         if contains cand existing then fresh existing n else pure cand
 
-    one : {auto r : Ref FreshId Int} -> SortedMap Name Extender -> SortedSet Name -> (Name, RCDef) -> Core (List (Name, RCDef))
+    one : {auto r : Ref FreshId Int} -> SortedMap Name Extender -> SortedSet Name -> (Name, RCDef) -> Core (List (Name, RCDef), Maybe LocalId)
     one exts existing (n, d@(MkRCFun params@(_ :: _) RBoxed False body)) =
         case contextParam n params exts body of
-             Nothing => pure [(n, d)]
+             Nothing => pure ([(n, d)], Nothing)
              Just (j, c, k, sites) => do
                  n' <- fresh existing n
                  res <- freshVarId
                  last <- freshVarId
                  entry <- rewriteBody n n' j c k exts sites Entry body
                  acc <- rewriteBody n n' j c k exts sites (Acc res last) body
-                 pure [ (n, MkRCFun params RBoxed False entry)
-                      , (n', MkRCFun (params ++ [(res, RBoxed), (last, RBoxed)]) RBoxed False acc) ]
-    one _ _ nd = pure [nd]
+                 pure ([ (n, MkRCFun params RBoxed False entry)
+                       , (n', MkRCFun (params ++ [(res, RBoxed), (last, RBoxed)]) RBoxed False acc) ], Just last)
+    one _ _ nd = pure ([nd], Nothing)
