@@ -176,7 +176,7 @@ joinIn args body =
                             _ => acc
             in go acc' (children x ++ xs)
 
-    -- The largest id the function uses, so the parameters can take fresh ones.
+    -- The largest id the function uses, so what a join point binds can take fresh ones.
     maxId : List (LocalId, Rep) -> RCExp -> Int
     maxId args body =
         foldl (\m, i => max m i.num) 0
@@ -224,7 +224,12 @@ joinIn args body =
         let members = (c, free) :: filter (\(_, fr) => sameReps locals free fr) rest
         in if length members < 2 then acc else
            let params = zipWith (\i, k => (MkLocalId (acc.nextId + cast k), fromMaybe RBoxed (repOf locals i))) free [0 .. length free]
-               ren = SortedMap.fromList (zip free (map fst params))
+               -- `Emit` gives a join point's body no C block of its own, and arms may
+               -- bind one id each: `Sink` copies a `let` (rc2/doc/join-points.md, "How").
+               bound = Prelude.toList (SortedSet.fromList (filter (not . isDeadId) (collectBoundIds c.expr)))
+               firstBound = acc.nextId + cast (length free)
+               ren = SortedMap.fromList (zip free (map fst params)
+                                           ++ zipWith (\i, k => (i, MkLocalId (firstBound + cast k))) bound [0 .. length bound])
                lca = reverse (foldl (\p, (d, _) => commonPrefix p (reverse d.path)) (reverse c.path) members)
                label = acc.label
                wrap = \scope => RJoin emptyFC label params scope (renameRCExp ren c.expr)
@@ -232,7 +237,7 @@ joinIn args body =
                     (insertWith (\new, old => old ++ new) lca [wrap] acc.joins)
                     (foldl (\m, (d, _) => insert d.start (d.start + d.size) m) acc.covered members)
                     (S label)
-                    (acc.nextId + cast (length free))
+                    (firstBound + cast (length bound))
     makeJoin _ acc [] = acc
 
     -- One size: candidates of one size never nest, so what this group

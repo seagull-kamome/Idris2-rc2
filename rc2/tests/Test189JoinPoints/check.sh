@@ -29,3 +29,18 @@ if grep -qE '^ *join j[0-9]+ .*Native Int' "$dump"; then
 else
     fail "no join point takes a Native Int parameter in $dump"
 fi
+# `pick`: two join points at one place, whose bodies share a C block, so no two of
+# their `let`s may bind the same local (the second would redefine it).
+shared="$(awk '
+    /^def / { split("", seen); bodies = 0; afterJoin = 0 }
+    /^ *join j[0-9]+ / { if (afterJoin) pairs++; afterJoin = 1; next }
+    { afterJoin = 0 }
+    /^ *at j[0-9]+ ->/ { bodies = 1 }
+    bodies && /^ *let v[0-9]+ / { if ($2 in seen) twice++; seen[$2] = 1 }
+    END { printf "%d %d", pairs, twice }' "$dump")"
+read -r pairs twice <<< "$shared"
+if [ "$pairs" -ge 1 ] && [ "$twice" -eq 0 ]; then
+    pass "join points at one place bind different locals"
+else
+    fail "$pairs pair(s) of join points at one place (want >= 1), $twice local(s) bound again in a join point's body (want 0) in $dump"
+fi

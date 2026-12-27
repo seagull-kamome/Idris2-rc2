@@ -89,6 +89,11 @@ rewrites a body sees the nodes: only `Emit` and the generic walkers in
 4. The params are fresh ids above the function's largest, with the `Rep`s
    of the first member's free locals; the body is that member with its
    free locals renamed to them. Every member becomes a jump with its own.
+   The locals the member binds get fresh ids too. Two arms may bind one id
+   (`Sink` copies a `let` into each arm that reads it, see
+   `branch-sinking.md`), which is fine while each arm is a C block of its
+   own. Join points at one ancestor have their bodies in one C block, where
+   the second `let` would redefine the variable of the first.
 
 A copy is left where it is when a free local
 
