@@ -96,5 +96,5 @@ the rest: `compare` on `Core.Name` alone did 14% of the `dup`/`drop`s of the `pr
   its arguments.
 - A function that returns one of the values it reads (`lookup`) keeps owning its arguments. A prototype
   that borrowed them too (37 functions more on `rc2-norepl`) changed the time by less than the noise.
-- A group `MutualLoop` merged has a Boxed result and no worker, so it does not qualify: a `compare` that
+- A group `MutualLoop` merged whose result stays Boxed has no worker, so it does not qualify: a `compare` that
   tail-calls the one on lists and back.

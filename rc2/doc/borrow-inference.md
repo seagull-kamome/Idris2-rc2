@@ -1,6 +1,6 @@
 # Borrow inference: measured and shelved (2026-10-07, numbers of 2026-10-14)
 
-> A narrow form is in rc2 since 2026-12-27: `borrow-params.md`, workers that only read their arguments. The
+> A narrow form is in rc2: `borrow-params.md`, workers that only read their arguments. The
 > counts below are of places in the IR; the few functions that form covers run far more often than their share
 > of places, and it gained about ten times what the last section predicts for borrowing as a whole.
 
