@@ -215,7 +215,7 @@ brief (ROpNode _ o as pd) = "op " ++ o ++ " " ++ showLs as ++ " postDrop=" ++ sh
 brief (RExtPrimNode _ o as pd) = "extprim " ++ o ++ " " ++ showLs as ++ " postDrop=" ++ showLs pd
 brief (RStructGetNode s f pd) = "structGet " ++ show s ++ " " ++ f ++ " postDrop=" ++ showLs pd
 brief (RStructSetNode s f v pd) = "structSet " ++ show s ++ " " ++ f ++ " " ++ show v ++ " postDrop=" ++ showLs pd
-brief (RHoleNode c f) = "hole " ++ show c ++ " " ++ f
+brief (RHoleNode c f) = "hole " ++ show c ++ " " ++ show f
 brief (RFillNode h v pd) = "fill " ++ show h ++ " " ++ show v ++ " postDrop=" ++ showLs pd
 brief (RCmp o as pd _ _) = "cmp " ++ o ++ " " ++ showLs as ++ " postDrop=" ++ showLs pd ++ " ..."
 brief (RConCaseNode s _ _) = "case " ++ show s ++ " ..."
