@@ -157,7 +157,7 @@ main = case parseProgram sample of
         -- `hole`/`fill`: a hole's address, and the store through it.
         case lookup "Main.holed" prog of
              Just (RCFun _ _ _ (RLetIn _ _ (RHoleNode c f) (RLetIn _ _ (RFillNode h v _) _))) =>
-                 putStrLn (show c ++ " " ++ f ++ " " ++ show h ++ " " ++ show v)
+                 putStrLn (show c ++ " " ++ show f ++ " " ++ show h ++ " " ++ show v)
              _ => putStrLn "Main.holed not found or not a hole and a fill"
         -- `stackcon`: a constructor in the frame, its tag a plain number.
         case lookup "Main.inFrame" prog of

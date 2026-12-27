@@ -690,12 +690,14 @@ structSetG = do
     postDrop <- optionalField "postDrop"
     pure (sv, field, value, postDrop)
 
-holeG : Grammar () RcToken True (RCLocal, String)
+holeG : Grammar () RcToken True (RCLocal, Nat)
 holeG = do
     nameEq "hole"
     cell <- rcLocalG
     nameEq "."
-    field <- anyName
+    tok <- match RcName
+    field <- the (Grammar () RcToken False Nat) $
+                 if isDigitsOnly tok then pure (cast tok) else fail "malformed hole field"
     pure (cell, field)
 
 fillG : Grammar () RcToken True (RCLocal, RCLocal, List RCLocal)
