@@ -309,7 +309,7 @@ rc2/
 | 15 | [比較の統合](rc2/doc/native-type-inference.md) | `CmpMerge` | 同じ値どうしの入れ子の比較を 1 つにする | `nocmpmerge` |
 | 16 | [遅延値の畳み込み](rc2/doc/lazy-memoization.md) | `LazyFold` | 1 回だけ force される遅延値を呼び出しにする | |
 | 17 | [再度の arity raising](rc2/doc/world-arity-raising.md) | `ArityRaise` | インライン化で見えるようになった箇所に 8 をもう一度 | `noarityraise` |
-| 18 | [TRMC](rc2/doc/trmc.md) | `Trmc` | `x :: f xs` 型の再帰を、セルの穴を埋めるループにする | `notrmc` |
+| 18 | [TRMC](rc2/doc/trmc.md) | `Trmc`, `TrmcWrap` | `x :: f xs` 型の再帰を、セルの穴を埋めるループにする。リストが `Either`・`Maybe`・組に入って返る形も扱う | `notrmc`, `notrmcwrap` |
 | 19 | [差分リスト](rc2/doc/closure-accumulator.md) | `ClosureCtx` | `c . (y ::)` の差分リストをセルの連鎖として持つ | `noctx` |
 | 20 | [CAF のメモ化](rc2/doc/caf-memoization.md) | `RC`（`insertMemoize`） | トップレベルの `unsafePerformIO` CAF を `RMemoize` で包む | |
 | 21 | [部分木の共通化](rc2/doc/shared-subtrees.md) | `FunDedup`、`ShareSubtrees` | 関数の中で繰り返される部分木を 1 つの新しい関数にする | `nosharesubtrees` |

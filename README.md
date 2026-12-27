@@ -309,7 +309,7 @@ The stages in the order `Compiler.RC2.RC2` runs them on a whole program, each li
 | 15 | [Comparison merge](rc2/doc/native-type-inference.md) | `CmpMerge` | Two nested comparisons of the same operands become one | `nocmpmerge` |
 | 16 | [Lazy fold](rc2/doc/lazy-memoization.md) | `LazyFold` | A lazy value forced once becomes a call | |
 | 17 | [Arity raise again](rc2/doc/world-arity-raising.md) | `ArityRaise` | Step 8 on what inlining exposed | `noarityraise` |
-| 18 | [TRMC](rc2/doc/trmc.md) | `Trmc` | `x :: f xs` recursion becomes a loop filling each cell's hole | `notrmc` |
+| 18 | [TRMC](rc2/doc/trmc.md) | `Trmc`, `TrmcWrap` | `x :: f xs` recursion becomes a loop filling each cell's hole, also when the list comes back in an `Either`, a `Maybe` or a pair | `notrmc`, `notrmcwrap` |
 | 19 | [Closure contexts](rc2/doc/closure-accumulator.md) | `ClosureCtx` | A `c . (y ::)` difference list kept as a chain of cells | `noctx` |
 | 20 | [CAF memoization](rc2/doc/caf-memoization.md) | `RC` (`insertMemoize`) | `RMemoize` around a top-level `unsafePerformIO` CAF | |
 | 21 | [Shared subtrees](rc2/doc/shared-subtrees.md) | `FunDedup`, `ShareSubtrees` | Repeated subtrees of a function become one new function | `nosharesubtrees` |

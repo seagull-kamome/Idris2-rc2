@@ -48,12 +48,14 @@ Sites = SortedMap LocalId Site
 Candidates : Type
 Candidates = List (LocalId, Site)
 
+export
 finalOf : RCExp -> RCExp
 finalOf (RLet _ _ _ _ body) = finalOf body
 finalOf e = e
 
 ||| `let w = (let y = a in con C ..) in c` as `let y = a in let w = con C .. in c`,
 ||| everywhere: a cell that holds another one's hole is then a `let` of its own.
+export
 flattenCons : RCExp -> RCExp
 flattenCons (RLet fc v rep value body) =
     let value' = flattenCons value
@@ -70,6 +72,7 @@ flattenCons e = mapChildren flattenCons e
 ||| What `e` calls, after `acc`, if evaluating it earlier is otherwise
 ||| unobservable: no closure application, no primitive with an effect.
 ||| `Nothing` if it is not.
+export
 movable : (acc : List Name) -> RCExp -> Maybe (List Name)
 movable acc (RAppName _ Nothing g _) = Just (g :: acc)
 movable acc (RV _ _) = Just acc
@@ -88,6 +91,7 @@ movable _ _ = Nothing
 ||| Whether the functions `ns` have no effect whatever they are applied to:
 ||| `movable` holds of every body they can reach. See `rc2/doc/trmc.md`, "Work
 ||| after the recursive call", for why the world cannot stand in for this.
+export
 effectFree : SortedMap Name RCDef -> List Name -> Bool
 effectFree defOf = go empty
   where
@@ -174,16 +178,19 @@ record Acc where
   last : LocalId
 
 ||| The `last` of a chain with no cell yet.
+export
 noHole : RCLocal
 noHole = RCConst (I 0)
 
 ||| `noChain` when no cell is built yet, else `withChain`.
+export
 ifNoChain : FC -> LocalId -> (noChain, withChain : RCExp) -> RCExp
 ifNoChain fc last noChain withChain =
   RCmpCase fc (Element (EQ IntType) IsEQ) [RCLoc last, noHole] [] noChain withChain
 
 ||| `value` without its final expression (the call), its leading lets
 ||| kept in front of `rest`.
+export
 withoutFinal : RCExp -> RCExp -> RCExp
 withoutFinal (RLet fc var rep value body) rest = RLet fc var rep value (withoutFinal body rest)
 withoutFinal _ rest = rest

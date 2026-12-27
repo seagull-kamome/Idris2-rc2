@@ -49,3 +49,17 @@ noisy 1
 noisy 2
 noisy 3
 [4, 3, 2]
+(Right 500001500000, Left "negative -1")
+(Right [2, 3, 4], (Left "negative -2", Right []))
+(Just 250000000000, (Nothing, Just [(1, 2), (3, 4)]))
+(Just 500000500000, (Just 500000500010, (Nothing, Just [7, 0, 2, 2])))
+(166666833333, (666667333334, ([3, 6], [2, 4, 8, 10])))
+(500000499945, 55)
+(500000500000, 500001500000)
+(404999550000, 95000950000)
+done 499989500055 999989 10
+empty
+bad -4
+(Left "bad end", (Right [20, 5], Left "bad end"))
+(Nothing, Just [5, 20])
+(Left "0.1.here", Right [1, 2, 3])

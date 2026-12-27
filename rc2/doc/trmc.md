@@ -247,6 +247,71 @@ tell from data. A closure's or a lazy value's effects do not show at all. So
 `map`'s `map f xs :< f x` for an unknown `f` stays a recursion, while the copy
 SpecClosure makes of it for a known `f` calls `f` directly and qualifies.
 
+## Through a wrapper
+
+`Compiler.RC2.Opts.TrmcWrap`, right after `Trmc`; disable it alone with
+`--directive notrmcwrap`.
+
+```idris
+checked (x :: xs) = if x < 0 then Left x else do
+  ys <- checked xs
+  Right (x + 1 :: ys)
+```
+
+The recursive call is not under a constructor: its result is taken out of a
+`Right`, goes into a cell, and the cell into a new `Right`. `Maybe`, a pair
+(`partition`, `span`, `splitAt`, `unzip`) and any other constructor work the same.
+In the IR a *site* is a self call bound to `r`, followed by a `case r` where
+
+- every alternative but one gives `r` back as it was (`Left e -> Left e`);
+- the remaining one, for the *wrapper* `W v1 .. vn`, ends in every tail with a `W`
+  whose field `i` is `vi` itself or a cell (or cells, "A hole in a held cell")
+  holding it, and uses `vi` nowhere else.
+
+Each field that some site puts in a cell gets a `res` and a `last` of its own, so
+`Either` and `Maybe` have one chain and `partition` has two. The twin builds the
+cells and calls itself. A tail `W v1 .. vn` closes the chains (`vi` goes in the open
+hole, `resi` in the new `W`), and a tail with another constructor returns it and drops them:
+
+```
+checked# xs res last =
+  case xs of
+    [] -> let y = (last == 0: [__]; else fill last = [__]; res) in con Right [y]
+    x :: xs' ->
+      if x < 0 then con Left [x]
+      else let c = con (::) [x + 1, [__]]
+           let h = hole c . 1
+           let res' = (last == 0: c; else fill last = c; res)
+           call checked# xs' res' h
+```
+
+A tail that is another function's result is taken apart first; with one chain that is
+still empty it stays a tail call.
+
+**What a failure skips.** The lets between the call and the `W` run before the
+call now, so they must have no effect, as in "Work after the recursive call". When
+another constructor than `W` can come back there is more to it: a `Left` from
+further down used to skip them, and
+
+```idris
+  ys <- shares xs
+  Right (100 `div` x :: ys)
+```
+
+would divide by zero where it returned a `Left`. There they must also be sure to
+return (`alwaysReturns`): no `div` or `mod`, no partial string operator, no call that can
+recurse. A function that breaks this stays a recursion.
+
+**The price of a failure.** The recursion built no cell until it knew the end was
+good; the loop builds one per element and drops them all when it fails ("Phase 6").
+
+**What it leaves alone.** Every tail that is no site gets code to close the chains. A
+function over a list has a few such tails, but a walk over a term has dozens, and its
+depth is the term's: a function with more than eight (`maxClosings`) is not rewritten. Nor
+are the mutual groups of phase 2, which are mostly such walks. Results that go through
+an operator again on the way (`Left e -> Left (f e)`), and a wrapper in a wrapper
+(`Right (as, bs)`), are not covered.
+
 ## Pipeline position
 
 TRMC goes after "Arity raise (after early inline)" and before "CAF
@@ -549,6 +614,34 @@ which must keep their order. The output comes from Chez, and with
 
 `rcexpr-lint` finds no anomalies. The time goes to `flattenCons` and to the
 search for candidates (0.17s to 0.60s), on a busy machine.
+
+## Phase 6: through a wrapper (2026-12-28)
+
+`TrmcWrap` ("Through a wrapper"). Seconds of CPU time, best of 7, with
+`--directive notrmcwrap` and without; the depth is the largest list tried (30k, 60k, 80k,
+100k, 130k, 170k, 250k, 500k, 1M, 3M) that does not overflow an 8 MB stack.
+
+| | depth before | after | 10 elements | 1,000 elements |
+|---|---|---|---|---|
+| `Data.List.partition` | 80k | 3M | 0% | -7% |
+| `Data.List.span` | 60k | 3M | 0% | -10% |
+| `Data.List.splitAt` | 80k | 3M | -10% | -12% |
+| `Data.List.unzip` | 30k | 3M | -5% | -11% |
+| `Maybe`, by hand | 170k | 3M | +3% | -5% |
+| `Either`, by hand | 130k | 3M | -10% | -27% |
+| the same, failing at the last element | 130k | 3M | +97% | +73% |
+
+The last row is the price of a failure, 3 to 4 ns per element before it; failing at
+the first element costs nothing.
+
+`rc2-norepl`, compiled with itself: no change in time (`prelude`, its own C) and the same
+`.ttc`. The executable grows by 0.24%; without `maxClosings` it was 1.5%, and with the
+mutual groups too 2.2%.
+
+**Correctness.** `Test113DeepRecursion/TrmcWrapped.idr`, against Chez: `Either`, `Maybe`,
+pairs and a type of three constructors a million deep, succeeding and failing, and a
+division by zero and an endless loop that a failure skips. With `notrmcwrap` it overflows
+the C stack.
 
 ## Bugs found
 

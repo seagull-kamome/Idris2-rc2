@@ -10,7 +10,7 @@
 |||    folds that return a function (`FoldrLoop`), early inline (`LateInline`)
 ||| 4. Nested comparison merge (`CmpMerge`), single-force lazy values
 |||    (`LazyFold`), world arity raising again
-|||    (`ArityRaise`), TRMC (`Trmc`), difference lists (`ClosureCtx`),
+|||    (`ArityRaise`), TRMC (`Trmc`, `TrmcWrap`), difference lists (`ClosureCtx`),
 |||    CAF memoization (`insertMemoize`)
 ||| 5. RC annotation, constructor reuse, native shadow caching (`RC`,
 |||    `Reuse`, `ConAltNative`)
@@ -36,6 +36,7 @@ import Compiler.RC2.Opts.ClosureCtx
 import Compiler.RC2.Opts.DeadArgs
 import Compiler.RC2.Opts.IncCse
 import Compiler.RC2.Opts.Trmc
+import Compiler.RC2.Opts.TrmcWrap
 import Compiler.RC2.CC
 import Compiler.RC2.Opts.BorrowParams
 import Compiler.RC2.Opts.CmpMerge
@@ -383,8 +384,9 @@ toRCDefs strict0 directives incremental roots thunks preFolded = do
     reraised <- unlessOff [NoArityRaise] directives lazyFolded $
         logTime 2 "rc2: Arity raise (after early inline)" $ applyArityRaise lazyFolded
     (trmced, trmcHoles) <- unlessOff [NoTrmc] directives (reraised, []) $ logTime 2 "rc2: TRMC" $ applyTrmc reraised
-    (ctxed, ctxHoles) <- unlessOff [NoCtx] directives (trmced, []) $ logTime 2 "rc2: Closure contexts" $ applyClosureCtx trmced
-    let strict = showNatives (TPrim IntType) (trmcHoles ++ ctxHoles) strict0
+    (wrapped, wrapHoles) <- unlessOff [NoTrmc, NoTrmcWrap] directives (trmced, []) $ logTime 2 "rc2: TRMC through wrappers" $ applyTrmcWrap trmced
+    (ctxed, ctxHoles) <- unlessOff [NoCtx] directives (wrapped, []) $ logTime 2 "rc2: Closure contexts" $ applyClosureCtx wrapped
+    let strict = showNatives (TPrim IntType) (trmcHoles ++ wrapHoles ++ ctxHoles) strict0
     memoized0 <- logTime 2 "rc2: CAF memoization" $ pure (insertMemoize thunks ctxed)
     -- doc/shared-subtrees.md: FunDedup's merge first, unless it is off.
     memoized <- if stageOff NoShareSubtrees directives || incremental then pure memoized0
