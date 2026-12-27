@@ -78,9 +78,35 @@ IDRIS2RC2_Value *idris2rc2_strCons(IDRIS2RC2_Value *c, IDRIS2RC2_Value *str) {
   return result;
 }
 
+// The block size a String of `size` bytes in all is given once it has been
+// appended to: a function of `size` alone, so that the block need not record
+// it (rc2/doc/constructor-layout.md, "Appending in place").
+static size_t idris2rc2_roomySize(size_t size) {
+  size_t step = 16;
+  while (step < size / 8)
+    step *= 2;
+  return (size + step - 1) & ~(step - 1);
+}
+
 IDRIS2RC2_Value *idris2rc2_strAppend(IDRIS2RC2_Value *a, IDRIS2RC2_Value *b) {
   size_t la = ((IDRIS2RC2_String *)a)->len;
   size_t lb = ((IDRIS2RC2_String *)b)->len;
+  // Not a shorter one: copying it costs less than a realloc.
+  if (la >= 64 && idris2rc2_isUnique(a) && (a->header.reserved & IDRIS2RC2_HDR_FLAG)) {
+    IDRIS2RC2_String *s = (IDRIS2RC2_String *)a;
+    size_t len = idris2rc2_checkedStrLen(la + lb);
+    size_t size = idris2rc2_roomySize(sizeof(IDRIS2RC2_String) + len + 1);
+    if (!(s->header.reserved & IDRIS2RC2_HDR_ROOMY) || size != idris2rc2_roomySize(sizeof(IDRIS2RC2_String) + la + 1)) {
+      s = (IDRIS2RC2_String *)realloc(s, size);
+      IDRIS2RC2_VERIFY(s && !idris2rc2_is_unboxed((IDRIS2RC2_Value *)s), "realloc failed");
+      s->str = (char *)(s + 1);
+      s->header.reserved |= IDRIS2RC2_HDR_ROOMY;
+    }
+    memcpy(s->str + la, ((IDRIS2RC2_String *)b)->str, lb + 1);
+    s->len = (uint32_t)len;
+    idris2rc2_dropString(b);
+    return (IDRIS2RC2_Value *)s;
+  }
   IDRIS2RC2_String *r = idris2rc2_mkEmptyString(idris2rc2_checkedStrLen(la + lb) + 1);
   memcpy(r->str, ((IDRIS2RC2_String *)a)->str, la);
   memcpy(r->str + la, ((IDRIS2RC2_String *)b)->str, lb);

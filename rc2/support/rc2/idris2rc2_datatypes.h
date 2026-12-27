@@ -60,8 +60,10 @@ typedef struct {
 // `header.reserved` (rc2/doc/constructor-layout.md, "The reserved byte").
 // FLAG means what its tag says: a String's bytes share its allocation, a
 // lazy value is evaluated. POOLED: the cell came from the pool, so its
-// release goes back there instead of to free().
+// release goes back there instead of to free(). ROOMY: a String's block has
+// the size idris2rc2_strAppend rounds to, not the exact one.
 #define IDRIS2RC2_HDR_FLAG 0x01
+#define IDRIS2RC2_HDR_ROOMY 0x02
 #define IDRIS2RC2_HDR_POOLED 0x80
 
 #define IDRIS2RC2_STOCKVAL(t) \

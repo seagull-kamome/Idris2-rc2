@@ -144,7 +144,8 @@ the second block only when the flag is clear, which is the case for the one
 string whose bytes come from elsewhere (`cast Integer String`, whose digits GMP
 allocates) and for the immortal constants, which are never torn down. Nothing
 may replace `str` of a string with the flag set, or `realloc` its cell (`str`
-is an interior pointer). Before this, every string took two `malloc`/`free`
+is an interior pointer), except `idris2rc2_strAppend`, which sets `str` again
+("Appending in place" below). Before this, every string took two `malloc`/`free`
 pairs.
 
 A string primitive of the runtime (`strings.c`) releases a String argument it
@@ -153,14 +154,32 @@ immediate, and is never a pool cell, so the last reference frees it in place,
 without `idris2rc2_teardown`'s dispatch on the tag. The generated C still uses
 `idris2rc2_drop`: the IR does not keep the type of a boxed variable.
 
+## Appending in place
+
+`idris2rc2_strAppend` extends its left operand instead of copying it when that
+operand is unique, holds its bytes in its own block (`FLAG`) and is 64 bytes or
+longer; copying a shorter one costs less than a `realloc`. A loop that appends
+to an accumulator is then linear in the result, not quadratic.
+
+The first append rounds the block up (`idris2rc2_roomySize`: a step of 16 bytes,
+or of an eighth to a quarter of the size once that is more) and sets `ROOMY`.
+The rounded size depends on the length alone, so a `ROOMY` string's block size
+is worked out from `len` again: the next append calls `realloc` only when the
+rounded size changes. A string that was never appended to keeps its exact size.
+
+The capacity is not asked of the allocator (`malloc_usable_size`): the call is
+not portable, and the bytes past the requested size are not the program's to
+write. A failed `realloc` stops the program as a failed `malloc` does.
+
 ## The reserved byte
 
-The last byte of the header holds two bits (`IDRIS2RC2_HDR_*`,
+The last byte of the header holds three bits (`IDRIS2RC2_HDR_*`,
 `idris2rc2_datatypes.h`):
 
 | Bit | Name | Meaning |
 |---|---|---|
 | `0x01` | `FLAG` | depends on the tag: a String's bytes share its allocation (above); a lazy value is evaluated (`lazy-memoization.md`) |
+| `0x02` | `ROOMY` | a String's block has the rounded size of "Appending in place" (above) |
 | `0x80` | `POOLED` | the cell came from the pool (`small-object-allocator.md`) |
 
 `POOLED` is set where the cell is handed out (`idris2rc2_cellAllocInline`,
@@ -168,7 +187,7 @@ The last byte of the header holds two bits (`IDRIS2RC2_HDR_*`,
 that one test. Before, the release worked the decision out again from the tag,
 the arity and `idris2rc2_poolOn`: a second `switch` on the tag in every
 teardown. A constant constructor or closure (a static, `STOCKVAL`) and a cell
-in a C frame (`stack-con.md`) have neither bit, and are never released.
+in a C frame (`stack-con.md`) have none of the bits, and are never released.
 
 A lazy cell sets `FLAG` with an atomic OR (`idris2rc2_force`), not a store, so
 that `POOLED` stays.

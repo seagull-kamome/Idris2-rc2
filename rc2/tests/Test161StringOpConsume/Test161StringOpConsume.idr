@@ -29,6 +29,15 @@ loop : Int -> String -> String
 loop 0 acc = acc
 loop n acc = loop (n - 1) (strCons 'x' (acc ++ "ab") ++ "")
 
+%noinline
+grow : Int -> String -> String
+grow 0 acc = acc
+grow n acc = grow (n - 1) (acc ++ "é" ++ singleton (chr (97 + n `mod` 26)))
+
+%noinline
+extended : String -> (String, String, String)
+extended s = (s, s ++ "-", s ++ "+")
+
 partial
 main : IO ()
 main = do
@@ -41,3 +50,9 @@ main = do
   printLn (lengthAndHead s)
   putStrLn (assert_total (loop (k + 3) ""))
   putStrLn (twice "" ++ strTail "a")
+  let long = grow (1998 + k) ("<" ++ show k ++ ">")
+  putStrLn (show (length long) ++ " " ++ substr 0 9 long ++ " " ++ substr 3995 6 long)
+  let (kept, minus, plus) = extended long
+  printLn (map length [kept, minus, plus])
+  printLn (kept ++ "-" == minus, minus == plus)
+  printLn (grow 3 ("a\0" ++ show k) ++ "|")
