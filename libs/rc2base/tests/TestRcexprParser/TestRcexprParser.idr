@@ -91,6 +91,13 @@ def Main.spacedStructSet  (fun args= ["v1:Boxed", "v2:Boxed"] ret= Boxed)
     structSet v1 . tm_mday ( struct tm ) = v2 postDrop= [v2]
   v3
 
+def Main.holed  (fun args= ["v1:Boxed", "v2:Boxed"] ret= Boxed)
+  let v3 : Native Int =
+    hole v1 . 1
+  let v4 : Boxed =
+    fill v3 = v2 postDrop= []
+  v1
+
 def Main.inFrame  (fun args= ["v1:Boxed", "v2:Boxed"] ret= Boxed)
   let v3 : Boxed =
     stackcon _builtin.CONS [cons] tag= 1 [v1, v2]
@@ -129,7 +136,7 @@ main : IO ()
 main = case parseProgram sample of
     Left err => putStrLn ("PARSE ERROR: " ++ show err)
     Right prog => do
-        printLn (length prog == 11)
+        printLn (length prog == 12)
         traverse_ (\d => case lookup d prog of
                               Just (RCFun _ _ _ (RCall _ n _)) => putStrLn n
                               _ => putStrLn (d ++ " not found or not a single call"))
@@ -147,6 +154,11 @@ main = case parseProgram sample of
         case lookup "Main.spacedStructSet" prog of
              Just (RCFun _ _ _ (RLetIn _ _ (RStructSetNode _ f _ pd) _)) => putStrLn (f ++ " " ++ show (length pd))
              _ => putStrLn "Main.spacedStructSet not found or not a structSet"
+        -- `hole`/`fill`: a hole's address, and the store through it.
+        case lookup "Main.holed" prog of
+             Just (RCFun _ _ _ (RLetIn _ _ (RHoleNode c f) (RLetIn _ _ (RFillNode h v _) _))) =>
+                 putStrLn (show c ++ " " ++ f ++ " " ++ show h ++ " " ++ show v)
+             _ => putStrLn "Main.holed not found or not a hole and a fill"
         -- `stackcon`: a constructor in the frame, its tag a plain number.
         case lookup "Main.inFrame" prog of
              Just (RCFun _ _ _ (RLetIn _ _ (RStackConNode n t fs) _)) => putStrLn (n ++ " " ++ t ++ " " ++ show (length fs))

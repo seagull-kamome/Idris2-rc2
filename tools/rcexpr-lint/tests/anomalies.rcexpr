@@ -30,3 +30,11 @@ def TestLetArmUseAfterFree  (fun args= ["v1:Boxed", "v2:Boxed"] ret= Boxed)
       drop [v2]
       v1
   op ++ [v3, v2] postDrop= [v3]
+
+def TestHoleUseAfterFree  (fun args= ["v1:Boxed", "v2:Boxed"] ret= Boxed)
+  drop [v1]
+  let v3 : Native Int =
+    hole v1 . 1
+  let v4 : Boxed =
+    fill v3 = v2 postDrop= []
+  erased
