@@ -137,6 +137,7 @@ Shown on every `let`-binding and every `loop`'s own param list:
 |---|---|
 | `Boxed` | An ordinary heap-allocated-or-tagged-pointer `IDRIS2RC2_Value*`, reference-counted normally. |
 | `Native <PrimType>` | A raw C scalar (`int64_t`, `double`, `uint8_t`, ...) living on the stack -- no heap allocation, no refcounting, ever, for this local. `<PrimType>` is Idris2's own type (`IntType`, `Int64Type`, `Bits8Type`, `DoubleType`, `CharType`, ...). |
+| `Borrowed` | A `Boxed` value whose reference is the caller's: a parameter of a worker that only reads it, and what that worker binds to it. Never `dup`ed, dropped or handed over; a `callRep` that lends one drops it itself through `postDrop` where it was the last use. See `borrow-params.md`. |
 | `InlineNative <PrimType>` | Like `Native`, but additionally never gets a C variable declared at all -- its computed expression is spliced directly into its one and only use site. A refinement Phase 2 promotes a plain `Native` into once it knows the local has zero Boxed operands of its own and exactly one use; you'll see the *value* it's Native-bound to, but no `let vN` line for it anywhere (it doesn't get one). |
 
 ## 5. Full expression syntax reference

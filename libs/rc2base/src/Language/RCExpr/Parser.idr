@@ -426,18 +426,24 @@ opNameG = twoWordG <|> oneWordG
     oneWordG : Grammar () RcToken True String
     oneWordG = anyName
 
-||| `Boxed` is one token; every other `Rep` is `Native`/`InlineNative`
+||| `Boxed` and `Borrowed` are one token; every other `Rep` is `Native`/`InlineNative`
 ||| plus a `CFType` -- greedily read the same way `greedyWordsG` reads
 ||| any other upstream `Show` field with an unpredictable word count
 ||| (`CFType`'s own `CFIORes`/`CFUser`/`CFFun`, per its own note).
 repG : Grammar () RcToken True RRep
-repG = boxedG <|> retG <|> nativeG
+repG = boxedG <|> borrowedG <|> retG <|> nativeG
   where
     boxedG : Grammar () RcToken True RRep
     boxedG = do
         n <- anyName
         the (Grammar () RcToken False ()) (if n == "Boxed" then pure () else fail "not Boxed")
         pure Boxed
+    -- Boxed in C, but the reference is the caller's (rc2's
+    -- `doc/borrow-params.md`), so it reads as a non-Boxed Rep.
+    borrowedG : Grammar () RcToken True RRep
+    borrowedG = do
+        nameEq "Borrowed"
+        pure (NativeRep "Borrowed")
     -- A by-value struct (rc2's `doc/struct-return.md`) has no
     -- reference count of its own, so it reads as a non-Boxed Rep. Its
     -- width and layout ride on the same token: `Ret2:1=Int,Boxed`, two

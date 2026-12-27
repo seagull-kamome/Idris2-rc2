@@ -99,6 +99,11 @@ isBoxedRep : RRep -> Bool
 isBoxedRep Boxed = True
 isBoxedRep (NativeRep _) = False
 
+||| rc2's `RBorrowed` (`rc2/doc/borrow-params.md`).
+isBorrowedRep : RRep -> Bool
+isBorrowedRep (NativeRep s) = s == "Borrowed"
+isBorrowedRep Boxed = False
+
 setOwned : Int -> Int -> St -> St
 setOwned v n st = case lookup v st.owned of
     Nothing => { owned $= insert v n, pending $= (+ n) } st
@@ -109,11 +114,19 @@ addRefs v n st = case lookup v st.owned of
     Nothing => st
     Just old => setOwned v (old + n) st
 
-||| Give a freshly bound local its one reference, unless it is
-||| untracked (exempt, or not `Boxed`).
+||| `v` owning nothing, like a `case` field: a consumer of it hands out a
+||| reference that is not its own.
+bindBorrowed : Int -> St -> St
+bindBorrowed v st = { fields $= insert v } (setOwned v 0 st)
+
+||| Give a freshly bound local its one reference, or none if it is `Borrowed`,
+||| unless it is untracked (exempt, or native).
 bindOwned : Env -> RRep -> Int -> St -> St
 bindOwned env rep v st =
-    if isBoxedRep rep && v /= 0 && not (contains v env.exempt) then setOwned v 1 st else st
+    if v == 0 || contains v env.exempt then st
+    else if isBoxedRep rep then setOwned v 1 st
+    else if isBorrowedRep rep then bindBorrowed v st
+    else st
 
 ||| Whether `loc` is a tracked local still holding a reference.
 hasOwnedRef : St -> RCLocal -> Bool
@@ -514,7 +527,7 @@ combine env label (Val _) rs =
 bindFields : Env -> St -> RCLocal -> String -> List Int -> St
 bindFields env st (RVar s) tag args = case lookup s st.owned of
     Just _ => foldl (\acc, a => if a == 0 || contains a env.exempt then acc
-                                 else { fields $= insert a } (setOwned a 0 acc)) st args
+                                 else bindBorrowed a acc) st args
     Nothing => case lookup s env.reps of
         Nothing => st
         Just rep =>
@@ -699,7 +712,7 @@ mutual
   handOver : Env -> St -> (RCLocal, (Int, RRep)) -> St
   handOver env st (RVar a, (p, r)) = case lookup a st.owned of
       Just n => if contains p env.exempt then untrack a st
-                else if isBoxedRep r
+                else if isBoxedRep r || isBorrowedRep r
                    then let st' = setOwned p n (untrack a st)
                         in if contains a st.fields then { fields $= insert p } st' else st'
                    else st
@@ -735,7 +748,8 @@ mutual
     where
       step : (St, List Anomaly) -> (Int, RRep) -> (St, List Anomaly)
       step (s, fs) (i, r) =
-          if not (isBoxedRep r) || contains i env.exempt
+          if isBorrowedRep r then (bindOwned env r i s, fs)
+          else if not (isBoxedRep r) || contains i env.exempt
              then (s, fs)
              else case lookup i s.owned of
                        Just n => if n > 0

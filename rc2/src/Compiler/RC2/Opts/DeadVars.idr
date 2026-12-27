@@ -109,6 +109,7 @@ eraseDeadVars _ e = e
 ||| native literals that `rcVarToBoxedC` boxes with a fresh allocation at every
 ||| read: a variable bound to one owns a cell and must keep its `dup`s and
 ||| `drop`s. See `rc2/doc/dead-vars.md`, "Constant aliases".
+export
 safeConst : RCLocal -> Bool
 safeConst (RCLoc _) = False
 safeConst (RCConst c) = case c of

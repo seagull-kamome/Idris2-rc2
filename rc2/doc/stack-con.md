@@ -6,9 +6,13 @@ Disable with `--directive nostackcon`.
 
 A constructor built with `let v = con C [..]` that never leaves the function is built in the
 function's C frame instead of on the heap: `RStackCon`, a node only this pass makes, last
-before `Emit`. It is a `IDRIS2RC2_ConstConstructor<n>` with the immortal header that static
-constants have, so the `dup`, `drop` and `reuseOffer` of a callee that gets it do nothing at
-run time.
+before `Emit`. It has the immortal header of static constants, so the `dup`, `drop` and
+`reuseOffer` of a callee that gets it do nothing at run time.
+
+The cell is a byte array that is written and read as an `IDRIS2RC2_Constructor`, like one on the heap.
+Declared as an `IDRIS2RC2_ConstConstructor<n>` it was undefined behaviour: once a callee was inlined that
+only reads the cell (`borrow-params.md`), GCC took the read at the other struct type for unrelated and
+dropped the write of the field.
 
 `v` qualifies when
 - the constructor is tagged, has one to twenty fields and no `reuse=`;
@@ -20,12 +24,13 @@ run time.
 
 ## Parameters that do not escape
 
-`paramDeps` reads a callee's body for each parameter `p`: a `case` on `p` and a `dup`/`drop` of it are
-free; passing it on to a direct call adds that callee's parameter as a dependency; anything else
-(`partial`, `delay`, `apply`, a field of a constructor, a returned or `continue`d value, a lazy
-call) lets it escape, and so does a `reuseOffer` of `p`: the callee would have reused a heap cell
-for free, and with a stack cell that allocation only moves into the callee. `nonEscaping` takes the
-greatest fixed point: a parameter passed on is safe when the parameter it goes to is.
+`paramDeps` reads a callee's body for each parameter `p`: a `case` on `p` and a `dup`/`drop` of it
+are free, and a `Borrowed` parameter never escapes; passing it on to a direct call adds that
+callee's parameter as a dependency; anything else (`partial`, `delay`, `apply`, a field of a
+constructor, a returned or `continue`d value, a lazy call) lets it escape, and so does a
+`reuseOffer` of `p`: the callee would have reused a heap cell for free, and with a stack cell that
+allocation only moves into the callee. `nonEscaping` takes the greatest fixed point: a parameter
+passed on is safe when the parameter it goes to is.
 
 ## The caller's RC
 

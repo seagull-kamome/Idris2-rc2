@@ -22,6 +22,8 @@
 # one definition per leak-check finding (a join point whose body leaks a
 # param among them). `borrow.rcexpr` is run with
 # `--borrow-stats`; every figure in its `.expected` was counted by hand.
+# `borrowed.rcexpr`: a `Borrowed` parameter, let, loop or join parameter owns nothing, so
+# dropping it or passing it to a consumer is reported; the caller that lent it still has to drop it.
 # `borrowdirect.rcexpr` is run with `--borrow-stats-direct`: a parameter passed on by a
 # `callRep` in tail position is borrowable there, the same one passed by `call` is not.
 # `borrowtail.rcexpr` is run with `--borrow-tail-stats`: one parameter that
@@ -106,6 +108,7 @@ check "emptycase.rcexpr (a case with no alternative, with or without a default, 
 check "joinedge.rcexpr (a jump whose arguments do not match its join's parameters, or outside its scope, and a shadowing join are anomalies)" "$TESTS_DIR/joinedge.rcexpr" 1
 check "retwidth.rcexpr (a case on a RetN struct with an alt of more than N fields is an anomaly; a fitting one, a layout-suffixed Rep and a Boxed case are not)" "$TESTS_DIR/retwidth.rcexpr" 1
 check "leak.rcexpr (every leak-check finding fires)" "$TESTS_DIR/leak.rcexpr" 1
+check "borrowed.rcexpr (a Borrowed local is never dropped or handed over, and its lender still drops it)" "$TESTS_DIR/borrowed.rcexpr" 1
 check "borrow.rcexpr (borrow statistics, hand-counted)" "$TESTS_DIR/borrow.rcexpr" 0 --borrow-stats
 check "borrowtail.rcexpr (tail-blocked parameters, hand-counted)" "$TESTS_DIR/borrowtail.rcexpr" 0 --borrow-tail-stats
 check "borrowdirect.rcexpr (direct tail calls not counted as tail calls, hand-counted)" "$TESTS_DIR/borrowdirect.rcexpr" 0 --borrow-stats-direct

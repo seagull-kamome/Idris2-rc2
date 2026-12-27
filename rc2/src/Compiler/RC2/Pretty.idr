@@ -25,6 +25,7 @@ indent n = pack (replicate (2 * n) ' ')
 export
 prettyRep : Rep -> String
 prettyRep RBoxed = "Boxed"
+prettyRep RBorrowed = "Borrowed"
 prettyRep (RNative ty) = "Native " ++ show ty
 prettyRep (RInlineNative ty) = "InlineNative " ++ show ty
 prettyRep (RRet n layout) =

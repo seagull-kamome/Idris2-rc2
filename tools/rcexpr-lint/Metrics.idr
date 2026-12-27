@@ -38,6 +38,7 @@ emptyMetrics = MkMetrics 0 0 0 0 0  0 0 0 0  0 0  0 0 0  0 0  0 0  0 0 0  0 0  0
 
 isBoxed : RRep -> Bool
 isBoxed Boxed = True
+isBoxed (NativeRep "Borrowed") = True
 isBoxed _ = False
 
 walk : Metrics -> RCExp -> Metrics

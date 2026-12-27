@@ -276,6 +276,18 @@ static inline IDRIS2RC2_Constructor *idris2rc2_newConstructor(int arity, int tag
   return c;
 }
 
+// A constructor in the caller's frame, immortal like a static constant
+// (rc2/doc/stack-con.md). `cell` holds IDRIS2RC2_CON_BYTES(arity, tag) bytes.
+static inline IDRIS2RC2_Constructor *idris2rc2_initStackConstructor(void *cell, int arity, int tag) {
+  IDRIS2RC2_Constructor *c = (IDRIS2RC2_Constructor *)cell;
+  c->header.rc = IDRIS2RC2_REFCOUNT_MAX;
+  c->header.tag = IDRIS2RC2_TAG_CONSTRUCTOR;
+  c->header.reserved = 0;
+  c->arity = (uint16_t)arity;
+  c->tag = (int16_t)tag;
+  return c;
+}
+
 static inline IDRIS2RC2_Closure *idris2rc2_mkClosure(IDRIS2RC2_Value *(*fn)(), uint8_t arity,
                                                      uint8_t filled) {
   // Always allocate room for the full `arity`, not just `filled` -- lets

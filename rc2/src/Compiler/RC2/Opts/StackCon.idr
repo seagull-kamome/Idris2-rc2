@@ -3,7 +3,8 @@
 ||| by `let v = con ..` and read only by a `case` and by non-tail calls whose
 ||| parameter does not let it escape. The caller's `dup`/`drop`/`reuseOffer`
 ||| of `v` go (`drop [v]` becomes a `drop` of its boxed fields, as for a
-||| struct scrutinee), and a call that consumed `v` is followed by that `drop`.
+||| struct scrutinee), and a call that consumed `v` is followed by that `drop`
+||| (one that borrowed it only where its `postDrop` had `v`).
 ||| See `rc2/doc/stack-con.md`. Disable with `--directive nostackcon`.
 |||
 ||| Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
@@ -69,7 +70,9 @@ nonEscaping defs =
   where
     entries : (Name, RCDef) -> List (ParamKey, List ParamKey)
     entries (n, MkRCFun args _ _ body) =
-        mapMaybe (\(i, (p, _)) => map (\ds => ((n, i), ds)) (paramDeps p body)) (zip [0 .. length args] args)
+        mapMaybe (\(i, (p, r)) => map (\ds => ((n, i), ds)) (case r of
+                                                                  RBorrowed => Just []
+                                                                  _ => paramDeps p body)) (zip [0 .. length args] args)
     entries _ = []
 
     spread : SortedMap ParamKey (List ParamKey) -> List ParamKey -> SortedSet ParamKey -> SortedSet ParamKey
@@ -145,7 +148,11 @@ safeFields params defs =
   where
     entries : (Name, RCDef) -> List (ParamKey, (SortedSet Nat, List ParamKey))
     entries (n, MkRCFun args _ _ body) =
-        mapMaybe (\(i, (p, _)) => if contains (n, i) params then Just ((n, i), fieldUses params p body) else Nothing)
+        mapMaybe (\(i, (p, r)) => if contains (n, i) params
+                                      then Just ((n, i), case r of
+                                                              RBorrowed => (empty, [])
+                                                              _ => fieldUses params p body)
+                                      else Nothing)
                  (zip [0 .. length args] args)
     entries _ = []
 
@@ -212,6 +219,19 @@ rewriteUses ok v fs = go
         guard (contains (g, i) ok.params)
     okCall _ = Nothing
 
+    ||| A call that only borrows `v`: the call without its `postDrop` of `v`, and
+    ||| whether it had one (`v` dies here).
+    lent : RCExp -> Maybe (RCExp, Bool)
+    lent (RAppNameRep {sameLen} fc g reps ret pd args) =
+        if any isV args && all (\(r, a) => not (isV a) || borrowed r) (zip reps args)
+           then Just (RAppNameRep fc g reps ret (filter (not . isVId) pd) args, any isVId pd)
+           else Nothing
+      where
+        borrowed : Rep -> Bool
+        borrowed RBorrowed = True
+        borrowed _ = False
+    lent _ = Nothing
+
     ||| Whether the stack constructor `y`, whose field `k` is `v`, keeps that field in the
     ||| frame in `rest`: a `case` on `y` in this function must not bind it (the field's own
     ||| fields are released when `y` dies, while a binder could still read them), and a
@@ -270,11 +290,16 @@ rewriteUses ok v fs = go
            else RLet fc y RBoxed sc <$> go rest
     go (RLet fc y rep value body) = do
         (wrap, core) <- peelWrappers value
-        if takesV core
-           then do okCall core
-                   body' <- go body
-                   pure (RLet fc y rep (wrap core) (dropFields body'))
-           else RLet fc y rep <$> go value <*> go body
+        case lent core of
+             Just (call, dies) => do
+                 body' <- go body
+                 pure (RLet fc y rep (wrap call) (if dies then dropFields body' else body'))
+             Nothing =>
+                 if takesV core
+                    then do okCall core
+                            body' <- go body
+                            pure (RLet fc y rep (wrap core) (dropFields body'))
+                    else RLet fc y rep <$> go value <*> go body
     go e = if any isV (directReads e) then Nothing else traverseChildren go e
 
 ||| `let x = (let y = a; b) in c` as `let y = a in let x = b in c`, and `dup`/`drop`

@@ -328,13 +328,14 @@ The stages in the order `Compiler.RC2.RC2` runs them on a whole program, each li
 | 33 | [Push-down](rc2/doc/pushdown.md) | `PushDown` | The dup/drop run before a `case` moves into its branches and cancels | `nopushdown` |
 | 34 | Dup merge | `DupMerge` | Several `dup`s of one local become one | `nodupmerge` |
 | 35 | [Leaf tail calls](rc2/doc/leaf-tail-calls.md) | `LeafTail` | A tail call outside any tail-call cycle becomes a direct C call | `noleaftail` |
-| 36 | [Dead variables](rc2/doc/dead-vars.md) | `DeadVars` | Unused bound locals erased (then step 33's cancellation again) | `nodeadvars` |
-| 37 | [Unread constant fields](rc2/doc/dead-fields.md) | `ConstFields` | Fields of constant constructors no alt reads go | `noconstfields` |
-| 38 | [Function dedup](rc2/doc/fun-dedup.md) | `FunDedup` | Functions equal up to local numbering become one | `nofundedup` |
-| 39 | [Stack constructors](rc2/doc/stack-con.md) | `StackCon` | A constructor that never leaves its function is built in the C frame | `nostackcon` |
+| 36 | [Borrowed parameters](rc2/doc/borrow-params.md) | `BorrowParams` | A worker that only reads its arguments takes them borrowed, with no `dup`/`drop` in it | `noborrowparams` |
+| 37 | [Dead variables](rc2/doc/dead-vars.md) | `DeadVars` | Unused bound locals erased (then step 33's cancellation again) | `nodeadvars` |
+| 38 | [Unread constant fields](rc2/doc/dead-fields.md) | `ConstFields` | Fields of constant constructors no alt reads go | `noconstfields` |
+| 39 | [Function dedup](rc2/doc/fun-dedup.md) | `FunDedup` | Functions equal up to local numbering become one | `nofundedup` |
+| 40 | [Stack constructors](rc2/doc/stack-con.md) | `StackCon` | A constructor that never leaves its function is built in the C frame | `nostackcon` |
 | | **Output** | | | |
-| 40 | C generation | `Emit` | `RCExp` to C | |
-| 41 | C compile and link | `CC` | Runs the C compiler | `nocc` |
+| 41 | C generation | `Emit` | `RCExp` to C | |
+| 42 | C compile and link | `CC` | Runs the C compiler | `nocc` |
 
 ### Ten Key Optimizations
 

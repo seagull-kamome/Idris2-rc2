@@ -26,6 +26,12 @@ workerPrefix, ffiWorkerPrefix : String
 workerPrefix = "idris2rc2_worker_"
 ffiWorkerPrefix = "idris2rc2_ffiworker_"
 
+||| What `Compiler.RC2.Opts.BorrowParams` appends to the `MN` string of a worker
+||| for its twin with borrowed parameters.
+export
+borrowedSuffix : String
+borrowedSuffix = "_borrowed"
+
 ||| True for a name `Compiler.RC2.Opts.MutualLoop` itself synthesised (its
 ||| own merged function). Must never get a dual-ABI worker of its own --
 ||| a slot genuinely native for one group member can receive a literal

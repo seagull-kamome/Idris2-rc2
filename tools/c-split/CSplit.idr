@@ -344,7 +344,7 @@ place b dataNames inParts it = case it.kind of
 -- "Stable text".
 
 localPrefixes : List String
-localPrefixes = ["var", "reuse_var", "tmp", "loop", "applyArgs", "constructor", "closure", "cmp", "stackcon"]
+localPrefixes = ["var", "reuse_var", "tmp", "loop", "applyArgs", "constructor", "closure", "cmp", "stackcon", "stackcell"]
 
 -- `prefix_digits` with a prefix of `localPrefixes`: the prefix.
 localPrefix : String -> Maybe String

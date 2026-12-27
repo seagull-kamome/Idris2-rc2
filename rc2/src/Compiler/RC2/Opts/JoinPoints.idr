@@ -160,6 +160,13 @@ joinIn args body =
                                       _ => False
         isStruct _ _ = False
 
+        -- The fields of a borrowed value are borrowed with it.
+        fieldRep : Locals -> RCLocal -> Rep
+        fieldRep acc (RCLoc i) = case lookup i acc.reps of
+                                      Just RBorrowed => RBorrowed
+                                      _ => RBoxed
+        fieldRep _ _ = RBoxed
+
         go : Locals -> List RCExp -> Locals
         go acc [] = acc
         go acc (x :: xs) =
@@ -172,7 +179,7 @@ joinIn args body =
                             -- passes one.
                             RConCase _ sc alts _ =>
                                 if isStruct acc sc then acc
-                                   else { reps $= \m => foldl (\m', (MkRConAlt _ _ _ as _) => foldl (\m'', a => insert a RBoxed m'') m' as) m alts } acc
+                                   else { reps $= \m => foldl (\m', (MkRConAlt _ _ _ as _) => foldl (\m'', a => insert a (fieldRep acc sc) m'') m' as) m alts } acc
                             _ => acc
             in go acc' (children x ++ xs)
 
@@ -192,6 +199,7 @@ joinIn args body =
         let reused = reuseNames e
         in all (\i => case repOf locals i of
                            Just RBoxed => ok i reused
+                           Just RBorrowed => ok i reused
                            Just (RNative _) => ok i reused
                            _ => False) free
       where

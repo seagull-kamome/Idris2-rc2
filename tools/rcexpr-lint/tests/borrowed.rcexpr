@@ -1,0 +1,51 @@
+def TestCleanBorrowed  (fun args= ["v1:Borrowed", "v2:Borrowed"] ret= Native Bits8 worker=True)
+  loop ["v1:Borrowed", "v2:Borrowed"] initial= [v1, v2]
+  join j0 ["v10:Borrowed"]
+  case v1 of
+    _builtin.CONS [cons] tag= Just 1 args= [v3, v4] ->
+      let v5 : Borrowed =
+        v3
+      let v6 : Native Bits8 =
+        callRep {f_borrowed:1} ["Borrowed", "Borrowed"] -> Native Bits8 postDrop= [] [v5, v2]
+      case v6 of
+        u: 1:B8 ->
+          continue loop [v4, v2]
+        u: 0:B8 ->
+          jump j0 [v3]
+    _builtin.NIL [nil] tag= Just 0 args= [] ->
+      jump j0 [v2]
+  at j0 ->
+    cmp ==String [v10, #"a"]
+    then
+      1:B8
+    else
+      0:B8
+
+def TestCleanLender  (fun args= ["v1:Boxed", "v2:Boxed"] ret= Boxed)
+  let v3 : Native Bits8 =
+    callRep {f_borrowed:1} ["Borrowed", "Borrowed"] -> Native Bits8 postDrop= [v1] [v1, v2]
+  v2
+
+def TestDroppedBorrowed  (fun args= ["v1:Borrowed"] ret= Native Bits8 worker=True)
+  drop [v1]
+  0:B8
+
+def TestConsumedBorrowed  (fun args= ["v1:Borrowed", "v2:Borrowed"] ret= Native Bits8 worker=True)
+  let v3 : Borrowed =
+    v2
+  let v4 : Boxed =
+    call Main.f [v1, v3]
+  drop [v4]
+  0:B8
+
+def TestConsumedLoopParam  (fun args= ["v1:Borrowed"] ret= Native Bits8 worker=True)
+  loop ["v2:Borrowed"] initial= [v1]
+  case v2 of
+    _builtin.CONS [cons] tag= Just 1 args= [v3, v4] ->
+      drop [v2]
+      continue loop [v4]
+    _builtin.NIL [nil] tag= Just 0 args= [] ->
+      0:B8
+
+def TestLenderLeaks  (fun args= ["v1:Boxed", "v2:Boxed"] ret= Native Bits8)
+  callRep {f_borrowed:1} ["Borrowed", "Borrowed"] -> Native Bits8 postDrop= [v1] [v1, v2]

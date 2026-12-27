@@ -76,9 +76,10 @@ fi
 # Bool return (doc/dual-abi.md, "Bool return"): every `br*`/`eqBTree`
 # function of the test is Bool-valued with Bool-or-call tails, so each
 # must have a worker returning a native `Bits8` -- including
-# `brDelegA`, whose only tail is a call. Invisible to an output diff.
+# `brDelegA`, whose only tail is a call (`eqBTree` only reads its arguments, so its
+# worker is the borrowed one, doc/borrow-params.md). Invisible to an output diff.
 rcexpr="$TMP/${name}_rc2.rcexpr"
-nbits8() { grep -cE "^def \{idris2rc2_worker_Main_$1:[0-9]+\} .*ret= Native Bits8" "$2"; }
+nbits8() { grep -cE "^def \{idris2rc2_worker_Main_$1(_borrowed)?:[0-9]+\} .*ret= Native Bits8" "$2"; }
 missing=""
 for fn in eqBTree brCountLt brDelegA brSel2 brMixed brChain brDeepNot; do
     [ "$(nbits8 "$fn" "$rcexpr")" = "1" ] || missing="$missing $fn"
@@ -86,7 +87,7 @@ done
 # The delegation tail and the self-recursive `&&` condition are direct
 # calls to the callee's worker, not deferred calls.
 deleg="$(awk '/^def \{idris2rc2_worker_Main_brDelegA:/ { on=1; next } /^def / { on=0 } on && /callRep \{idris2rc2_worker_Main_brCountLt:.*-> Native Bits8/ { c++ } END { print c+0 }' "$rcexpr")"
-rec="$(awk '/^def \{idris2rc2_worker_Main_eqBTree:/ { on=1; next } /^def / { on=0 } on && /callRep \{idris2rc2_worker_Main_eqBTree:.*-> Native Bits8/ { c++ } END { print c+0 }' "$rcexpr")"
+rec="$(awk '/^def \{idris2rc2_worker_Main_eqBTree(_borrowed)?:/ { on=1; next } /^def / { on=0 } on && /callRep \{idris2rc2_worker_Main_eqBTree(_borrowed)?:.*-> Native Bits8/ { c++ } END { print c+0 }' "$rcexpr")"
 unreach="$(grep -c 'unreachable native' "$TMP/${name}_rc2.c" || true)"
 if [ -z "$missing" ] && [ "$deleg" -ge 1 ] && [ "$rec" -ge 1 ] && [ "$unreach" = "0" ]; then
     pass "Bool return -- workers return native Bits8; delegation and recursion call them directly"

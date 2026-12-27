@@ -130,13 +130,18 @@ def Main.joined  (fun args= ["v1:Boxed", "v2:Boxed"] ret= Boxed)
       jump j0 [v1, #4]
   at j0 ->
     v10
+
+def Main.lent  (fun args= ["v1:Borrowed", "v2:Boxed"] ret= Native Bits8 worker=True)
+  let v3 : Borrowed =
+    v1
+  callRep Main.f ["Borrowed", "Borrowed"] -> Native Bits8 postDrop= [v2] [v3, v2]
 """
 
 main : IO ()
 main = case parseProgram sample of
     Left err => putStrLn ("PARSE ERROR: " ++ show err)
     Right prog => do
-        printLn (length prog == 12)
+        printLn (length prog == 13)
         traverse_ (\d => case lookup d prog of
                               Just (RCFun _ _ _ (RCall _ n _)) => putStrLn n
                               _ => putStrLn (d ++ " not found or not a single call"))
@@ -172,6 +177,11 @@ main = case parseProgram sample of
              Just (RCFun _ _ _ (RJoinNode l ps (RConstCaseNode _ [MkRConstAlt _ (RJumpNode l2 as)] _) (RV _))) =>
                  putStrLn (l ++ " " ++ show (length ps) ++ " " ++ l2 ++ " " ++ show as)
              _ => putStrLn "Main.joined not found or not a join"
+        -- A borrowed parameter is not Boxed: its reference is the caller's.
+        case lookup "Main.lent" prog of
+             Just (RCFun [(1, NativeRep n), (2, Boxed)] _ _ (RLetIn 3 (NativeRep m) _ (RCallRep _ _ [RVar 2] _))) =>
+                 putStrLn (n ++ " " ++ m)
+             _ => putStrLn "Main.lent not found or not a borrowed call"
         case lookup "Main.example" prog of
              Just (RCFun _ _ _ body) => case body of
                  RLetIn 10 Boxed _ (RDupNode (RVar 10) 3 rest) => printLn (checkRest rest)

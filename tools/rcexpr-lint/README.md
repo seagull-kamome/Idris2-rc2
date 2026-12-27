@@ -147,7 +147,7 @@ owned reference is **consumed exactly once** before the path ends.
 | `ret-width` | a `case` on a struct a worker returns (`Ret<N>`, `Ret<N>:layout`) has an alt with more than `N` fields. The struct has no room for them, so the C would name a member that does not exist; `DualABI.structSites` leaves such an alt out (`fitsStruct`) |
 | `join-edge` | a `jump` outside the scope of its `join` (including a jump from a join's body back to that join), one passing more or fewer arguments than the join has parameters, or one passing a Boxed local to a native parameter (or the reverse, or another native type), and a `join` inside one with the same label. `Emit.emitJump` assigns the arguments to the parameters pairwise; a case field has no `Rep` in the dump, so its type is not checked |
 | `loop-imbalance` | a `continue` hands back a different number of references than the loop had at its top (a local from outside the loop consumed, or leaked, per iteration) |
-| `over-consume` | a `case` field that owns nothing (borrowed from its scrutinee) is passed on or dropped without a `dup` |
+| `over-consume` | a `case` field that owns nothing (borrowed from its scrutinee), or a `Borrowed` local (`rc2/doc/borrow-params.md`), is passed on or dropped without a `dup` |
 
 A report line is `<def>: v<N> <finding> (<where>)`. Cases the walk
 cannot decide are not findings but are counted in one extra line,
@@ -163,12 +163,13 @@ Derived from `RC.annotate`, `Reuse.resolveAlt`, `DualABI.postDropFor` and
 | node | consumes |
 |---|---|
 | function parameter, `let v : Boxed`, loop parameter | creates one reference |
+| `Borrowed` parameter, `let v : Borrowed`, `Borrowed` loop parameter | none: the reference is the caller's |
 | `dup v xN` | creates N |
 | `drop [..]`, `free`, every `postDrop=` list, `prologueDrop`, `dropOnUnique` | one per listed occurrence |
 | `call`, `partial`, `delay`, `apply` (callee too), `con`, `retpack`, `fill`'s value | every `Boxed` operand |
 | `let v : Boxed = op op_strindex|op_strhead|cast-*-<small type>` | nothing: the value is an immediate (rc2's `Types.immediateResultOp`), as a comparison's is |
 | `stackcon` | nothing: its fields are only read, and released by their own `drop`s; a `case` on it walks the alt of its tag only (the others are dead) |
-| `callRep` | operands at a `Boxed` parameter of its signature; the rest are read natively and dropped through `postDrop=` |
+| `callRep` | operands at a `Boxed` parameter of its signature; the rest are read natively, or borrowed, and dropped through `postDrop=` |
 | `callFFIInline` | operands whose type `Compiler.RC2.Types.cfTypeNative` does not read natively (`%World`, `Ptr`, ...); the rest through `postDrop=` |
 | `op`, `extprim`, `cmp`, `force`, `structGet`/`structSet`, `case` scrutinee | nothing (reads); `postDrop=` only |
 | `let v = x` | `x`'s reference moves to `v` (a read when `v` is native) |

@@ -86,6 +86,7 @@ fine-grained per-function/per-node control.
 | `nopushdown` | `Compiler.RC2.Opts.PushDown`: a run of `dup`/`drop` nodes right in front of a `case` moves into the arms, where a `dup` meets the arm's own `drop` of the same local (`doc/pushdown.md`). |
 | `nodupmerge` | `Compiler.RC2.Opts.DupMerge`'s batching of several individual `RDup` nodes into one higher-`extra` `RDup`, *and* its `cancelDupDrop` peephole (an `RDup` whose local an `RDrop` in the same refcount-only run, or the `postDrop` of the read-only node right after the dups, releases again; an alias `let x = w; drop [x]` becomes `drop [w]`). |
 | `noleaftail` | `Compiler.RC2.Opts.LeafTail`'s direct tail calls: every tail call to a known function goes back through a closure for the trampoline. See `leaf-tail-calls.md`. |
+| `noborrowparams` | `Compiler.RC2.Opts.BorrowParams`: every worker owns its Boxed arguments again, and drops them. See `borrow-params.md`. |
 | `nofwdalias` | `Compiler.RC2.Opts.FwdAlias`: a function that only calls another with its own parameters, in order, stays, and so does every closure that names it. See `fwd-alias.md`. |
 | `noconstalias` | `Compiler.RC2.Opts.DeadVars`'s removal of `let x = <constant>` and of the `dup`/`drop` of `x` (the constant is read in its place). See `dead-vars.md`, "Constant aliases". |
 | `noreusenested` | `Compiler.RC2.Opts.Reuse`'s search for a same-name constructor inside the *value* of a `let` (a `case`/`let` tree) when the body claims nothing; with it the reuse pass behaves as before (`doc/reuse-analysis.md`, "Nested let values"). |

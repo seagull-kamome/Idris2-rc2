@@ -306,6 +306,9 @@ Show NativeTy where
 ||| along with the deferred splice -- `Compiler.RC2.RC`'s own
 ||| `inlineableRep` doc comment has the full reasoning for why that's
 ||| still safe.
+||| `RBorrowed`: held as `RBoxed`, but the reference is the caller's, which
+||| keeps it for the whole call: never `dup`ed, dropped or consumed. Only
+||| produced by `Compiler.RC2.Opts.BorrowParams` (`doc/borrow-params.md`).
 ||| `RRet n layout`: a small constructor held by value as an
 ||| `IDRIS2RC2_Ret<n>` struct of `n` fields (1-8) -- see
 ||| `doc/struct-return.md`. Its layout lists the tags with a field the
@@ -317,6 +320,7 @@ Show NativeTy where
 public export
 data Rep : Type where
      RBoxed : Rep
+     RBorrowed : Rep
      RNative : NativeTy -> Rep
      RInlineNative : NativeTy -> Rep
      RRet : (n : Nat) -> {auto 0 nz : IsSucc n} -> {auto 0 lt : LT n 9} -> List (Int, Vect n (Maybe PrimType)) -> Rep

@@ -140,6 +140,7 @@ program's generated C.
 | `Test113DeepRecursion/ClosureCtx` | difference lists as chains of cells (`doc/closure-accumulator.md`) | refc valgrind |
 | `Test113DeepRecursion/TeardownDeep` | dropping a million-long structure without recursing per cell | refc valgrind |
 | `Test189JoinPoints` | tail subtrees written twice become jumps to one join point, in a loop and outside one, with a native parameter (`doc/join-points.md`); two join points at one place whose bodies come from copies of one `let` bind different locals; `check.sh` asserts all of it in the dump | refc valgrind check.sh |
+| `Test214BorrowParams` | workers that only read their arguments take them borrowed (`doc/borrow-params.md`): a structural `==`, a loop, two that call each other, arguments that are shared, dying, passed twice, built in the frame or boxed literals; `check.sh` asserts the twins, that their bodies have no refcount operation, and the same output under `noborrowparams` | refc valgrind check.sh |
 | `Test194LoopParamAlias` | a loop slot that later receives the world preserves the incoming list and its IORef writes | refc valgrind |
 | `Test195DependentWorld` | a closure takes a string on one branch and the FFI world on the other | refc valgrind |
 | `Test196GetLineOwnership` | `getLine` redirected to rc2's own `idris2rc2_getStrFixed`: no leaked buffer, lines end at the first newline or CR, a NUL inside a line is kept, end of input gives "" (`doc/fastpack-fix.md`) | saved valgrind |

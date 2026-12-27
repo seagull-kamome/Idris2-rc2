@@ -567,6 +567,9 @@ RC annotate+Reuse+ConAltNative 3.03s、DualABI 3.02s、Inline 1.54s、ConstFold 
   (492は少なめに出ている可能性があるが、569が上限)。
 
 ## 借用推論(borrow inference): 計測して保留(2026-10-07、数字は2026-10-14)
+2026-12-27: 引数を読むだけのワーカーに限って導入した(`BorrowParams`、`rc2/doc/borrow-params.md`)。下の見積もりは場所の数で、
+実行の重みが入っていなかった。残り: Boxedを返す関数(`MutualLoop`でまとめられた`compare`も)、クロージャ越しの比較
+(`Data.SortedMap`の`Ord`辞書)。以下は一般の借用推論についての記録。
 今の形では導入しない。annotate前の推論は、借用を決める事実(`Reuse`・`MutualLoop`/`Loop`・`DualABI`・`LateInline`)が
 annotateの後で決まるので位置が合わない(借用にできた引数は5.9%、呼び出し側の`dup`の削減は0.6%)。annotate後(最終IR)で数えても、
 idris2-lspの静的な純減は全`dup`/`drop`の3.2%で、ループの中の重みはマイナス(実行時には逆効果になりうる)。計測の詳細:

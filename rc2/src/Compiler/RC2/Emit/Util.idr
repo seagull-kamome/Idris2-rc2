@@ -915,7 +915,7 @@ removeReuseConstructors = applyFunctionToVars "idris2rc2_releaseReuse"
 
 export
 repOfLocal : {auto r : Ref RepMap (SortedMap LocalId Rep)} -> RCLocal -> Core Rep
-repOfLocal l = (\reps => localRepIn reps l) <$> get RepMap
+repOfLocal l = (\reps => heldRep (localRepIn reps l)) <$> get RepMap
 
 ||| Dedup key for `ConstDef`'s own map: `I`/`I64` stage to the exact
 ||| same computed `ConstDef`/C rendering below (`genConstant`'s own
@@ -1352,6 +1352,7 @@ data Sink = SinkVar Bool String Rep | SinkReturn Rep
 export
 sinkCType : Rep -> String
 sinkCType RBoxed = "IDRIS2RC2_Value * "
+sinkCType RBorrowed = "IDRIS2RC2_Value * "
 sinkCType (RNative ty) = tyCType ty ++ " "
 sinkCType (RInlineNative ty) = tyCType ty ++ " "
 sinkCType (RRet n _) = retCType n ++ " "
@@ -1361,6 +1362,7 @@ sinkCType (RRet n _) = retCType n ++ " "
 export
 sinkZero : Rep -> String
 sinkZero RBoxed = "NULL"
+sinkZero RBorrowed = "NULL"
 sinkZero (RRet n _) = "(\{retCType n}){ 0 }"
 sinkZero _ = "0"
 

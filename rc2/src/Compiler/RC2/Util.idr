@@ -159,6 +159,7 @@ maxConstConFields = 20
 export
 isNativeRep : Rep -> Bool
 isNativeRep RBoxed = False
+isNativeRep RBorrowed = False
 isNativeRep _ = True
 
 ||| Whether `rep` is Boxed.
@@ -166,6 +167,13 @@ export
 isBoxed : Rep -> Bool
 isBoxed RBoxed = True
 isBoxed _ = False
+
+||| How C holds a value of `rep`: a borrowed one as a Boxed one, since whose
+||| reference it is does not show in the C.
+export
+heldRep : Rep -> Rep
+heldRep RBorrowed = RBoxed
+heldRep rep = rep
 
 ||| Constructors whose cells are real heap objects with an `args` array.
 export

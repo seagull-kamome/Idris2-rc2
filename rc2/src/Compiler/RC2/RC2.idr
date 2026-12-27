@@ -21,8 +21,9 @@
 |||    return (`DualABI`, `NullParams`), reuse re-check (`Reuse`)
 ||| 9. Forwarder aliases (`FwdAlias`), dead-code elimination (`DeadCode`),
 |||    dup/drop push-down (`PushDown`),
-|||    dup merging (`DupMerge`), leaf tail calls (`LeafTail`), dead variable
-|||    erasure (`DeadVars`), function dedup (`FunDedup`, whole program only)
+|||    dup merging (`DupMerge`), leaf tail calls (`LeafTail`), borrowed
+|||    parameters (`BorrowParams`), dead variable erasure (`DeadVars`),
+|||    function dedup (`FunDedup`, whole program only)
 ||| 10. C generation (`Emit`) and C compiler invocation (`CC`)
 |||
 ||| Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
@@ -36,6 +37,7 @@ import Compiler.RC2.Opts.DeadArgs
 import Compiler.RC2.Opts.IncCse
 import Compiler.RC2.Opts.Trmc
 import Compiler.RC2.CC
+import Compiler.RC2.Opts.BorrowParams
 import Compiler.RC2.Opts.CmpMerge
 import Compiler.RC2.Opts.ConAltNative
 import Compiler.RC2.Opts.ConstFields
@@ -471,8 +473,13 @@ toRCDefs strict0 directives incremental roots thunks preFolded = do
     -- rc2/doc/leaf-tail-calls.md: before Dead variable erasure, which reserves id 0.
     leafTailed <- unlessOff [NoLeafTail] directives dupMerged $
         logTime 2 "rc2: Leaf tail calls" $ applyLeafTail dupMerged
-    erased <- unlessOff [NoDeadVars] directives leafTailed $
-        logTime 2 "rc2: Dead variable erasure" $ pure (map (\(n, d) => (n, applyDeadVars (not (stageOff NoConstAlias directives)) d)) leafTailed)
+    -- rc2/doc/borrow-params.md: after every pass that decides a reuse or adds a
+    -- direct call, and before the cancellation sweep below, which removes the
+    -- `dup` of a caller that keeps what it lends.
+    borrowed <- unlessOff [NoBorrowParams] directives leafTailed $
+        logTime 2 "rc2: Borrowed parameters" $ pure (applyBorrowParams leafTailed)
+    erased <- unlessOff [NoDeadVars] directives borrowed $
+        logTime 2 "rc2: Dead variable erasure" $ pure (map (\(n, d) => (n, applyDeadVars (not (stageOff NoConstAlias directives)) d)) borrowed)
     -- Erasing a dead `RLet` can leave a `dup` and a `drop` of the same
     -- local adjacent that weren't when Dup merge ran, so its own
     -- cancellation peephole gets one more sweep here -- no re-merge,

@@ -105,6 +105,10 @@ EmitDeps retTy = {auto a : Ref ArgCounter Nat}
 retUnsupported : String -> Core a
 retUnsupported site = throw $ InternalError "[rc2] \{site}: a struct-return (RetN) value has no rendering here, see doc/struct-return.md"
 
+||| No function returns a borrowed value (`Compiler.RC2.Opts.BorrowParams`).
+borrowedResult : Core a
+borrowedResult = throw $ InternalError "[rc2] a borrowed value as a result, see doc/borrow-params.md"
+
 -- emitAppNameRepInto/emitAppFFIInlineInto/emitRC are each called from
 -- within the mutual block below (emitInto's own dispatch) but never
 -- call back into it themselves -- forward-declared here and defined
@@ -193,7 +197,8 @@ mutual
     ||| A store bound to `deadId` (`Compiler.RC2.Opts.DeadVars`: nothing reads its
     ||| result) is only its statement, without a `var_0 = NULL`.
     declareLet : EmitDeps (FC -> LocalId -> Rep -> RCExp -> Core ())
-    declareLet fc var rep value = do
+    declareLet fc var rep0 value = do
+        let rep = heldRep rep0
         update RepMap (insert var rep)
         -- Whatever its `Rep`: every such binder is `var_0`.
         projected <- if isDeadId var && isStore value
@@ -217,8 +222,7 @@ mutual
              -- generated C when this routing landed.
              (RNative ty, _) =>
                  emitInto fc (SinkVar True (idName var) (RNative ty)) NotInTailPosition value
-             (RBoxed, _) => emitInto fc (SinkVar True (idName var) RBoxed) NotInTailPosition value
-             (r@(RRet _ _), _) => emitInto fc (SinkVar True (idName var) r) NotInTailPosition value
+             _ => emitInto fc (SinkVar True (idName var) rep) NotInTailPosition value
 
     ||| Lower a leading chain of ownership/reuse wrapper nodes --
     ||| `RDup`/`RDrop`/`RFree`/`RLet`/`RReleaseReuse`/`RReuseOffer`,
@@ -282,6 +286,7 @@ mutual
             t <- getNewVarThatWillNotBeFreedAtEndOfBlock
             (cty, valStr, pending) <- the (Core (String, String, List String)) $ case rep of
                  RBoxed => (\(s, p) => ("IDRIS2RC2_Value *", s, p)) <$> rcVarToBoxedC v
+                 RBorrowed => (\(s, p) => ("IDRIS2RC2_Value *", s, p)) <$> rcVarToBoxedC v
                  RNative ty => (\(s, p) => (tyCType ty ++ " ", s, p)) <$> rcVarToNativeC ty v
                  RInlineNative ty => (\(s, p) => (tyCType ty ++ " ", s, p)) <$> rcVarToNativeC ty v
                  RRet _ _ => retUnsupported "RLoopContinue"
@@ -654,7 +659,7 @@ mutual
                      RNative ty => rcVarToNativeC ty sc
                      RInlineNative ty => rcVarToNativeC ty sc
                      RRet _ _ => retUnsupported "RConstCase"
-                     RBoxed => pure (case alts of
+                     _ => pure (case alts of
                                            (MkRConstAlt (c0 ::: _) _ :: _) => extractIntExpr c0 sc'
                                            [] => "idris2rc2_extractInt(\{sc'})", [])
                 let plain = isCIdentifier extractExpr
@@ -726,6 +731,7 @@ mutual
         throw $ InternalError "[rc2] RMemoize: unexpected native retRep on \{show n} -- see emitMemoizeInto's own doc comment"
     emitMemoizeInto sink tailPosition fc n (RInlineNative _) body =
         throw $ InternalError "[rc2] RMemoize: unexpected native retRep on \{show n} -- see emitMemoizeInto's own doc comment"
+    emitMemoizeInto sink tailPosition fc n RBorrowed body = borrowedResult
     emitMemoizeInto sink tailPosition fc n (RRet _ _) body = retUnsupported "RMemoize"
 
     ||| Declare one `RLoop` loop param, unless `initVal` is already `paramId`'s
@@ -743,6 +749,8 @@ mutual
         if initVal == RCLoc paramId
            then update RepMap (insert paramId RBoxed)
            else declareLet fc paramId RBoxed (RV fc initVal)
+    declareLoopParam inPrologueDrop fc paramId RBorrowed initVal =
+        declareLoopParam inPrologueDrop fc paramId RBoxed initVal
     -- The enclosing worker's own `NULL`-typed parameter
     -- (`Compiler.RC2.Opts.NullParams`) is already declared under this name, as
     -- the same type: nothing to declare.
@@ -883,10 +891,12 @@ mutual
                                  RNative t => rcVarToNativeC t v
                                  RInlineNative t => rcVarToNativeC t v
                                  RBoxed => rcVarToBoxedC v
+                                 RBorrowed => rcVarToBoxedC v
                                  RRet _ _ => retUnsupported "worker argument") (zip argReps args)
         let call = "\{cName n}(\{concat $ intersperse ", " (map fst argsWithPending)})"
         case retRep of
              RBoxed => throw $ InternalError "[rc2] emitNativeValue: RAppNameRep with Boxed retRep reached a native context"
+             RBorrowed => borrowedResult
              RRet _ _ => retUnsupported "emitNativeValue"
              _ => pure (call, map idName postDrop ++ concatMap snd argsWithPending)
     -- A direct, self-contained call to a %foreign declaration's own
@@ -984,6 +994,7 @@ emitAppNameRepInto sink tailPosition fc n argReps retRep postDrop args = do
                              RNative ty => rcVarToNativeC ty v
                              RInlineNative ty => rcVarToNativeC ty v
                              RBoxed => rcVarToBoxedC v
+                             RBorrowed => rcVarToBoxedC v
                              RRet _ _ => retUnsupported "worker argument") (zip argReps args)
     let argStrs = map fst argsWithPending
     let argPending = concatMap snd argsWithPending
@@ -994,6 +1005,7 @@ emitAppNameRepInto sink tailPosition fc n argReps retRep postDrop args = do
                                   NotInTailPosition => if free then call else "idris2rc2_trampoline(\{call})"
                    RNative ty => pure (tyMk ty call)
                    RInlineNative ty => pure (tyMk ty call)
+                   RBorrowed => borrowedResult
                    RRet _ _ => pure call
     finalizeSinkWithDrop fc sink valStr (map idName postDrop ++ argPending)
 
@@ -1139,13 +1151,21 @@ emitRC sink (RCon fc n coninfo tag args reuseFrom) _ = do
 
 emitRC sink (RStackCon fc n coninfo tag args) _ = do
     checkConLayout n (length args) (Just tag)
-    nm <- the (Core String) (pure "stackcon_\{!(getNextCounter)}")
+    num <- getNextCounter
+    let nm = "stackcon_\{num}"
+    let cell = "stackcell_\{num}"
     argParts <- traverse rcVarToBoxedC args
-    let argStrs = map fst argParts
     emit fc " // stack constructor \{show n}"
-    emit fc "IDRIS2RC2_ConstConstructor\{show (length args)} \{nm} = { IDRIS2RC2_STOCKVAL(IDRIS2RC2_TAG_CONSTRUCTOR), \{show (length args)}, \{show tag}, { \{showSep ", " argStrs} } };"
+    -- Bytes, and not an `IDRIS2RC2_ConstConstructor<n>`: every read goes
+    -- through `IDRIS2RC2_Constructor`, and the C compiler may drop a write
+    -- made at another struct type (strict aliasing).
+    emit fc "_Alignas(IDRIS2RC2_Constructor) unsigned char \{cell}[IDRIS2RC2_CON_BYTES(\{show (length args)}, \{show tag})];"
+    emit fc "IDRIS2RC2_Constructor* \{nm} = idris2rc2_initStackConstructor(\{cell}, \{show (length args)}, \{show tag});"
+    _ <- foldlC (\k, (v, _) => do
+        emit EmptyFC "\{nm}->args[\{show k}] = \{v};"
+        pure (S k)) 0 argParts
     removeVars (concatMap snd argParts)
-    finalizeSink fc sink "(IDRIS2RC2_Value*)&\{nm}"
+    finalizeSink fc sink "(IDRIS2RC2_Value*)\{nm}"
 
 emitRC sink (ROp fc _ op args postDrop) _ = do
     -- Reached only when Compiler.RC2.Types decided this op's result
@@ -1313,11 +1333,13 @@ fnSignature n args retRep isWorker = do
     let nargs = length args
     let declareParam : (LocalId, Rep) -> String
         declareParam (i, RBoxed) = "  IDRIS2RC2_Value * " ++ idName i
+        declareParam (i, RBorrowed) = declareParam (i, RBoxed)
         declareParam (i, RNative ty) = "  " ++ tyCType ty ++ " " ++ idName i
         declareParam (i, RInlineNative ty) = "  " ++ tyCType ty ++ " " ++ idName i
         declareParam (i, RRet n _) = "  " ++ retCType n ++ " " ++ idName i
     let retTypeStr : String = case retRep of
                                     RBoxed => "IDRIS2RC2_Value *"
+                                    RBorrowed => "IDRIS2RC2_Value *"
                                     RNative ty => tyCType ty ++ " "
                                     RInlineNative ty => tyCType ty ++ " "
                                     RRet n _ => retCType n ++ " "

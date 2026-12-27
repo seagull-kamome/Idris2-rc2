@@ -328,13 +328,14 @@ rc2/
 | 33 | [押し下げ](rc2/doc/pushdown.md) | `PushDown` | `case` の直前の dup/drop を各分岐へ移して打ち消す | `nopushdown` |
 | 34 | dup の統合 | `DupMerge` | 同じ局所変数の複数の `dup` を 1 つにする | `nodupmerge` |
 | 35 | [末端の末尾呼び出し](rc2/doc/leaf-tail-calls.md) | `LeafTail` | 末尾呼び出しの循環に入らない末尾呼び出しを、C の直接呼び出しにする | `noleaftail` |
-| 36 | [未使用変数](rc2/doc/dead-vars.md) | `DeadVars` | 使われない束縛変数を消す（そのあと 33 の打ち消しをもう一度） | `nodeadvars` |
-| 37 | [読まれない定数フィールド](rc2/doc/dead-fields.md) | `ConstFields` | どの alt も読まない定数コンストラクタのフィールドを除く | `noconstfields` |
-| 38 | [関数の重複除去](rc2/doc/fun-dedup.md) | `FunDedup` | 局所変数の番号を除いて同じ関数を 1 つにする | `nofundedup` |
-| 39 | [スタック上のコンストラクタ](rc2/doc/stack-con.md) | `StackCon` | 関数の外へ出ないコンストラクタを C のフレームに作る | `nostackcon` |
+| 36 | [借用する引数](rc2/doc/borrow-params.md) | `BorrowParams` | 引数を読むだけのワーカーは引数を借用で受け取り、中に `dup`/`drop` を持たない | `noborrowparams` |
+| 37 | [未使用変数](rc2/doc/dead-vars.md) | `DeadVars` | 使われない束縛変数を消す（そのあと 33 の打ち消しをもう一度） | `nodeadvars` |
+| 38 | [読まれない定数フィールド](rc2/doc/dead-fields.md) | `ConstFields` | どの alt も読まない定数コンストラクタのフィールドを除く | `noconstfields` |
+| 39 | [関数の重複除去](rc2/doc/fun-dedup.md) | `FunDedup` | 局所変数の番号を除いて同じ関数を 1 つにする | `nofundedup` |
+| 40 | [スタック上のコンストラクタ](rc2/doc/stack-con.md) | `StackCon` | 関数の外へ出ないコンストラクタを C のフレームに作る | `nostackcon` |
 | | **出力** | | | |
-| 40 | C の生成 | `Emit` | `RCExp` から C へ | |
-| 41 | C のコンパイルとリンク | `CC` | C コンパイラを走らせる | `nocc` |
+| 41 | C の生成 | `Emit` | `RCExp` から C へ | |
+| 42 | C のコンパイルとリンク | `CC` | C コンパイラを走らせる | `nocc` |
 
 ### 主要な最適化パス（10の技術的柱）
 

@@ -136,7 +136,7 @@ the user's, and gets the same checks.
 ## Stable text
 
 rc2 numbers its locals (`var_N`, `reuse_var_N`, `tmp_N`, `loop_N`, `cmp_N`,
-`closure_N`, `constructor_N`, `stackcon_N`, `applyArgs_N`) across the whole
+`closure_N`, `constructor_N`, `stackcon_N`, `stackcell_N`, `applyArgs_N`) across the whole
 program, and rc2 and the Idris frontend number many global names the same way
 (`constcon_N`, `idris2rc2_constant_String_N`, `rc2_specClosure_..._N`,
 `{csegen:N}`, `{9397:5066}`). So one change moves the names in everything
