@@ -86,9 +86,8 @@ movable acc e@(RConstCase _ _ _ _) = foldlM movable acc (children e)
 movable _ _ = Nothing
 
 ||| Whether the functions `ns` have no effect whatever they are applied to:
-||| `movable` holds of every body they can reach. The world cannot stand in
-||| for this: a program can thread a token of its own, and an effect of
-||| something a function was given (a closure, a lazy value) does not show in it.
+||| `movable` holds of every body they can reach. See `rc2/doc/trmc.md`, "Work
+||| after the recursive call", for why the world cannot stand in for this.
 effectFree : SortedMap Name RCDef -> List Name -> Bool
 effectFree defOf = go empty
   where
