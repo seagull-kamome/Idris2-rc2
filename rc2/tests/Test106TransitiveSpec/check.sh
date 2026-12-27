@@ -38,12 +38,17 @@ fi
 # `fwd`: two chains and a self passthrough); `medium` and `big` (above
 # SpecClosure.multiApplyMaxSize) get none, and neither does `twice` with
 # a capturing closure (multi-apply is for constant closures only).
+# A `twice` clone is a TRMC twin (doc/trmc.md) with one caller, so LateInline
+# may splice it there: then only the capturing calls still name `twice`.
 ma="Test106TransitiveSpec_MultiApplySpec"
+twiceCalls="$(grep -cE 'call(Rep)? .*MultiApplySpec[._]twice' "$dump" || true)"
 for fn in twice thrice fwd; do
     clones="$(grep -cE "^def .*rc2_specClosure_${ma}_$fn" "$dump" || true)"
     generic="$(awk -v f="rc2_specClosure_${ma}_$fn" '/^def /{ins = index($0, f) > 0} ins && (/^ *apply|[^_]apply /)' "$dump" | wc -l)"
     if [ "$clones" -ge 1 ] && [ "$generic" = "0" ]; then
         pass "$fn: $clones closure clone(s), no generic apply inside"
+    elif [ "$fn" = "twice" ] && [ "$clones" = "0" ] && [ "$twiceCalls" = "2" ]; then
+        pass "twice: every closure clone is spliced into its caller, only the 2 calls with a capturing closure left"
     else
         fail "$fn: expected >=1 closure clone ($clones) without apply ($generic) in $dump"
     fi

@@ -1,8 +1,8 @@
 # Tail recursion modulo constructor (TRMC)
 
 Status: phases 1 to 3 implemented (2026-09-26 and 2026-09-27,
-`Compiler.RC2.Opts.Trmc`), phase 4's hole address too (2026-12-27); the
-rest of phase 4 was done elsewhere (see "Plan"). What
+`Compiler.RC2.Opts.Trmc`), phase 4's hole address and phase 5 too
+(2026-12-27); the rest of phase 4 was done elsewhere (see "Plan"). What
 remains is tracked in `TODO.md` ("tail recursion modulo constructor").
 Motivation is in `KNOWN-BUGS.md` ("deep non-tail recursion overflows
 the C stack").
@@ -191,25 +191,61 @@ A function `f` is rewritten when all of the following hold.
 
 1. It is a `RCFun` with at least one *recursive site*. A recursive site
    is a tail `RCon C args`:
-   - exactly one of whose `args` is a local bound (through any nest of
-     `let`s) to a strict, saturated `RAppName f as'`;
-   - that local is used nowhere else.
+   - one of whose `args` is a local bound (through any nest of `let`s) to a
+     strict, saturated `RAppName f as'`, or to another `RCon` with such an
+     argument, at any depth ("A hole in a held cell");
+   - that local, and that of each `RCon` on the way, is used nowhere else.
 2. (Phase 1 only; lifted by phase 3.) All its recursive sites use the
    same constructor field index `k`. `::` always uses field 1.
-3. The `C` of each site is a real heap constructor: arity ≥ 1, not a
+3. The `C` of each site, and each `RCon` on the way, is a real heap constructor: arity ≥ 1, not a
    newtype, not one of the NULL-represented nullary ones.
-4. No `let` evaluated between the recursive call and the `RCon` has an
-   effect, meaning a `%World` operand, `RExtPrim`, a foreign call, or
-   `RApp`. The rewrite evaluates those lets before the recursive call,
+4. No `let` evaluated between the recursive call and the `RCon` can have an
+   effect ("Work after the recursive call"). The rewrite evaluates those lets before the recursive call,
    which only reorders pure computations. A crash or divergence inside
    one of them now happens before the recursion's, and the result is
    the same.
 5. The function is not `%foreign`, not a CAF, and not already a loop
    body produced by MutualLoop. Mutual recursion is phase 2.
 
-When a site has two or more recursive fields, the last-evaluated call
-is the one to rewrite; the others stay ordinary calls (phase 3). They are evaluated before it,
+When a tail has two or more such calls, the last-evaluated one that calls a
+member of the group (phase 2) is the one to rewrite; the others stay ordinary calls (phase 3). They are evaluated before it,
 so they are not among the lets that eligibility 4 checks.
+
+### A hole in a held cell
+
+`x :: y :: f xs` is two cells in the tail, and the hole is in the inner one.
+The tail constructor is still what fills the previous hole (or becomes `res`),
+and only the address passed on differs:
+
+```
+let w = con (::) [y, [__]]
+let h = hole w . 1
+let c = con (::) [x, w]
+let res' = (no chain: c; else fill last = c; res)
+call f# as' res' h
+```
+
+`h` is taken right after `w` is built, before `c` consumes it. ANF puts `w`'s
+`let` inside the `let` of the argument it is, so `flattenCons` first lifts it
+out; only a function that has a site keeps the flattened body.
+
+### Work after the recursive call
+
+In `f xs :< g x` the recursive call is not the last thing evaluated: `g x`
+comes after it, and the rewrite evaluates it before. That is unobservable
+unless `g x` has an effect. A `let` may move when it is an operator, an
+allocation, a `case` of such, or a call to a function that is *effect-free*
+(`effectFree`): no body it can reach runs an `RExtPrim`, a C function, a
+struct access, an `RApp` or an `RForce`. The bodies are searched only for a
+call that stands after a candidate, and the search stops at the first effect:
+classifying every function of the program took 3s on `rc2-norepl`.
+
+**Why not "takes no `%World`".** In the IR an effect needs a token, but the
+token need not show: a function's own world parameter is a local like any
+other, and a library may thread a token type of its own, which the IR cannot
+tell from data. A closure's or a lazy value's effects do not show at all. So
+`map`'s `map f xs :< f x` for an unknown `f` stays a recursion, while the copy
+SpecClosure makes of it for a known `f` calls `f` directly and qualifies.
 
 ## Pipeline position
 
@@ -258,6 +294,8 @@ A `notrmc` directive disables the pass, like every other stage.
    "Phase 4 results". Also constructor contexts (Koka's `ctx`) for
    difference lists, representing `zs . (y ::)` as `(res, last)`: done
    by `Compiler.RC2.Opts.ClosureCtx` (`closure-accumulator.md`).
+5. **Phase 5 (done):** a hole in a cell the tail constructor holds, and pure
+   work after the recursive call; see "Phase 5".
 
 ## Phase 2 design: mutual recursion (2026-09-27)
 
@@ -488,6 +526,29 @@ hid it.
 **A hole under a `case` in a field** (`Node x (case m of .. Just (f
 e))`, left by inlining `Maybe`'s `map`) occurs 3 times in idris2-lsp.
 Not worth a pass.
+
+## Phase 5: held cells and later work (2026-12-27)
+
+The two conditions above, "A hole in a held cell" and "Work after the
+recursive call". `Data.List.intersperse` (`sep :: y :: ..`) and `SnocList`
+functions now loop.
+
+**Correctness.** `Test113DeepRecursion/TrmcNested.idr`: holes two and three
+cells down, in a cell of another type, and with a call and an `if` after the
+recursive call, each a million deep; and functions whose later work prints,
+which must keep their order. The output comes from Chez, and with
+`--directive notrmc` it overflows the C stack.
+
+**`rc2-norepl`** (compiled with itself; both columns have phase 4):
+
+| | without phase 5 | with phase 5 |
+|---|---|---|
+| holes taken (`hole` lines) | 949 | 990 |
+| C | 82.34 MB | 82.45 MB |
+| the pass | 0.58s | 1.01s |
+
+`rcexpr-lint` finds no anomalies. The time goes to `flattenCons` and to the
+search for candidates (0.17s to 0.60s), on a busy machine.
 
 ## Bugs found
 

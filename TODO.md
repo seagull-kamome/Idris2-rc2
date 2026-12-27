@@ -338,8 +338,9 @@ sites) aren't pushed into at all yet.
 
 ## Robustness/performance: tail recursion modulo constructor (TRMC), what remains
 
-Phases 1 to 3 are done: self and mutual recursion, with holes at any
-field index and, of several recursive fields, the last-evaluated one.
+Phases 1 to 5 are done: self and mutual recursion, with holes at any
+field index, also in a cell the tail constructor holds, and, of several
+recursive fields, the last-evaluated one.
 `rc2/doc/trmc.md` has the design and the measured results. Still open:
 
 - **Mutual sites reached back only through a non-tail call.** Most of
@@ -347,6 +348,10 @@ field index and, of several recursive fields, the last-evaluated one.
   whose last field maps the arguments through a `mapAppend` clone that
   calls `substEnv` per head.
   Their depth is the term's, not a list's.
+- **A closure applied, or a lazy value forced, after the recursive call**
+  (`SnocList`'s `map f xs :< f x` with an unknown `f`). Moving it needs to
+  know that the closure has no effect (`trmc.md`, "Work after the recursive
+  call").
 - Holes under a `case` in a field were measured and dropped: `trmc.md`,
   "Phase 4 results".
 

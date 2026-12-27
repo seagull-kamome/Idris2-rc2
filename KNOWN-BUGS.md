@@ -267,8 +267,8 @@ stack on demand, so the same programs run to completion there. The
 crash is a stack overflow, not a miscompile: every size that fits
 returns the right result.
 
-TRMC (`rc2/doc/trmc.md`, phases 1-3: self and mutual recursion, a hole
-at any field) and the difference-list rewrite
+TRMC (`rc2/doc/trmc.md`, phases 1-5: self and mutual recursion, a hole
+at any field, also in a cell the tail constructor holds) and the difference-list rewrite
 (`rc2/doc/closure-accumulator.md`) cover `mergeBy`, `[1 .. n]`,
 `sortBy`'s `splitRec` and `Data.List.sort`: all four run at 4M elements
 with `ulimit -s` 8192 (measured 2026-09-26). Chez sorts a 1M list in

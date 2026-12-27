@@ -136,6 +136,7 @@ program's generated C.
 | `Test113DeepRecursion/Trmc` | tail recursion modulo constructor, a million deep (`doc/trmc.md`) | refc valgrind |
 | `Test113DeepRecursion/TrmcHoles` | TRMC with holes at different fields and several recursive fields | refc valgrind |
 | `Test113DeepRecursion/TrmcMutual` | TRMC through another function | refc valgrind |
+| `Test113DeepRecursion/TrmcNested` | TRMC with the hole in a cell the tail constructor holds, and with pure calls after the recursive one | refc valgrind |
 | `Test113DeepRecursion/ClosureCtx` | difference lists as chains of cells (`doc/closure-accumulator.md`) | refc valgrind |
 | `Test113DeepRecursion/TeardownDeep` | dropping a million-long structure without recursing per cell | refc valgrind |
 | `Test189JoinPoints` | tail subtrees written twice become jumps to one join point, in a loop and outside one, with a native parameter (`doc/join-points.md`); two join points at one place whose bodies come from copies of one `let` bind different locals; `check.sh` asserts all of it in the dump | refc valgrind check.sh |

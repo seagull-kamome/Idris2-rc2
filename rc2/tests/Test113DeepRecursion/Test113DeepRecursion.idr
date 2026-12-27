@@ -14,6 +14,7 @@ import Test113DeepRecursion.TeardownRandom
 import Test113DeepRecursion.ClosureCtx
 import Test113DeepRecursion.TrmcHoles
 import Test113DeepRecursion.TrmcMutual
+import Test113DeepRecursion.TrmcNested
 
 main : IO ()
 main = do
@@ -24,3 +25,4 @@ main = do
     ClosureCtx.run
     TrmcHoles.run
     TrmcMutual.run
+    TrmcNested.run
