@@ -1028,6 +1028,10 @@ mutual
           (sv, field, value, postDrop) <- runG ln structSetG line
           (_, st2) <- advanceLine st1
           Right (RStructSetNode sv field value postDrop, st2)
+      else if isPrefixOf "hole " line then do
+          (cell, field) <- runG ln holeG line
+          (_, st2) <- advanceLine st1
+          Right (RHoleNode cell field, st2)
       else if isPrefixOf "fill " line then do
           (hole, value, postDrop) <- runG ln fillG line
           (_, st2) <- advanceLine st1
