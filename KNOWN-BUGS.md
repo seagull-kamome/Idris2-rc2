@@ -285,9 +285,9 @@ dropped by a call each, so only arrays nested inside arrays nest frames.
 Any non-tail recursion none of these covers still overflows at a large
 enough depth:
 - a call whose result is used after it returns (`n + f (n - 1)`,
-  `foldr` with an arbitrary function, `traverse` in IO over a list):
-  no TRMC phase covers it, measured to break at about 130,000-170,000
-  levels at 8 MB;
+  `foldr` with an arbitrary function, `traverse` in IO over a list, `for_`
+  in the cases `rc2/doc/foldr-loop.md` lists): no TRMC phase covers it,
+  measured to break at about 130,000-170,000 levels at 8 MB;
 - mutual recursion reached back only through a non-tail call, and
   continuation-passing traversals and other closure chains (`TODO.md`,
   "closure-valued loop parameters, beyond difference lists");

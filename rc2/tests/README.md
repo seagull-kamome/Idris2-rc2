@@ -139,6 +139,7 @@ program's generated C.
 | `Test113DeepRecursion/TrmcNested` | TRMC with the hole in a cell the tail constructor holds, and with pure calls after the recursive one | refc valgrind |
 | `Test113DeepRecursion/ClosureCtx` | difference lists as chains of cells (`doc/closure-accumulator.md`) | refc valgrind |
 | `Test113DeepRecursion/TeardownDeep` | dropping a million-long structure without recursing per cell | refc valgrind |
+| `Test213FoldrLoop` | `for_`, `traverse_` and `sequence_` in `IO` over 300,000 elements, a `List` and a `Vect`, direct and in a `HasIO` function; the order and number of effects; `Maybe`, `Either`, `List`, `State` and `StateT` unchanged (`doc/foldr-loop.md`); `check.sh` asserts the loops, none under `nofoldrloop`, and an `exitWith` in the middle | saved valgrind check.sh |
 | `Test189JoinPoints` | tail subtrees written twice become jumps to one join point, in a loop and outside one, with a native parameter (`doc/join-points.md`); two join points at one place whose bodies come from copies of one `let` bind different locals; `check.sh` asserts all of it in the dump | refc valgrind check.sh |
 | `Test194LoopParamAlias` | a loop slot that later receives the world preserves the incoming list and its IORef writes | refc valgrind |
 | `Test195DependentWorld` | a closure takes a string on one branch and the FFI world on the other | refc valgrind |

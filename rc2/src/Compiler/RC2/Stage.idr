@@ -64,6 +64,7 @@ data Stage : Type where
      NoDropNullParams : Stage
      NoCafEval : Stage
      NoDropSpec : Stage
+     NoFoldrLoop : Stage
 
 
 ||| The directive that disables `s`.
@@ -115,6 +116,7 @@ stageDirective NoJoinPoints = "nojoinpoints"
 stageDirective NoDropNullParams = "nodropnullparams"
 stageDirective NoCafEval = "nocafeval"
 stageDirective NoDropSpec = "nodropspec"
+stageDirective NoFoldrLoop = "nofoldrloop"
 
 
 ||| Every `Stage`; `inAllStages` proves the list is complete.
@@ -165,7 +167,8 @@ allStages = [
     NoJoinPoints,
     NoDropNullParams,
     NoCafEval,
-    NoDropSpec
+    NoDropSpec,
+    NoFoldrLoop
   ]
 
 
@@ -218,6 +221,7 @@ inAllStages NoJoinPoints = There (There (There (There (There (There (There (Ther
 inAllStages NoDropNullParams = There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There Here)))))))))))))))))))))))))))))))))))))))))
 inAllStages NoCafEval = There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (Here)))))))))))))))))))))))))))))))))))))))))))
 inAllStages NoDropSpec = There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (Here))))))))))))))))))))))))))))))))))))))))))))
+inAllStages NoFoldrLoop = There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (There (Here)))))))))))))))))))))))))))))))))))))))))))))
 
 ||| A stage that runs only when its directive is given.
 public export

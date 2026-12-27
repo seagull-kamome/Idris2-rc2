@@ -71,6 +71,7 @@ closureTailsWithPrefixCheck _ _ = [(TOther, False)]
 ||| argument of a function taking exactly that many, a crash, or a tail
 ||| call to another such function (a greatest fixpoint), reaching at
 ||| least one closure. A CAF (no arguments) is left alone.
+export
 raisePlan : List (Name, RCDef) -> SortedSet Name
 raisePlan defs =
     let arities : SortedMap Name Nat := fromList (mapMaybe arityOf defs)

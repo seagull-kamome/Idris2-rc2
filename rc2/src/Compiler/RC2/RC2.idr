@@ -7,7 +7,7 @@
 ||| 2. Lambda lifting + normalization into RCExp (`Compiler.RC2.RC`)
 ||| 3. Constant folding (`ConstFold`), case into tails (`PushCon`),
 |||    closure/constant-constructor specialization (`SpecClosure`),
-|||    early inline (`LateInline`)
+|||    folds that return a function (`FoldrLoop`), early inline (`LateInline`)
 ||| 4. Nested comparison merge (`CmpMerge`), single-force lazy values
 |||    (`LazyFold`), world arity raising again
 |||    (`ArityRaise`), TRMC (`Trmc`), difference lists (`ClosureCtx`),
@@ -45,6 +45,7 @@ import Compiler.RC2.Opts.DualABI
 import Compiler.RC2.Opts.DropNullParams
 import Compiler.RC2.Opts.DeadVars
 import Compiler.RC2.Opts.DupMerge
+import Compiler.RC2.Opts.FoldrLoop
 import Compiler.RC2.Opts.LeafTail
 import Compiler.RC2.LibraryFiles
 import Compiler.RC2.Opts.ListDivert
@@ -351,6 +352,10 @@ toRCDefs strict0 directives incremental roots thunks preFolded = do
                           then pure pushed
                           else logTime 2 "rc2: Speculative specialization (closure + constant-constructor rounds)" $
                                  applySpecRounds (not (stageOff NoSpecClosure directives)) (not (stageOff NoSpecConstCon directives)) pushed
+    -- rc2/doc/foldr-loop.md: after the dictionaries are resolved, before the
+    -- early inline, which makes a loop of what this leaves.
+    (foldrLoops, foldrLooped) <- unlessOff [NoFoldrLoop] directives (empty, dictSpecialized) $
+        logTime 2 "rc2: Foldr loops" $ applyFoldrLoop pushed dictSpecialized
     -- doc/constructor-escape-analysis.md's "The shapes `LateInline`
     -- creates": LateInline's single-caller splicing, run early here (rounds
     -- in `earlyInlineRounds`), before RC annotation, so ConstFold's folds
@@ -358,8 +363,8 @@ toRCDefs strict0 directives incremental roots thunks preFolded = do
     -- still need Loop conversion) and no CAF (not memoized yet) qualifies
     -- this early. The splices are refolded and re-pushed here; the later
     -- LateInline stage handles whatever is left.
-    earlyInlined <- unlessOff [NoEarlyInline, NoLateInline, NoConstFold] directives dictSpecialized $
-        logTime 2 "rc2: Early inline" $ earlyInlineRounds strict0 directives roots dictSpecialized
+    earlyInlined <- unlessOff [NoEarlyInline, NoLateInline, NoConstFold] directives foldrLooped $
+        logTime 2 "rc2: Early inline" $ tailCallsOfLoops foldrLoops <$> earlyInlineRounds strict0 directives roots foldrLooped
     -- doc/caf-memoization.md: right after ConstFold (and the
     -- specialization pass above, whose own clones are never 0-arg CAFs
     -- regardless) and strictly before Phase 2 (toRCDefPostFold's own
