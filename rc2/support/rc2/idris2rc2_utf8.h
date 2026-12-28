@@ -49,6 +49,17 @@ size_t idris2rc2_utf8Length(char const *s, size_t byteLen);
 // a separate bounds check of its own.
 size_t idris2rc2_utf8ByteOffsetOfChar(char const *s, size_t byteLen, size_t charIdx);
 
+// From the character boundary `offset`, the boundary `*chars` characters on, or
+// byteLen if the string ends first; `*chars` is left with how many were
+// missing. Sixteen bytes at a time, and the same answer as repeated
+// idris2rc2_utf8DecodeAt on malformed bytes too: rc2/doc/string-positions.md.
+size_t idris2rc2_utf8Skip(char const *s, size_t byteLen, size_t offset, size_t *chars);
+// The boundary `chars` characters before the boundary `offset` (there must be
+// that many).
+size_t idris2rc2_utf8Back(char const *s, size_t offset, size_t chars);
+// Bytes before the first one that is not ASCII, or byteLen.
+size_t idris2rc2_utf8AsciiPrefix(char const *s, size_t byteLen);
+
 // Bytes a valid codepoint (already range-checked, e.g. by
 // idris2rc2_charFromCodepoint) needs: 1..4.
 int idris2rc2_utf8EncodeLen(uint32_t cp);

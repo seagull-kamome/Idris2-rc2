@@ -8,9 +8,8 @@
 // backend (Scheme strings are codepoint sequences by spec) rather than
 // upstream RefC's own byte-wise simplification -- see README.md's
 // "Deliberate differences from upstream RefC".
-#define idris2rc2_strLength(x)                                                     \
-  (idris2rc2_mkInt64((int64_t)idris2rc2_utf8Length(                                \
-      ((IDRIS2RC2_String *)(x))->str, ((IDRIS2RC2_String *)(x))->len)))
+size_t idris2rc2_strChars(IDRIS2RC2_Value *str);
+#define idris2rc2_strLength(x) (idris2rc2_mkInt64((int64_t)idris2rc2_strChars(x)))
 #define idris2rc2_strHead(x) (idris2rc2_cast_string_to_Char(x))
 
 // strTail .. strSubstr consume every operand (doc/rop-reuse.md, "String

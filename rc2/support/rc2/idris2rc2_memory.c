@@ -130,13 +130,36 @@ IDRIS2RC2_Value *idris2rc2_mkIntegerFromMpz(mpz_srcptr src) {
 
 // A String and its `len + 1` content bytes in one allocation
 // (rc2/doc/constructor-layout.md, "Strings"). The caller fills the content.
+void idris2rc2_strAuxInit(IDRIS2RC2_String *s) {
+  IDRIS2RC2_StringAux *x = idris2rc2_strAux(s);
+  atomic_init(&x->cursor, 0);
+  atomic_init(&x->chars, 0);
+  atomic_init(&x->work, 0);
+  atomic_init(&x->table, NULL);
+}
+
+void idris2rc2_releaseStringParts(IDRIS2RC2_Value *v) {
+  uint8_t const flags = v->header.reserved;
+  if (flags & IDRIS2RC2_HDR_AUX)
+    free(atomic_load_explicit(&idris2rc2_strAux(v)->table, memory_order_relaxed));
+  if (flags & IDRIS2RC2_HDR_SLICE)
+    idris2rc2_dropString(idris2rc2_strParent(v));
+  else if (!(flags & IDRIS2RC2_HDR_FLAG))
+    free(((IDRIS2RC2_String *)v)->str);
+}
+
 static IDRIS2RC2_String *idris2rc2_allocString(size_t len) {
   uint32_t const checked = (uint32_t)idris2rc2_checkedStrLen(len);
-  IDRIS2RC2_String *v = (IDRIS2RC2_String *)idris2rc2_alloc(sizeof(IDRIS2RC2_String) + len + 1);
+  size_t const aux = len >= IDRIS2RC2_STR_AUX_MIN ? sizeof(IDRIS2RC2_StringAux) : 0;
+  IDRIS2RC2_String *v = (IDRIS2RC2_String *)idris2rc2_alloc(sizeof(IDRIS2RC2_String) + aux + len + 1);
   v->header.tag = IDRIS2RC2_TAG_STRING;
   v->header.reserved = IDRIS2RC2_HDR_FLAG;
   v->len = checked;
-  v->str = (char *)(v + 1);
+  v->str = (char *)(v + 1) + aux;
+  if (aux) {
+    v->header.reserved |= IDRIS2RC2_HDR_AUX;
+    idris2rc2_strAuxInit(v);
+  }
   return v;
 }
 
@@ -274,8 +297,8 @@ again:
     mpz_clear(((IDRIS2RC2_Integer *)v)->v);
     break;
   case IDRIS2RC2_TAG_STRING:
-    if (!(v->header.reserved & IDRIS2RC2_HDR_FLAG))
-      free(((IDRIS2RC2_String *)v)->str);
+    if ((v->header.reserved & (IDRIS2RC2_HDR_FLAG | IDRIS2RC2_HDR_AUX)) != IDRIS2RC2_HDR_FLAG)
+      idris2rc2_releaseStringParts(v);
     break;
   case IDRIS2RC2_TAG_CLOSURE:
     args = ((IDRIS2RC2_Closure *)v)->args;
@@ -612,5 +635,5 @@ void idris2rc2_free(IDRIS2RC2_Value *v) {
   idris2rc2_teardown(v);
 }
 
-IDRIS2RC2_String const idris2rc2_emptyStringValue = {IDRIS2RC2_STOCKVAL(IDRIS2RC2_TAG_STRING), 0, ""};
+IDRIS2RC2_String const idris2rc2_emptyStringValue = {IDRIS2RC2_STOCKSTR(1), 0, ""};
 

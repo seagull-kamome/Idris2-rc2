@@ -374,7 +374,7 @@ Upstream RefC narrows `Char` throughout its runtime to a 1-byte C `char`, breaki
 
 ### 2. Codepoint Semantics and NUL-Safe String
 
-While RefC processes strings byte-wise, rc2 implements codepoint-based indexing, slicing, and length calculation in accordance with the language specification (malformed byte sequences decode safely to `U+FFFD`). Because strings are stored as UTF-8 byte buffers, codepoint operations like `strIndex` scale with O(N) complexity.
+While RefC processes strings byte-wise, rc2 implements codepoint-based indexing, slicing, and length calculation in accordance with the language specification (malformed byte sequences decode safely to `U+FFFD`). Strings are stored as UTF-8 byte buffers. The runtime remembers where positions are, so reading a long string by position with `strIndex` or from the front with `strUncons` takes time proportional to its length (`rc2/doc/string-positions.md`).
 
 Furthermore, upstream RefC represents strings as bare `char *`, truncating at the first embedded NUL (`\0`). rc2's `IDRIS2RC2_String` stores an explicit byte length (`len`) inside header padding, allowing embedded NUL bytes to round-trip and pattern-match accurately via `memcmp`. (Crossing standard C FFI boundaries as `char *` still respects C NUL-termination).
 

@@ -15,7 +15,7 @@ them; its header comment says how to run one by hand.
 4. **valgrind**: the leak-sensitive tests again, failing on any memory
    error or on any leak (`KNOWN_LEAK_BYTES` is empty).
 5. **tsan**: the threaded tests under ThreadSanitizer (`tsan.sh`).
-6. **cell pool and libraries** (`pool/run.sh`, `library/run.sh`).
+6. **cell pool, String primitives and libraries** (`pool/run.sh`, `strings/run.sh`, `library/run.sh`).
 7. **unit tests** (`unit/`): the compiler package on `RCExp` built by hand, for shapes of a
    `case` that no program of the suite produces (`mkConCase`/`mkConstCase`, `DualABI.structCase`
    and `structSites`), built against the **installed** `rc2` and compared with `unit/unit.expected`.
@@ -24,7 +24,7 @@ them; its header comment says how to run one by hand.
 
 To run some tests only: `./verify.sh --only 193`, `--only 'Test13*'` or
 `--group leak` (repeatable; see the header of `verify.sh`). The selected run
-skips refc-suite, tsan, the cell pool, the library checks and the unit tests.
+skips refc-suite, tsan, the cell pool, the String model, the library checks and the unit tests.
 
 A smoke test's output is checked one of two ways:
 
@@ -81,6 +81,7 @@ program's generated C.
 | `Test169Strings/StringNul` | a `String` holding a NUL byte survives the C emission and the FFI | saved valgrind |
 | `Test169Strings/Utf8Invalid` | each invalid UTF-8 sequence decodes to one U+FFFD | saved valgrind |
 | `Test169Strings/StrBufLen` | a payload of `UINT32_MAX` bytes asks for a buffer of 2^32 bytes, NUL included (checked in C, no such String built) | saved valgrind |
+| `Test215StringPositions` | long Strings read by position and from the front: contrib's parser, two readers of one String, `strUncons`, `substr`, the rest of a String iterator, `++` after a tail (`doc/string-positions.md`); the expected output is what Chez prints | saved valgrind |
 | `Test122LiftOrigin` | lambda lifting records where each lifted definition came from: parent, lambda or `Lazy`/`Inf` delay (`doc/lambda-lifting.md`) | refc valgrind check.sh |
 
 ## Numbers

@@ -64,10 +64,21 @@ typedef struct {
 // the size idris2rc2_strAppend rounds to, not the exact one.
 #define IDRIS2RC2_HDR_FLAG 0x01
 #define IDRIS2RC2_HDR_ROOMY 0x02
+// The other bits are a String's (rc2/doc/string-positions.md). ASCII, NONASCII:
+// what a scan of the bytes found (neither: not scanned). AUX: an
+// IDRIS2RC2_StringAux follows the cell. SLICE: the bytes are the end of
+// another String's, which the word after the cell (and AUX) keeps alive.
+#define IDRIS2RC2_HDR_ASCII 0x04
+#define IDRIS2RC2_HDR_NONASCII 0x08
+#define IDRIS2RC2_HDR_AUX 0x10
+#define IDRIS2RC2_HDR_SLICE 0x20
 #define IDRIS2RC2_HDR_POOLED 0x80
 
 #define IDRIS2RC2_STOCKVAL(t) \
   { {IDRIS2RC2_REFCOUNT_MAX}, (t), 0 }
+// The header of a String literal, whose bytes the compiler has looked at.
+#define IDRIS2RC2_STOCKSTR(ascii) \
+  { {IDRIS2RC2_REFCOUNT_MAX}, IDRIS2RC2_TAG_STRING, (ascii) ? IDRIS2RC2_HDR_ASCII : IDRIS2RC2_HDR_NONASCII }
 
 typedef struct {
   IDRIS2RC2_Header header;
@@ -151,6 +162,22 @@ typedef struct {
 } IDRIS2RC2_String;
 _Static_assert(sizeof(IDRIS2RC2_String) == 16,
 	       "len fills the header's existing padding before the pointer");
+
+// What a long String remembers about its character positions. Any thread that
+// holds the String may write it; each field is right by itself whatever the
+// others say.
+typedef struct {
+  _Atomic uint64_t cursor; // the last position looked up: character << 32 | byte
+  _Atomic uint32_t chars;  // how many characters, or 0 if not counted yet
+  _Atomic uint32_t work;   // 64-byte blocks scanned for positions so far
+  uint32_t *_Atomic table; // the byte offset of every 128th character, or NULL
+} IDRIS2RC2_StringAux;
+_Static_assert(sizeof(IDRIS2RC2_StringAux) == 24, "");
+#define IDRIS2RC2_STR_AUX_MIN 1024 // the shortest String that has one, in bytes
+#define idris2rc2_strAux(s) ((IDRIS2RC2_StringAux *)((IDRIS2RC2_String *)(s) + 1))
+#define idris2rc2_strAuxBytes(flags) ((flags) & IDRIS2RC2_HDR_AUX ? sizeof(IDRIS2RC2_StringAux) : 0)
+#define idris2rc2_strParent(s) \
+  (*(IDRIS2RC2_Value **)((char *)((IDRIS2RC2_String *)(s) + 1) + idris2rc2_strAuxBytes(((IDRIS2RC2_String *)(s))->header.reserved)))
 
 // `tag` is -1 for a constructor identified by name instead, which keeps
 // its name in one extra slot after its fields: rc2/doc/constructor-layout.md.

@@ -145,15 +145,10 @@ finding, it's the same gap `rc2/doc/concurrency.md`'s "Design: joinable
 fork" section already documents at length -- included here only so
 this survey is a complete index.
 
-## Performance: codepoint-indexed String access is O(n) per call, not O(1)
-CStringを他バックエンドと揃える為にutf8バイト列にした為、indexの計算コスト
-が酷く劣化。
-Data.TextBufferを用意すると共に、長らく動いていなかった文字列イテレータを
-整備する事で回避策としたが、まったく透過的でないのは気に入らない。
-かといって、chez等のようにStringをコードポイント列としてしまうと、FFIの
-オーバーヘッドで更に気に入らない事になりそう。
-コード解析して透過的に昇格/降格する事も考えたが、文字列操作で予測困難な
-見えないオーバヘッドが挿入される事になる。
+## ASCII以外の長い文字列リテラルの`strIndex` (2026-12-28)
+文字位置のアクセスは`rc2/doc/string-positions.md`の仕組みで速くなったが、リテラルは読み取り専用の領域に
+あるので、前回の位置も位置の表も持てない。ASCII以外の長いリテラルを`strIndex`で順に読むと、毎回先頭から
+数え直す(16バイトずつなので、以前の約1/10の時間)。表をコンパイル時に作って並べて出力すれば防げる。
 
 ## `libs/rc2base`'s `Data.Integer.GMP` doesn't cover every `mpz_*` function
 

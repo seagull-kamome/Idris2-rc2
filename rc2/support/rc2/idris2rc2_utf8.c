@@ -68,25 +68,128 @@ uint32_t idris2rc2_utf8DecodeAtNul(char const *s, size_t offset, size_t *consume
   return decodeBounded(u, avail, consumed);
 }
 
-size_t idris2rc2_utf8Length(char const *s, size_t byteLen) {
-  size_t n = 0, offset = 0;
-  while (offset < byteLen) {
+// Whether the byte at `i` is a continuation byte that the character before it
+// takes in, so not a character of its own.
+static inline bool isTakenIn(unsigned char const *u, size_t i) {
+  if (!isContinuation(u[i])) return false;
+  for (size_t d = 1; d <= 3 && d <= i; d++)
+    if (!isContinuation(u[i - d])) return leadByteLen(u[i - d]) > (int)d;
+  return false;
+}
+
+typedef uint8_t bytes16 __attribute__((vector_size(16)));
+static inline bytes16 load16(unsigned char const *p) {
+  bytes16 v;
+  memcpy(&v, p, sizeof v);
+  return v;
+}
+
+// isTakenIn of p[0..16), 0xFF for true. Reads from p[-3].
+static inline bytes16 takenIn16(unsigned char const *p) {
+  bytes16 const b1 = load16(p - 1), b2 = load16(p - 2), b3 = load16(p - 3);
+  bytes16 const c0 = (bytes16)((load16(p) & 0xC0) == 0x80);
+  bytes16 const c1 = (bytes16)((b1 & 0xC0) == 0x80), c2 = (bytes16)((b2 & 0xC0) == 0x80);
+  bytes16 const lead2 = (bytes16)((bytes16)(b1 - 0xC0) <= 0xF4 - 0xC0);
+  bytes16 const lead3 = (bytes16)((bytes16)(b2 - 0xE0) <= 0xF4 - 0xE0);
+  bytes16 const lead4 = (bytes16)((bytes16)(b3 - 0xF0) <= 0xF4 - 0xF0);
+  return c0 & (lead2 | (c1 & (lead3 | (c2 & lead4))));
+}
+
+// The sum of the sixteen bytes of `v`, which must be below 256.
+static inline size_t sum16(bytes16 v) {
+  uint64_t w[2];
+  memcpy(w, &v, sizeof w);
+  return (size_t)(((w[0] + w[1]) * UINT64_C(0x0101010101010101)) >> 56);
+}
+
+size_t idris2rc2_utf8Skip(char const *s, size_t byteLen, size_t offset, size_t *chars) {
+  unsigned char const *u = (unsigned char const *)s;
+  size_t left = *chars;
+  if (left <= 8)
+    for (; left && offset < byteLen && u[offset] < 0x80; left--) offset++;
+  // A short hop is cheaper one character at a time; takenIn16 also needs three
+  // bytes to look back at.
+  bool const hop = left <= 8;
+  for (; (hop || offset < 3 || byteLen - offset < 16) && left && offset < byteLen; left--) {
     size_t consumed;
-    idris2rc2_utf8DecodeAt(s, byteLen, offset, &consumed);
+    decodeBounded(u + offset, byteLen - offset, &consumed);
     offset += consumed;
-    n++;
   }
-  return n;
+  if (!left || offset == byteLen) {
+    *chars = left;
+    return offset;
+  }
+  while (offset + 64 <= byteLen) {
+    uint64_t w[8], high = 0;
+    memcpy(w, u + offset, sizeof w);
+    for (int k = 0; k < 8; k++) high |= w[k];
+    if (!(high & UINT64_C(0x8080808080808080))) {
+      if (left < 64) {
+        *chars = 0;
+        return offset + left;
+      }
+      left -= 64;
+      offset += 64;
+      continue;
+    }
+    // Each term is 0 or -1 per byte, and a sum of -1s is a count.
+    bytes16 const taken = takenIn16(u + offset) + takenIn16(u + offset + 16) + takenIn16(u + offset + 32) +
+                          takenIn16(u + offset + 48);
+    size_t const n = 64 - sum16(-taken);
+    if (n > left) break;
+    left -= n;
+    offset += 64;
+  }
+  while (offset + 16 <= byteLen) {
+    size_t const n = 16 - sum16(-takenIn16(u + offset));
+    if (n > left) break;
+    left -= n;
+    offset += 16;
+  }
+  for (; offset < byteLen; offset++)
+    if (!isTakenIn(u, offset)) {
+      if (!left) break;
+      left--;
+    }
+  *chars = left;
+  return offset;
+}
+
+size_t idris2rc2_utf8Back(char const *s, size_t offset, size_t chars) {
+  unsigned char const *u = (unsigned char const *)s;
+  while (chars--) {
+    offset--;
+    while (isTakenIn(u, offset))
+      offset--;
+  }
+  return offset;
+}
+
+size_t idris2rc2_utf8AsciiPrefix(char const *s, size_t byteLen) {
+  size_t i = 0;
+  for (; i + 64 <= byteLen; i += 64) {
+    uint64_t w[8], any = 0;
+    memcpy(w, s + i, sizeof w);
+    for (int k = 0; k < 8; k++) any |= w[k];
+    if (any & UINT64_C(0x8080808080808080)) break;
+  }
+  for (; i + 8 <= byteLen; i += 8) {
+    uint64_t w;
+    memcpy(&w, s + i, sizeof w);
+    if (w & UINT64_C(0x8080808080808080)) break;
+  }
+  while (i < byteLen && !((unsigned char)s[i] & 0x80)) i++;
+  return i;
+}
+
+size_t idris2rc2_utf8Length(char const *s, size_t byteLen) {
+  size_t left = SIZE_MAX;
+  idris2rc2_utf8Skip(s, byteLen, 0, &left);
+  return SIZE_MAX - left;
 }
 
 size_t idris2rc2_utf8ByteOffsetOfChar(char const *s, size_t byteLen, size_t charIdx) {
-  size_t offset = 0;
-  for (size_t i = 0; i < charIdx && offset < byteLen; i++) {
-    size_t consumed;
-    idris2rc2_utf8DecodeAt(s, byteLen, offset, &consumed);
-    offset += consumed;
-  }
-  return offset;
+  return idris2rc2_utf8Skip(s, byteLen, 0, &charIdx);
 }
 
 int idris2rc2_utf8EncodeLen(uint32_t cp) {

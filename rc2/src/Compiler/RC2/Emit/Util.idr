@@ -718,7 +718,7 @@ genConstant c cdef = case c of
   -- emits, whatever codepoints or embedded NULs `x` contains.
   Str x => let lit = cStringQuoted x in
              "static IDRIS2RC2_String const \{constantName cdef}"
-               ++ " = { IDRIS2RC2_STOCKVAL(IDRIS2RC2_TAG_STRING), sizeof(\{lit}) - 1, \{lit} };"
+               ++ " = { IDRIS2RC2_STOCKSTR(\{if all (< '\x80') (unpack x) then "1" else "0"}), sizeof(\{lit}) - 1, \{lit} };"
   -- An Integer outside the immediate range: GMP's read-only `mpz_t`
   -- (`MPZ_ROINIT_N`) over a static limb array. The limb width is the C
   -- compiler's, so both widths are written out. Being immortal, it is

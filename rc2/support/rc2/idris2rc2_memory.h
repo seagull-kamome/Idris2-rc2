@@ -204,13 +204,15 @@ static inline void idris2rc2_drop(IDRIS2RC2_Value *v) {
   if (v && !idris2rc2_is_unboxed(v) && idris2rc2_rc_release(&v->header))
     idris2rc2_teardown(v);
 }
+// Releases what a dead String holds outside its own block.
+void idris2rc2_releaseStringParts(IDRIS2RC2_Value *v);
 // idris2rc2_drop of a String, which is never NULL or an immediate: the last
 // reference frees it here, without idris2rc2_teardown's dispatch on the tag
 // (rc2/doc/constructor-layout.md, "Strings").
 static inline void idris2rc2_dropString(IDRIS2RC2_Value *v) {
   if (idris2rc2_rc_release(&v->header)) {
-    if (!(v->header.reserved & IDRIS2RC2_HDR_FLAG))
-      free(((IDRIS2RC2_String *)v)->str);
+    if ((v->header.reserved & (IDRIS2RC2_HDR_FLAG | IDRIS2RC2_HDR_AUX)) != IDRIS2RC2_HDR_FLAG)
+      idris2rc2_releaseStringParts(v);
     free(v);
   }
 }
@@ -368,6 +370,7 @@ static inline size_t idris2rc2_checkedStrLen(size_t n) {
 // byte at str[bufLen - 1] is already the terminator, left at '\0' by this
 // function's own memset.
 IDRIS2RC2_String *idris2rc2_mkEmptyString(size_t bufLen);
+void idris2rc2_strAuxInit(IDRIS2RC2_String *s);
 // strlen-based: for a plain C string with no embedded NUL (e.g. an
 // external library's char* return).
 IDRIS2RC2_String *idris2rc2_mkString(char const *s);

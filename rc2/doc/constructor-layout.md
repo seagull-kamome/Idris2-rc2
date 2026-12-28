@@ -139,13 +139,16 @@ wrapping into a corrupt, too-short `len`.
 
 **One block.** `idris2rc2_mkEmptyString` and `idris2rc2_mkStringLen` allocate the
 cell and its `len + 1` content bytes together: `str` points just past the
-struct and `header.reserved` has `IDRIS2RC2_HDR_FLAG` (below). Teardown frees
-the second block only when the flag is clear, which is the case for the one
-string whose bytes come from elsewhere (`cast Integer String`, whose digits GMP
+struct and `header.reserved` has `IDRIS2RC2_HDR_FLAG` (below). A string of
+`IDRIS2RC2_STR_AUX_MIN` bytes or more has an `IDRIS2RC2_StringAux` between the
+two (`string-positions.md`). Teardown frees the second block only when the flag
+is clear and the string is not a slice, which is the case for the one string
+whose bytes come from elsewhere (`cast Integer String`, whose digits GMP
 allocates) and for the immortal constants, which are never torn down. Nothing
 may replace `str` of a string with the flag set, or `realloc` its cell (`str`
 is an interior pointer), except `idris2rc2_strAppend`, which sets `str` again
-("Appending in place" below). Before this, every string took two `malloc`/`free`
+("Appending in place" below), and `dropFront`, which moves it forward
+(`string-positions.md`). Before this, every string took two `malloc`/`free`
 pairs.
 
 A string primitive of the runtime (`strings.c`) releases a String argument it
@@ -158,7 +161,9 @@ without `idris2rc2_teardown`'s dispatch on the tag. The generated C still uses
 
 `idris2rc2_strAppend` extends its left operand instead of copying it when that
 operand is unique, holds its bytes in its own block (`FLAG`) and is 64 bytes or
-longer; copying a shorter one costs less than a `realloc`. A loop that appends
+longer; copying a shorter one costs less than a `realloc`. A string whose front
+was dropped in place is copied, and so is one that grows past
+`IDRIS2RC2_STR_AUX_MIN`: the copy has the usual layout. A loop that appends
 to an accumulator is then linear in the result, not quadratic.
 
 The first append rounds the block up (`idris2rc2_roomySize`: a step of 16 bytes,
@@ -173,13 +178,17 @@ write. A failed `realloc` stops the program as a failed `malloc` does.
 
 ## The reserved byte
 
-The last byte of the header holds three bits (`IDRIS2RC2_HDR_*`,
-`idris2rc2_datatypes.h`):
+The last byte of the header holds these bits (`IDRIS2RC2_HDR_*`,
+`idris2rc2_datatypes.h`; `0x40` is free):
 
 | Bit | Name | Meaning |
 |---|---|---|
 | `0x01` | `FLAG` | depends on the tag: a String's bytes share its allocation (above); a lazy value is evaluated (`lazy-memoization.md`) |
 | `0x02` | `ROOMY` | a String's block has the rounded size of "Appending in place" (above) |
+| `0x04` | `ASCII` | every byte of a String is below `0x80` (`string-positions.md`) |
+| `0x08` | `NONASCII` | some byte of a String was not |
+| `0x10` | `AUX` | a String has an `IDRIS2RC2_StringAux` after its cell |
+| `0x20` | `SLICE` | a String's bytes are the end of another's |
 | `0x80` | `POOLED` | the cell came from the pool (`small-object-allocator.md`) |
 
 `POOLED` is set where the cell is handed out (`idris2rc2_cellAllocInline`,
@@ -187,7 +196,8 @@ The last byte of the header holds three bits (`IDRIS2RC2_HDR_*`,
 that one test. Before, the release worked the decision out again from the tag,
 the arity and `idris2rc2_poolOn`: a second `switch` on the tag in every
 teardown. A constant constructor or closure (a static, `STOCKVAL`) and a cell
-in a C frame (`stack-con.md`) have none of the bits, and are never released.
+in a C frame (`stack-con.md`) have none of the bits, and are never released. A
+String literal has `ASCII` or `NONASCII` (`STOCKSTR`).
 
 A lazy cell sets `FLAG` with an atomic OR (`idris2rc2_force`), not a store, so
 that `POOLED` stays.

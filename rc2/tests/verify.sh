@@ -47,7 +47,7 @@
 #                       '193' means Test193<non-digit>...; repeatable, and
 #                       commas separate several). A pattern that matches
 #                       nothing is an error. Selecting tests also skips the
-#                       whole-suite passes (refc-suite, tsan, cell pool,
+#                       whole-suite passes (refc-suite, tsan, cell pool, strings,
 #                       libraries, the unit tests) unless asked for with --refc-suite /
 #                       --tsan; valgrind then runs on the selected
 #                       tests that are leak-sensitive (all of them with
@@ -465,7 +465,8 @@ echo "=== Smoke tests ==="
 # Test196GetLineOwnership reads a line with a NUL in it: rc2 keeps it, RefC and Chez cut the line there.
 # Test211IntegerLiteralAlts matches wide Integer literals, which RefC writes as C integer constants no C type holds.
 # Test213FoldrLoop overflows RefC's stack.
-NO_REFC_DIFF_TESTS="Test173DataRep Test168NumericEdge Test17ConstFold Test27FFIDualABI Test28Utf8Strings Test35NetworkLoopback Test42SupportMisc Test49IntegerOpReuse Test59Export Test66ClosureFastPath Test82RuntimeLocale Test86CafMemoization Test119FFINoRefc Test121CgRuntime Test24CStructSupport Test120CStruct Test169Strings Test125LazyMemo Test126LazySelfForce Test136NetBufLength Test138ExportWideIO Test148TargetOs Test149StrLiteralFold Test192SmallFolds Test193ThreadStack Test196GetLineOwnership Test200NamedFold Test202DeadTargetBranch Test209LazyForceFrames Test211IntegerLiteralAlts Test213FoldrLoop"
+# Test215StringPositions counts characters, and RefC counts bytes; its expected output is what Chez prints.
+NO_REFC_DIFF_TESTS="Test173DataRep Test168NumericEdge Test17ConstFold Test27FFIDualABI Test28Utf8Strings Test35NetworkLoopback Test42SupportMisc Test49IntegerOpReuse Test59Export Test66ClosureFastPath Test82RuntimeLocale Test86CafMemoization Test119FFINoRefc Test121CgRuntime Test24CStructSupport Test120CStruct Test169Strings Test125LazyMemo Test126LazySelfForce Test136NetBufLength Test138ExportWideIO Test148TargetOs Test149StrLiteralFold Test192SmallFolds Test193ThreadStack Test196GetLineOwnership Test200NamedFold Test202DeadTargetBranch Test209LazyForceFrames Test211IntegerLiteralAlts Test213FoldrLoop Test215StringPositions"
 
 # Leak-sensitive by design (reference-counting/reuse/native-shadow
 # regression tests) -- checked with valgrind by default even without
@@ -482,7 +483,7 @@ NO_REFC_DIFF_TESTS="Test173DataRep Test168NumericEdge Test17ConstFold Test27FFID
 # packCFType allocation (idris2rc2_mkPointer/idris2rc2_mkGCPointer) is
 # new to %export's own argument marshalling and worth the same
 # scrutiny.
-LEAK_SENSITIVE_TESTS="Test174OwnershipLeaks Test188DependentEveryPath Test13NativeArgChain Test17ConstFold Test22BranchSinking Test27FFIDualABI Test28Utf8Strings Test35NetworkLoopback Test36ReuseOfferUniqueLeak Test37SystemMisc Test42SupportMisc Test46FastPackUnconditional Test49IntegerOpReuse Test59Export Test66ClosureFastPath Test79DupMerge Test86CafMemoization Test87SpecConstCon Test88KnownConFold Test89CafDualABI Test90StructReturn Test91IntConstFold Test92ArityRaise Test93ApplyFold Test99DeadArgs Test102MultiThreadSwitch Test104ThreadStress Test106TransitiveSpec Test110Loop Test111Basics Test112Numeric Test113DeepRecursion Test114Inline Test115ConstFoldClosure Test172Closures Test117ConAltNative Test118FFI Test119FFINoRefc Test24CStructSupport Test120CStruct Test122LiftOrigin Test169Strings Test125LazyMemo Test136NetBufLength Test137SinkDupTwice Test138ExportWideIO Test146NewArrayLength Test168NumericEdge Test149StrLiteralFold Test152TinyInline Test153PushApply Test154SccTail Test155ConstAlias Test158FwdAlias Test157ApplyConstClosure Test159SinkClosure Test160FwdAliasPermuted Test175FwdAliasConst Test161StringOpConsume Test162WidenCompare Test163WrapperClosure Test164ConstPartial Test165StructReturnWide Test166StructReturnLet Test167StackCon Test176InlineCalls Test189JoinPoints Test190ConstAltFold Test191KnownAlts Test192SmallFolds Test193ThreadStack Test194LoopParamAlias Test195DependentWorld Test196GetLineOwnership Test197DependentShapes Test208DropSpec Test210StaticInteger Test211IntegerLiteralAlts Test214BorrowParams Test213FoldrLoop"
+LEAK_SENSITIVE_TESTS="Test174OwnershipLeaks Test188DependentEveryPath Test13NativeArgChain Test17ConstFold Test22BranchSinking Test27FFIDualABI Test28Utf8Strings Test35NetworkLoopback Test36ReuseOfferUniqueLeak Test37SystemMisc Test42SupportMisc Test46FastPackUnconditional Test49IntegerOpReuse Test59Export Test66ClosureFastPath Test79DupMerge Test86CafMemoization Test87SpecConstCon Test88KnownConFold Test89CafDualABI Test90StructReturn Test91IntConstFold Test92ArityRaise Test93ApplyFold Test99DeadArgs Test102MultiThreadSwitch Test104ThreadStress Test106TransitiveSpec Test110Loop Test111Basics Test112Numeric Test113DeepRecursion Test114Inline Test115ConstFoldClosure Test172Closures Test117ConAltNative Test118FFI Test119FFINoRefc Test24CStructSupport Test120CStruct Test122LiftOrigin Test169Strings Test125LazyMemo Test136NetBufLength Test137SinkDupTwice Test138ExportWideIO Test146NewArrayLength Test168NumericEdge Test149StrLiteralFold Test152TinyInline Test153PushApply Test154SccTail Test155ConstAlias Test158FwdAlias Test157ApplyConstClosure Test159SinkClosure Test160FwdAliasPermuted Test175FwdAliasConst Test161StringOpConsume Test162WidenCompare Test163WrapperClosure Test164ConstPartial Test165StructReturnWide Test166StructReturnLet Test167StackCon Test176InlineCalls Test189JoinPoints Test190ConstAltFold Test191KnownAlts Test192SmallFolds Test193ThreadStack Test194LoopParamAlias Test195DependentWorld Test196GetLineOwnership Test197DependentShapes Test208DropSpec Test210StaticInteger Test211IntegerLiteralAlts Test214BorrowParams Test213FoldrLoop Test215StringPositions"
 
 # Pre-existing leaks still tolerated, as "definitely lost" bytes per
 # test; anything else non-zero is a new failure. Empty: every leak once
@@ -744,6 +745,16 @@ while IFS= read -r line; do
         *) echo "$line" ;;
     esac
 done < <("$SCRIPT_DIR/pool/run.sh" 2>&1)
+
+echo
+echo "=== String primitives against a model (strings/run.sh) ==="
+while IFS= read -r line; do
+    case "$line" in
+        "PASS  "*) report_pass "${line#PASS  }" ;;
+        "FAIL  "*) report_fail "${line#FAIL  }" ;;
+        *) echo "$line" ;;
+    esac
+done < <("$SCRIPT_DIR/strings/run.sh" 2>&1)
 
 echo
 echo "=== libraries: staticlib, sharedlib, sharedruntime (library/run.sh) ==="

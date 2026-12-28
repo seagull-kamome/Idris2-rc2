@@ -1,0 +1,24 @@
+ascii: 13600 characters
+  parser: 400 records, sum 12800, end 13600
+  two readers: [13600, 399, 742, 6800]
+  uncons: 227391 49133
+  every rest: 13600, 472924
+  substr: e key er 42; 8600
+  iterator: 8600 True ""
+  tail then append: 13636 d 942213
+kanji: 9200 characters
+  parser: 400 records, sum 8400, end 9200
+  two readers: [9200, 0, 0, 4600]
+  uncons: 594516 429975
+  every rest: 9200, 315274
+  substr: これは少し なります。; 4200
+  iterator: 4200 True ""
+  tail then append: 9225 d 184346
+mixed: 12000 characters
+  parser: 400 records, sum 11200, end 12000
+  two readers: [12000, 0, 0, 6000]
+  uncons: 60038 861208
+  every rest: 12000, 993787
+  substr: 名=é,  value; 7000
+  iterator: 7000 True ""
+  tail then append: 12032 d 187465
