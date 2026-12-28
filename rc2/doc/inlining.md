@@ -821,21 +821,18 @@ A callee is inlined at its call site when, whole-program:
 - it has *exactly one* `RAppName` occurrence anywhere (`analyse`'s own
   `callCounts`, built via `RCExp.idr`'s general-purpose
   `foldRCNamesD`/`RCNameFold` machinery rather than a bespoke walk);
-- it's a genuine `MkRCFun` (not `RCCon`/`RCForeign`/`RCError`); and
-- `callsBack` says the callee doesn't directly call the caller back --
-  checked fresh at each individual splice decision, not (as originally
-  shipped) by excluding whole-program cycle membership up front. See
-  "Safe despite being part of a larger cycle" below for why this
-  weaker, local, one-hop check is enough.
+- it is a `MkRCFun` with as many formal parameters as arguments at the call site;
+- if it is a root, its current body contains no `RMemoize`;
+- `callsBack` finds no direct call back to the caller. See "Safe despite
+  being part of a larger cycle" below.
 
-Unlike Criterion A, there's no separate size threshold. Single-caller
-inlining is *unconditionally* safe to treat as profitable on its own:
-since the callee has exactly one call site, splicing it there can
-never increase the number of copies of that code anywhere in the
-program -- at worst it's size-neutral (the call overhead itself is
-removed, so in practice always a net win). A size cap only matters once
-eligibility is ever widened to "small, multi-caller" callees (Criterion
-A's own shape) -- not attempted here.
+There is no size threshold for this criterion. When pruning removes
+the old definition, the splice eliminates a call without duplicating
+the body. A module entry point or `%export` root stays reachable from
+outside the call graph. Copying its memo would create a second C
+static (see [CAF memoization](caf-memoization.md)). Check the body
+at the splice site because an earlier splice may have moved a private
+CAF into it since `analyse` ran.
 
 Processing runs in `tarjanSCCs`'s own reversed, callee-before-caller
 order (the exact same `Graph`/`tarjanSCCs` reused from

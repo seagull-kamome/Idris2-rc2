@@ -557,17 +557,11 @@ data RCExp : Type where
      ||| Only inserted by `Compiler.RC2.Opts.Reuse`'s `resolveAlt` -- see
      ||| `doc/reuse-analysis.md`.
      RReuseOffer : FC -> (sc : LocalId) -> (dupOnShared : List LocalId) -> (dropOnUnique : List LocalId) -> RCExp -> RCExp
-     ||| Wraps a top-level 0-argument definition's *entire* body,
-     ||| guaranteeing it's evaluated at most once, shared across every
-     ||| reference to `name` -- see `doc/caf-memoization.md`. `name` is
-     ||| the CAF's own defining name (not a fresh counter -- already
-     ||| globally unique, already consistently mangled by `cName`
-     ||| everywhere else, and doubles as the generated static variable's
-     ||| own identity). `rep`: copied verbatim from the enclosing
-     ||| `MkRCFun`'s own `retRep`. Only ever produced by
-     ||| `Compiler.RC2.RC2`'s `insertMemoize`, right after `ConstFold`;
-     ||| never nested inside a larger expression, never produced for any
-     ||| definition with a nonempty argument list.
+     ||| `insertMemoize` wraps a 0-argument definition's entire body,
+     ||| keeping the CAF's own name and return representation. LateInline
+     ||| may move this node inside another expression. Each site declares
+     ||| a separate C static, so only one site per CAF may survive pruning
+     ||| (`doc/caf-memoization.md`).
      RMemoize : FC -> Name -> Rep -> RCExp -> RCExp
      ||| A lazy cell holding an unevaluated `thunk` over `captures`
      ||| (`thunk` takes exactly the captures, so its closure is

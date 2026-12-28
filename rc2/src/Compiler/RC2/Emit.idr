@@ -703,7 +703,7 @@ mutual
                     alts
 
     ||| Lowers `RMemoize` (`rc2/doc/caf-memoization.md`) as an if/else over a
-    ||| file-scope static memo. `body` goes into a fresh forced `SinkVar`, never
+    ||| block-scope static memo. `body` goes into a fresh forced `SinkVar`, never
     ||| `sink`: its result is read back to store it, impossible after a `return`.
     ||| Only `RBoxed` is implemented (`rep` is `retRep`, Boxed until DualABI's
     ||| worker synthesis, which runs after `insertMemoize`); a native one would

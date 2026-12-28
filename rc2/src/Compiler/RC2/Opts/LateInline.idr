@@ -520,8 +520,8 @@ spliceCall _ _ _ d _ = pure $ RCrash EmptyFC "[rc2] internal: LateInline target 
 ||| `RLet`/`RLoop`) is what `buildSplice` binds arguments by, not the
 ||| callee's declared param `Rep`. A callee that calls `self` back is
 ||| refused (`callsBack`).
-inlineInto : {auto v : Ref VarId Int} -> {auto sc : Ref SpliceCount Nat} -> Maybe Strict -> (tiny : Nat) -> SortedMap Name RCDef -> SortedSet Name -> SortedSet Name -> (self : Name) -> RCExp -> Core RCExp
-inlineInto strict tiny defOf eligible tinyOnly self = go empty empty []
+inlineInto : {auto v : Ref VarId Int} -> {auto sc : Ref SpliceCount Nat} -> Maybe Strict -> (tiny : Nat) -> SortedMap Name RCDef -> SortedSet Name -> SortedSet Name -> (kept : SortedSet Name) -> (self : Name) -> RCExp -> Core RCExp
+inlineInto strict tiny defOf eligible tinyOnly kept self = go empty empty []
   where
     -- The callee's size now, not when the round began: splicing into it earlier
     -- in the round may have grown it, and a grown body is not a tiny one.
@@ -538,13 +538,21 @@ inlineInto strict tiny defOf eligible tinyOnly self = go empty empty []
     splices : SortedSet LocalId -> Name -> List RCLocal -> Bool
     splices closures n args =
         (contains n eligible || (contains n tinyOnly && (fitsNow tinyAlwaysSize n || (any (isClosure closures) args && fitsNow tiny n))))
-          && saturated n args && not (callsBack defOf self n)
+          && safeToSplice n args && not (callsBack defOf self n)
       where
+        -- A root survives pruning even after its only direct call is gone.
+        -- Copying its memo would give the caller a second C static. Check the
+        -- current body: it may have gained a memo earlier in this same round.
+        hasMemo : RCExp -> Bool
+        hasMemo (RMemoize {}) = True
+        hasMemo e = any hasMemo (children e)
+
         -- A partial named application can survive in separately lowered modules.
         -- Splicing its unsupplied formals would introduce unbound locals.
-        saturated : Name -> List RCLocal -> Bool
-        saturated name actuals = case lookup name defOf of
-            Just (MkRCFun formals _ _ _) => length formals == length actuals
+        safeToSplice : Name -> List RCLocal -> Bool
+        safeToSplice name actuals = case lookup name defOf of
+            Just (MkRCFun formals _ _ body) =>
+                length formals == length actuals && not (contains name kept && hasMemo body)
             _ => False
 
         isClosure : SortedSet LocalId -> RCLocal -> Bool
@@ -649,8 +657,9 @@ applyLateInlineOnce strict tiny early seed roots focus prev dirty defs0 = do
                                     || (inFocus n && any (\c => contains c an.tinyOnly && not (back c)) callees && buildsClosure n)
                            Nothing => False)
              toProcess <- logTime 4 "rc2: LI select" $ pure $ filter splicesInto an.processOrder
+             let kept : SortedSet Name = if isJust early then empty else SortedSet.fromList roots
              _ <- newRef SpliceCount (the Nat 0)
-             (final, changed) <- logTime 4 "rc2: LI splice \{show (length toProcess)} defs" $ goOrder an.eligible an.tinyOnly toProcess defOf []
+             (final, changed) <- logTime 4 "rc2: LI splice \{show (length toProcess)} defs" $ goOrder kept an.eligible an.tinyOnly toProcess defOf []
              pure (not (isNil changed),
                    map (\(n, d) => (n, fromMaybe d (lookup n final))) defs, carried, SortedSet.fromList changed)
   where
@@ -669,21 +678,21 @@ applyLateInlineOnce strict tiny early seed roots focus prev dirty defs0 = do
 
     -- `acc`: the names whose body took a splice, which the next round's `analyse`
     -- walks again.
-    goOrder : {auto sc : Ref SpliceCount Nat} -> SortedSet Name -> SortedSet Name -> List Name
+    goOrder : {auto sc : Ref SpliceCount Nat} -> (kept : SortedSet Name) -> SortedSet Name -> SortedSet Name -> List Name
            -> SortedMap Name RCDef -> (acc : List Name) -> Core (SortedMap Name RCDef, List Name)
-    goOrder eligible tinyOnly [] defOf acc = pure (defOf, acc)
-    goOrder eligible tinyOnly (n :: rest) defOf acc = do
+    goOrder kept eligible tinyOnly [] defOf acc = pure (defOf, acc)
+    goOrder kept eligible tinyOnly (n :: rest) defOf acc = do
         before <- get SpliceCount
         defOf' <- case lookup n defOf of
                        Just (MkRCFun args retRep isWorker body) => do
-                           body' <- inlineInto strict tiny defOf eligible tinyOnly n body
+                           body' <- inlineInto strict tiny defOf eligible tinyOnly kept n body
                            pure (insert n (MkRCFun args retRep isWorker body') defOf)
                        Just (MkRCError body) => do
-                           body' <- inlineInto strict tiny defOf eligible tinyOnly n body
+                           body' <- inlineInto strict tiny defOf eligible tinyOnly kept n body
                            pure (insert n (MkRCError body') defOf)
                        _ => pure defOf
         after <- get SpliceCount
-        goOrder eligible tinyOnly rest defOf' (if after > before then n :: acc else acc)
+        goOrder kept eligible tinyOnly rest defOf' (if after > before then n :: acc else acc)
 
 ||| Iteration cap for `applyLateInline`. Only a guard: the loop stops by
 ||| itself once a round splices nothing.

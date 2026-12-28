@@ -41,21 +41,13 @@ would memoize the same value twice."
 RMemoize : FC -> Name -> Rep -> RCExp -> RCExp
 ```
 
-Wraps a CAF's own body. Only ever produced as the *entire* body of a
-0-argument `MkRCFun` -- never nested inside a larger expression, never
-produced for any other definition shape. `rep` is exactly that
-`MkRCFun`'s own `retRep`, copied, not re-derived.
+`insertMemoize` wraps the entire body of a 0-argument `MkRCFun` and
+copies its `retRep`. Late inlining can subsequently move this node
+inside another definition.
 
-**Identity is the CAF's own `Name`, not a fresh counter.** `Name` is
-already globally unique and already consistently mangled by `cName`
-everywhere else in this codebase -- reusing it needs no new
-ID-allocation scheme, and directly gives Emit the static variable's
-own name for free. It also means that if some future pass ever did
-duplicate an `RMemoize` node (see "Interaction with `Inline`" below for
-why none currently do), every copy would still resolve to the *same*
-backing static variable as long as the `Name` travels with it --
-memoization survives duplication for free, rather than needing every
-pass that might copy an expression to specifically know not to.
+The CAF's `Name` determines the spelling of the C variable. Each
+`RMemoize` declares a block-local `static`, so two copies of the same
+node would have separate storage even with identical names.
 
 ### Interaction with `Compiler.RC2.Opts.InlineCExp`
 
@@ -82,7 +74,7 @@ Inline (Lifted level)
   -> foldConstProgram (ConstFold, whole-program CafTable fixpoint)
   -> [insertMemoize goes here]
   -> toRCDefPostFold (Phase 2 ownership annotation) + Reuse + ConAltNative
-  -> MutualLoop -> Loop -> Sink -> DualABI -> DeadCode -> DupMerge -> Emit
+  -> MutualLoop -> Loop -> LateInline -> Sink -> DualABI -> DeadCode -> DupMerge -> Emit
 ```
 
 A new pass, `insertMemoize : List (Name, RCDef) -> List (Name, RCDef)`,
@@ -215,20 +207,15 @@ helpers and ConAltNative's per-alt helpers rely on that. Any pass that
 walks a whole definition, though, does meet one at the top of every
 CAF and needs the case.
 
-An `RMemoize` may be moved but never copied. Its memo slot is a C
-`static` named after the CAF (`idris2rc2_memo_<name>`), so it stays
-unique and evaluated once wherever it lands -- `LateInline` splicing a
-single-caller CAF into its caller moves 156 of idris2-lsp's 426 this
-way. Two copies, though, would be two separate statics (in two
-functions, or in two blocks of one) and evaluate the body twice. No
-pass after `insertMemoize` copies code that could contain one today:
-`LateInline` only splices single-caller callees, and `Sink` copies
-single nodes only.
+An `RMemoize` may move when its old definition goes away. A single
+direct call is insufficient evidence for that. A root survives pruning
+even after its last direct call disappears. The late run of `LateInline`
+therefore leaves a call in place if its target is a root and its current
+body contains an `RMemoize` anywhere. An earlier splice in the same round
+may have moved a private CAF into that target.
 
-Before `insertMemoize` a CAF may not be spliced at all: its body
-would land unwrapped and be evaluated once per run of the caller. The
-early `LateInline` run (`RC2.idr`'s "Early inline", before RC
-annotation) therefore passes `inlineCafs = False`.
+The early run excludes CAFs altogether. It runs before `insertMemoize`,
+so moving the unwrapped body would evaluate it on each call.
 
 ## Emit-side C codegen
 
@@ -327,16 +314,12 @@ covers it.
 
 ## Incremental compilation
 
-`static` C variables have internal linkage, so no cross-module symbol
-collision risk even with two modules independently naming a memo
-variable identically (moot anyway once naming is `Name`-derived, since
-two different top-level definitions never share a mangled name).
-`ConstFold`'s own `foldConstProgram` already runs regardless of
-`toRCDefs`'s `incremental` flag (only `preFolded`'s own construction
-branches on it) -- `insertMemoize`, placed at the exact same pipeline
-point, needs no incremental-specific handling either: it operates
-correctly given only one module's own partial `toIR` scope, the same
-constraint `ConstFold` itself already accepts.
+A module root can have callers outside the module. For example, a
+counter initialized with `unsafePerformIO (newIORef 0)` can have one
+local caller that updates it and an external caller that reads it.
+Both must reach the same cell. A whole-program library has the same
+requirement for `%export` roots called by the host. `Test86CafMemoization`
+checks the module dump and runs a C host against a static library.
 
 ## Known remaining edge case (low priority)
 
