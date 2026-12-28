@@ -43,12 +43,12 @@ deepSinkable flag flag2 a b =
                 else 0
         else 0
 
--- Exercises sinking a plain function call (RAppName), not just
--- ROp/RCon: `buildMsg tag n`'s own call is only read on the `True`
--- arm, so the call itself -- and the drop of its own Boxed arguments
--- it would otherwise perform via ownership transfer -- should move
--- into that arm; the `False` arm gets an explicit `drop [tag, n]`
--- instead of ever making the call.
+-- Exercises a plain function call (RAppName), not just ROp/RCon:
+-- `buildMsg tag n`'s own call is only read on the `True` arm, but a
+-- named call is not a sinking candidate, so the call stays in front of
+-- the branch and its own `cast` and `strAppend` run on both paths; the
+-- `True` arm returns the result and the `False` arm drops it. Nothing
+-- moves into an arm, and neither arm gets a `drop [tag, n]` of its own.
 buildMsg : String -> Int -> String
 buildMsg tag n = tag ++ show n
 

@@ -100,10 +100,12 @@ stripIfUnused var branch =
        else Just (removeVarDrop var branch)
 
 ||| Every Boxed `RCLoc` operand `value` itself consumes by reading it (an
-||| `ROp`'s or `RStructGet`'s `postDrop`, an `RAppName`'s Boxed args, an
-||| `RCon` field not `dup`'d first). Each needs an explicit `drop` in every
-||| arm `value` doesn't sink into. See doc/branch-sinking.md, "The rewrite
-||| itself" (also why constant-shaped operands are excluded).
+||| `ROp`'s or `RStructGet`'s `postDrop`, an `RCon` field not `dup`'d
+||| first). Each needs an explicit `drop` in every arm `value` doesn't
+||| sink into. A bare `RAppName` is not among the shapes that sink, so
+||| its own argument list is not enumerated here. See
+||| doc/branch-sinking.md, "The rewrite itself" (also why constant-shaped
+||| operands are excluded).
 consumedOperands : SortedMap LocalId Rep -> RCExp -> List LocalId
 consumedOperands reps = go []
   where
@@ -122,11 +124,6 @@ consumedOperands reps = go []
     -- an operand read twice after one `dup` still owes one drop.
     go dupped (ROp _ _ _ _ postDrop) = spend dupped postDrop
     go dupped (RStructGet _ _ _ postDrop) = spend dupped postDrop
-    -- The call spends one reference per Boxed operand; each one a leading
-    -- `dup` already added (one per unit of its count) is self-contained,
-    -- exactly like the RCon/ROp cases (doc/branch-sinking.md, "Sinking a
-    -- call whose operands were dup'd first").
-    go dupped (RAppName _ _ _ args) = spend dupped (boxedIds args)
     go dupped (RCon _ _ _ _ args _) = spend dupped (boxedIds args)
     go dupped (RUnderApp _ _ _ args) = spend dupped (boxedIds args)
     go dupped (RDelay _ _ _ caps) = spend dupped (boxedIds caps)
@@ -179,12 +176,26 @@ addOperandDrops fc consumed branch =
 ||| Whether `value` (after peeling the same leading `RDup`/`RDrop`/
 ||| `RFree`/`RReleaseReuse` wrappers `Compiler.RC2.Opts.Loop`'s own
 ||| `isInvariantExpr` peels for an analogous reason) is a bare
-||| `ROp`/`RCon`/`RAppName`/`RStructGet`/`RUnderApp`/`RDelay` eligible to sink -- same
-||| exclusions as `isInvariantExpr` for the first three (non-`Lazy`, no
-||| `reuseFrom`), kept in sync deliberately rather than re-derived.
-||| Unlike hoisting, `RAppName` *is* eligible here: sinking only ever
-||| reduces how many times a call runs, never turns a skipped call into
-||| one that runs. `RStructGet` needs no such guard at all -- it has
+||| `ROp`/`RCon`/`RStructGet`/`RUnderApp`/`RDelay` eligible to sink -- same
+||| exclusions as `isInvariantExpr` for the first two (non-`Lazy`, no
+||| `reuseFrom`), kept in sync deliberately rather than re-derived, and
+||| for `ROp` the same `opCannotFail` guard `isInvariantExpr` uses.
+||| A bare `ROp` is a *total* operation only when `opCannotFail` says so:
+||| a `Div`/`Mod` whose divisor may be zero or `-1` traps, and `Crash`
+||| traps, so a `let` of one of those may not move into the arm that
+||| reads it -- the arm that does not read it would skip a trap the
+||| program has on every path today.
+|||
+||| A bare `RAppName` is not eligible, unlike `isInvariantExpr`'s own
+||| exclusion of it: sinking moves a call from "always runs, before the
+||| branch" to "runs only where its result is read", so a call whose
+||| callee has an effect, or traps, loses that on the path that does not
+||| read the result. Nothing in `RAppName` says which of the two a
+||| callee does -- the name is all there is, and the callee may be in
+||| another module or a foreign one -- so no call sinks. Two `trace`s in
+||| a `let` chain in front of a branch that reads only one arm printed
+||| one pair before this rule and two after it, matching idris2-chez.
+||| `RStructGet` needs no such guard at all -- it has
 ||| neither a `lazy` nor a `reuseFrom` field to exclude on, a struct
 ||| field read being unconditionally eager and never itself a reuse
 ||| candidate -- but its own `postDrop` still needs `consumedOperands`
@@ -195,9 +206,8 @@ addOperandDrops fc consumed branch =
 ||| doc/branch-sinking.md's "Deciding whether value is even a
 ||| candidate".
 sinkEligible : RCExp -> Bool
-sinkEligible (ROp _ Nothing _ _ _) = True
+sinkEligible (ROp _ Nothing fn args _) = opCannotFail fn (toList args)
 sinkEligible (RCon _ _ _ _ _ Nothing) = True
-sinkEligible (RAppName _ Nothing _ _) = True
 sinkEligible (RStructGet _ _ _ _) = True
 sinkEligible (RUnderApp _ _ _ _) = True
 sinkEligible (RDelay _ _ _ _) = True

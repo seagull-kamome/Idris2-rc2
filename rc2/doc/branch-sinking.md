@@ -74,55 +74,62 @@ test for this -- `ctx` is read only when *two* nested flags are both
 
 ### Deciding whether `value` is even a candidate (`sinkEligible`)
 
-A bare `ROp`/`RCon`/`RAppName`/`RStructGet`/`RUnderApp`/`RDelay` (after peeling the same leading `RDup`/
+A bare `ROp`/`RCon`/`RStructGet`/`RUnderApp`/`RDelay` (after peeling the same leading `RDup`/
 `RDrop`/`RFree`/`RReleaseReuse` wrapper shapes
 `Compiler.RC2.Opts.Loop.isInvariantExpr` already peels for an analogous
 reason), with the same exclusions that function uses and for the same
 reasons where they apply (kept in sync deliberately, not re-derived):
 
-- `ROp`/`RAppName`'s own `lazy` field must be `Nothing` -- a deferred
+- `ROp`'s own `lazy` field must be `Nothing` -- a deferred
   operation's evaluation *timing* is itself observable.
+- `ROp` must be an operation that cannot fail: `opCannotFail fn args`,
+  the same guard `isInvariantExpr` uses. A `Div`/`Mod` whose divisor may
+  be `0` or `-1` traps, and `Crash` traps, so the arm that does not read
+  the result would skip a trap the program has on every path today.
 - `RCon`'s own `reuseFrom` must be `Nothing` -- entangled with a
   specific `RReuseOffer`'s own per-arm runtime uniqueness-check
   protocol, not this pass's to relocate.
 
-**`RAppName` (an ordinary, named call) is eligible here even though
-`Compiler.RC2.Opts.Loop`'s own hoisting deliberately excludes it.** That
-exclusion is specific to *hoisting*: moving a computation to run
-unconditionally, once per call, ahead of a loop that might otherwise
-have skipped it entirely on a path that never iterates (see
-`rc2/doc/loop-conversion.md`'s own "Loop-invariant expression hoisting"
-section). Sinking only ever *reduces* how many times `value` runs --
-down to "only when the one arm that needs it is actually reached" --
-so a call that would have executed regardless is still guaranteed to,
-now simply closer to (and only when reaching) its one actual use;
-nothing here can turn a "never runs" path into a "now runs" one, the
-same safety argument the whole pass already rests on. `RApp` (closure
-application) stays out of scope, and `RUnderApp`/`RDelay` are covered in
-"Closures" below. `RExtPrim` (genuine `%World`-threaded
-effects) is never eligible, sunk or not.
+**A bare `RAppName` (an ordinary, named call) is *not* eligible, and
+neither is a `RApp`.** Sinking moves `value` from "runs before the
+branch, once, whichever arm is taken" to "runs only in the arm that
+reads its result", so anything the call does besides produce that result
+-- an effect, or a trap -- is lost on the arm that does not read it. The
+argument that used to justify sinking calls here ("sinking only ever
+reduces how many times `value` runs, never turns a skipped call into one
+that runs") is true of the *count* and says nothing about the *side
+effects* of the run that is left. Nothing in an `RAppName` node says
+which side effects its callee has: the node carries the callee's `Name`
+and nothing else, the callee may live in another module or be a foreign
+one, and `%inline`/`%foreign` shapes are settled elsewhere in the
+pipeline. Two `trace`s in a `let` chain in front of a branch that reads
+only one arm printed one pair instead of two, where idris2-chez printed
+both (`tests/Test220SinkEffects`' own `direct`).
 
-Sinking a call needed one new piece of infrastructure this whole pass
-didn't previously need: `Sink.idr` now threads a `SortedMap Int Rep`
-(`reps`) through `applySinkExp`/`trySinkInto`/`trySinkIntoArms` --
-seeded empty (every top-level argument is genuinely `RBoxed`, matching
-`localRepIn`'s own "missing id defaults to `RBoxed`" convention,
-mirrored directly from `Compiler.RC2.Opts.DualABI`'s own function of the
-same name), extended at every `RLet` (its own declared `Rep`) and
-`RLoop` (its own `loopParams`) -- the same shape
-`Compiler.RC2.Opts.Loop.fillLoopContinuePostDrop`/`Compiler.RC2.Opts.DualABI
-.applyCallSiteRewriteBody` already thread. It exists purely for
-`consumedOperands`' own benefit: unlike `ROp`, whose `postDrop` already
-lists exactly which of its own operands are Boxed, `RAppName` has no
-such field -- *all* of its own arguments are unconditionally consumed
-(ownership transferred to the callee) the moment the call runs, so
-`consumedOperands` must filter that full argument list down to the
-ones `reps` confirms are actually `RBoxed` before handing them to
-`addOperandDrops` -- an already-native argument must never appear in
-an `RDrop`'s own `vars` list. `tests/Test22BranchSinking.idr`'s own
-`callSinkable` is the dedicated test: `buildMsg tag n`'s call sinks
-into the one arm that reads its result, and the other arm gets an
-explicit `drop [tag, n]` in its place.
+`RApp` (closure application) and `RExtPrim` (genuine `%World`-threaded
+effects) stay out of scope, and `RUnderApp`/`RDelay` are covered in
+"Closures" below: they allocate and have no other effect.
+
+`Sink.idr` threads a `SortedMap Int Rep` (`reps`) through
+`applySinkExp`/`trySinkInto`/`trySinkIntoArms` -- seeded empty (every
+top-level argument is genuinely `RBoxed`, matching `localRepIn`'s own
+"missing id defaults to `RBoxed`" convention, mirrored directly from
+`Compiler.RC2.Opts.DualABI`'s own function of the same name), extended
+at every `RLet` (its own declared `Rep`) and `RLoop` (its own
+`loopParams`) -- the same shape `Compiler.RC2.Opts.Loop.
+fillLoopContinuePostDrop`/`Compiler.RC2.Opts.DualABI.
+applyCallSiteRewriteBody` already thread. It exists for
+`consumedOperands`' own benefit: the shapes that sink carry their Boxed
+operands in a field that lists *references* (`RCon`'s and `RUnderApp`'s
+arguments, `RDelay`'s captures), not the ones already `dup`'d, so
+`consumedOperands` filters that list down to the ones `reps` confirms
+are actually `RBoxed` before handing them to `addOperandDrops` -- an
+already-native argument must never appear in an `RDrop`'s own `vars`
+list. `tests/Test22BranchSinking.idr`'s own `callSinkable` still builds
+`buildMsg tag n` in front of a branch that reads one arm; that call no
+longer sinks, so its own `cast` and `strAppend` run on both paths, the
+`True` arm returns the result and the `False` arm drops it, and neither
+arm needs a `drop [tag, n]` of its own.
 
 ### Classifying each arm (`stripIfUnused`, `genuinelyUsedR`)
 
@@ -271,26 +278,28 @@ Sinking `v1` into that arm's `Right` branch moved `dup n` past the
 section) cannot see this: `var` is the new binding, and the operand it
 reads is a different local.
 
-### Sinking a call whose operands were dup'd first
+### A `let` whose operands were `dup`'d first
 
 Found by `rcexpr-lint` on idris2-lsp (`{rc2_mutualLoop:18}`, a
-`branch-imbalance` on a `Binder` field): `let r = (dup a; dup b; call
-g [a, b])` sunk into one arm of a `case`, and `consumedOperands` gave
-every other arm `drop [a, b]` as if the call had spent the *original*
-references. The leading `dup`s are sunk together with the call, so the
-call spends only the references they added; the other arm owes
-nothing. When `a` and `b` were read again after the branch this was a
-real double drop (heap corruption under `malloc`, reproduced by
-`tests/Test22BranchSinking`'s `sinkCallTwiceH`). The `RCon`/`ROp` cases already
-excluded `dup`'d operands; `RAppName` did not. Fix: `consumedOperands`
-now cancels one `dup`'d reference per call operand occurrence.
+`branch-imbalance` on a `Binder` field): `let r = (dup a; dup b; ...)`
+sunk into one arm of a `case`, and `consumedOperands` gave every other
+arm `drop [a, b]` as if the value had spent the *original* references.
+The leading `dup`s are sunk together with the value, so it spends only
+the references they added; the other arm owes nothing. When `a` and `b`
+were read again after the branch this was a real double drop (heap
+corruption under `malloc`, reproduced by `tests/Test22BranchSinking`'s
+`sinkCallTwiceH`). The `RCon`/`ROp` cases already excluded `dup`'d
+operands. Fix: `consumedOperands` cancels one `dup`'d reference per
+operand occurrence.
 
 The `ROp`, `RStructGet` and `RCon` cases first used a set filter instead,
 which cancelled *every* occurrence of a `dup`'d local: `dup x; op *Integer
 [x, x] postDrop= [x, x]` with `x` dead afterwards (one `dup`, two
 operands) left the arms the value does not sink into without the drop of
-the reference `x` arrived with, a leak. All four cases now share `spend`
-(`tests/Test137SinkDupTwice`).
+the reference `x` arrived with, a leak. Every case now shares `spend`
+(`tests/Test137SinkDupTwice`). A bare `RAppName` was the fourth case;
+with calls no longer sinking, its clause went away and `spend` keeps the
+three that are left.
 
 ## Closures (`RUnderApp`, `RDelay`)
 
@@ -341,8 +350,9 @@ this stage alone, same convention as every other optional stage (see
   case: one sinkable example, one that must *not* sink (`var` read on
   both arms), `deepSinkable` for sinking through two nested single-use
   branches in one pass (see "Sinking arbitrarily deep, not just one
-  level" above), `callSinkable` for sinking a plain `RAppName` call
-  (see "Deciding whether `value` is even a candidate" above), and
+  level" above), `callSinkable` for a plain `RAppName` call that
+  does *not* sink (see "Deciding whether `value` is even a candidate"
+  above), and
   `skipUnrelatedLet` for sinking past an unrelated `let` (see "Sinking
   past an unrelated `let`" above). Also absorbs the former, separate
   `Test23SinkPastSelfDrop.idr`'s dedicated regression for the most
