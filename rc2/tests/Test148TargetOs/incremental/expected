@@ -1,0 +1,6 @@
+fixed backend rc2
+fixed platform Linux
+dynamic backend rc2
+dynamic platform prim__os
+unfolded backend prim__codegen
+unfolded platform prim__os

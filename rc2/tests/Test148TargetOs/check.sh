@@ -73,3 +73,12 @@ if [ -f "$TMP/${name}_named.named" ] && [ "$(grep -cE 'prim__(os|codegen)' "$TMP
 else
     fail "prim__os or prim__codegen left in $TMP/${name}_named.named"
 fi
+
+# Check the emitted unit even when linking the test program could fall back to whole-program code.
+inc="$TMP/${name}_units"
+if bash "$here/incremental/check.sh" "$rc2" "$inc" > "$inc.observed" &&
+    diff -u "$here/incremental/expected" "$inc.observed"; then
+    pass "incremental target primitives"
+else
+    fail "incremental target primitives: see $inc"
+fi

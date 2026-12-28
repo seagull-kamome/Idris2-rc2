@@ -1147,8 +1147,9 @@ incCompile : Ref Ctxt Defs -> Ref Syn SyntaxInfo ->
 incCompile c s sourceFile = do
     cdata <- getIncCompileData False Cases
     ds <- rc2Directives
-    let namedT = snd (targetPrimsFolded ds Nothing (namedDefs cdata))
-    ndefs <- incrementalCse !(currentNS <$> get Ctxt) namedT
+    -- CSE reads the bodies from the context. Fold its returned trees, including new helpers.
+    shared <- incrementalCse !(currentNS <$> get Ctxt) (map (\(n, _, _) => n) (namedDefs cdata))
+    let ndefs = snd (targetPrimsFolded ds Nothing shared)
     if isNil ndefs
        then pure (Just ("", []))
             -- No code to generate, but still record that the module

@@ -47,7 +47,7 @@ renameDef ns (MkNmError b) = MkNmError (renameRefs ns b)
 renameDef _ d = d
 
 export
-incrementalCse : {auto c : Ref Ctxt Defs} -> Namespace -> List (Name, FC, NamedDef) -> Core (List (Name, FC, NamedDef))
-incrementalCse ns defs = do
-    (cseDefs, _) <- cse (map (\(n, _, _) => n) defs) (the (CExp []) (CErased emptyFC))
+incrementalCse : {auto c : Ref Ctxt Defs} -> Namespace -> List Name -> Core (List (Name, FC, NamedDef))
+incrementalCse ns names = do
+    (cseDefs, _) <- cse names (the (CExp []) (CErased emptyFC))
     pure (map (\(n, fc, d) => (qualify ns n, fc, renameDef ns (forgetDef d))) cseDefs)
