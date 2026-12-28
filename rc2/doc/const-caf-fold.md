@@ -291,6 +291,12 @@ without the drop the `op`'s `postDrop` gave, leaking a boxed `Int64` or
 `rc2-norepl` there were 15 fixed-width ones and 1 `"" ++ s`. Test:
 `Test192SmallFolds`.
 
+A comparison folds to the `Int` 0 or 1, and the alts of a `case` on the
+`Bool` it stands for have `Bits8` tags. `asAltConst` writes the 0/1 as the
+tag, as `NamedFold` does (`named-fold.md`). A constant of another type than
+the alts leaves the `case` as it is: that no alt equals it does not select
+the default. Test: `Test216FoldedBoolDefault`.
+
 ## Bugs found and fixed
 
 ### `RC.idr`'s `annotate` was missing 3 of 5 constant-form intercepts

@@ -395,10 +395,55 @@ allConstLocal (x :: xs) = case isConstLocalProof x of
 resolveConsts : {0 arity : Nat} -> Env -> Vect arity RCLocal -> Maybe (Vect arity Constant)
 resolveConsts env = traverse (resolveConst env)
 
+||| `c` as the alternatives `ks` write it. A folded comparison is the `Int` 0
+||| or 1, while a `case` on the `Bool` it stands for has the `Bits8` tags of
+||| `False` and `True`. `Nothing` when `c` is not of the alternatives' type:
+||| that it equals none of them then says nothing about the default.
+export
+asAltConst : Constant -> List Constant -> Maybe Constant
+asAltConst c ks =
+    let tag = if not (null ks) && all isB8 ks then toBool c else c
+     in if all (sameType tag) ks then Just tag else Nothing
+  where
+    isB8 : Constant -> Bool
+    isB8 (B8 _) = True
+    isB8 _ = False
+
+    toBool : Constant -> Constant
+    toBool (I 0) = B8 0
+    toBool (I 1) = B8 1
+    toBool k = k
+
+    sameType : Constant -> Constant -> Bool
+    sameType (I _) (I _) = True
+    sameType (I8 _) (I8 _) = True
+    sameType (I16 _) (I16 _) = True
+    sameType (I32 _) (I32 _) = True
+    sameType (I64 _) (I64 _) = True
+    sameType (BI _) (BI _) = True
+    sameType (B8 _) (B8 _) = True
+    sameType (B16 _) (B16 _) = True
+    sameType (B32 _) (B32 _) = True
+    sameType (B64 _) (B64 _) = True
+    sameType (Str _) (Str _) = True
+    sameType (Ch _) (Ch _) = True
+    sameType (Db _) (Db _) = True
+    sameType (PrT _) (PrT _) = True
+    sameType _ _ = False
+
+||| Every constant the alternatives match.
+export
+altConsts : List RConstAlt -> List Constant
+altConsts = concatMap (\(MkRConstAlt cs _) => forget cs)
+
+||| The branch a `case` on the constant `c` takes. `Nothing`: not known, or
+||| there is none, and the `case` stays.
 findConstAlt : Constant -> List RConstAlt -> Maybe RCExp -> Maybe RCExp
-findConstAlt c [] def = def
-findConstAlt c (MkRConstAlt cs body :: rest) def =
-    if elem c (forget cs) then Just body else findConstAlt c rest def
+findConstAlt c alts def = do
+    k <- asAltConst c (altConsts alts)
+    case find (\(MkRConstAlt cs _) => elem k (forget cs)) alts of
+         Just (MkRConstAlt _ body) => Just body
+         Nothing => def
 
 ||| 0-arg CAFs already known to fold to a single constant, keyed by
 ||| `Name` -- a whole-program-scoped companion to `Env` above (which

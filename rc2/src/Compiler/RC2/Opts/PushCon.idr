@@ -104,7 +104,7 @@ landingOf (ConC _ alts mDef) t =
     altIndex n tag =
         maybe (map (const (length alts)) mDef) Just (finToNat <$> findIndex (matches n tag) alts)
 landingOf (ConstC _ alts mDef) t =
-    Just $ case knownConst t of
+    Just $ case (\c => asAltConst c (altConsts alts)) =<< knownConst t of
                 Just c => landingAt (maybe (map (const (length alts)) mDef) Just
                                            (finToNat <$> findIndex (\(MkRConstAlt cs _) => elem c (forget cs)) alts))
                 Nothing => Whole
