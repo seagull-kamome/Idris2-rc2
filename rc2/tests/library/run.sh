@@ -44,6 +44,7 @@ hello, world / hi, world
 12345678901000001
 41
 -2
+boxed memo refs: 1 -> 3 -> 1
 WANT
 
 # the static libraries into one C program: the same internal names in both, no clash

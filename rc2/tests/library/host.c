@@ -32,6 +32,18 @@ int main(void) {
   lib2_bump();
   lib2_add_to(-5, 2);
   printf("%ld\n", (long)lib2_count());
+  // The host and two memo cells each own one reference to the same box.
+  static idris2rc2_memo_boxed cells[] = {IDRIS2RC2_MEMO_BOXED_INIT, IDRIS2RC2_MEMO_BOXED_INIT};
+  IDRIS2RC2_Value *box = idris2rc2_mkInt64Boxed(42);
+  unsigned initial = atomic_load(&box->header.refCount);
+  for (int i = 0; i < 2; ++i) {
+    if (!idris2rc2_memo_boxed_claim(&cells[i])) return 1;
+    idris2rc2_memo_boxed_store(&cells[i], box);
+  }
+  unsigned stored = atomic_load(&box->header.refCount);
   idris2rc2_rtFinish();
+  unsigned finished = atomic_load(&box->header.refCount);
+  idris2rc2_drop(box);
+  printf("boxed memo refs: %u -> %u -> %u\n", initial, stored, finished);
   return 0;
 }
