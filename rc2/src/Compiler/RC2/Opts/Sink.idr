@@ -29,9 +29,11 @@ import Data.Vect
 
 ||| Every `RCLocal` genuinely read anywhere in `e` -- like
 ||| `freeLocalsR`, but an `RDrop`/`RFree`/`RReleaseReuse` target is not
-||| a "use" (see the section note above). Covers `RLoop`/
-||| `RLoopContinue` since this pass runs after `Compiler.RC2.Opts.Loop` --
-||| see doc/branch-sinking.md's "Pipeline position".
+||| a "use" (see the section note above). Covers `RLoop`/`RLoopContinue`
+||| since this pass runs after `Compiler.RC2.Opts.Loop`, and every node kind
+||| through the generic clause below -- see doc/branch-sinking.md's
+||| "Pipeline position".
+export
 genuinelyUsedR : RCExp -> SortedSet RCLocal
 genuinelyUsedR (RV _ v) = singleton v
 genuinelyUsedR (RAppName _ _ _ args) = fromList args
@@ -68,7 +70,26 @@ genuinelyUsedR (RReuseOffer _ sc dupOnShared dropOnUnique body) =
     union (insert (RCLoc sc) (fromList (map RCLoc dupOnShared) `union` fromList (map RCLoc dropOnUnique))) (genuinelyUsedR body)
 genuinelyUsedR (RLoop _ _ initial _ body) = union (fromList initial) (genuinelyUsedR body)
 genuinelyUsedR (RLoopContinue _ args postDrop) = union (fromList args) (fromList (map RCLoc postDrop))
-genuinelyUsedR _ = empty
+-- Never looks inside an `RMemoize`, like `removeVarDrop` below.
+genuinelyUsedR (RMemoize _ _ _ _) = empty
+-- Every other node: its own positions through `nodeRefs` -- the single
+-- source the `RCExp.idr` note names -- minus the kinds this walk does not
+-- count (`PostDrop`/`ReuseFrom` repeat a position the node names
+-- elsewhere; `DropOf`/`FreeOf`/`ReleaseOf` release rather than read),
+-- plus every child. A node kind added later is covered without being
+-- taught here: a kind the walk skips reads nothing, and a read the walk
+-- misses would strip a `drop` the tree still needs.
+genuinelyUsedR e = foldl union empty (map genuinelyUsedR (children e))
+                    `union`
+                    fromList (mapMaybe counts (nodeRefs e))
+  where
+    counts : (RefKind, RCLocal) -> Maybe RCLocal
+    counts (PostDrop, l) = Nothing
+    counts (ReuseFrom, l) = Nothing
+    counts (DropOf, l) = Nothing
+    counts (FreeOf, l) = Nothing
+    counts (ReleaseOf, l) = Nothing
+    counts (_, l) = Just l
 
 ||| Strips every occurrence of `var` from any `RDrop`'s own `vars` list
 ||| anywhere in `e` (removing the whole node if that empties it) --

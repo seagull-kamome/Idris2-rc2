@@ -19,6 +19,7 @@ import Compiler.RC2.Opts.DualABI
 import Compiler.RC2.ForeignDivert
 import Compiler.RC2.Opts.NamedFold
 import Compiler.RC2.RCExp
+import Compiler.RC2.Opts.Sink
 import Compiler.RC2.Util
 
 import Core.CompileExpr
@@ -30,6 +31,7 @@ import Data.List1
 import Data.Maybe
 import Data.Nat
 import Data.SortedMap
+import Data.SortedSet
 import Data.String
 import Data.Vect
 
@@ -221,3 +223,15 @@ main = do
   putStrLn $ selected [spec] [CFInt, CFWorld] ioString
   putStrLn $ selected [spec] [CFWorld] (CFIORes CFPtr)
   putStrLn $ selected [spec] [] CFString
+
+  putStrLn "-- genuinelyUsedR: reads under the node kinds the walk used to skip"
+  let v = local 7
+      readV = RV EmptyFC v
+      gUsed : String -> RCExp -> IO ()
+      gUsed = \name, e => putStrLn (name ++ ": " ++ (if Data.SortedSet.contains v (genuinelyUsedR e) then "used" else "not used"))
+  gUsed "a join's body reads it" (RJoin EmptyFC 0 [(MkLocalId 1, RBoxed)] (RV EmptyFC (local 1)) readV)
+  gUsed "a jump argument reads it" (RJump EmptyFC 0 [v])
+  gUsed "a retpack field reads it" (RRetPack EmptyFC (UN (Basic "C")) 0 [v])
+  gUsed "a stackcon field reads it" (RStackCon EmptyFC (UN (Basic "C")) DATACON 0 [v])
+  gUsed "an ffi inline argument reads it" (RAppFFIInline EmptyFC [] [] CFInt [] [v])
+  gUsed "a memoize body stays skipped, as removeVarDrop does" (RMemoize EmptyFC (UN (Basic "m")) RBoxed readV)
