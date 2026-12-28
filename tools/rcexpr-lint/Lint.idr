@@ -67,7 +67,7 @@ data Consumer
 public export
 data AnomalyKind = UseAfterFree | DoubleDrop
                  | Leak | TokenLeak | OverConsume | LoopImbalance | BranchImbalance
-                 | EmptyCase | RetWidth | JoinEdge
+                 | EmptyCase | RetWidth | JoinEdge | DuplicateMemo
                  | Unknown String
                  -- `Leak`'s walk reports what it saw as well as what it found, for
                  -- `Borrow`: a reference spent (and how many the local still owns
@@ -88,6 +88,7 @@ Show AnomalyKind where
   show EmptyCase = "empty-case"
   show RetWidth = "ret-width"
   show JoinEdge = "join-edge"
+  show DuplicateMemo = "duplicate-memo"
   show (Unknown what) = "unknown " ++ what
   show (Spent _ _ _ _) = "spent"
   show (Duped _ _) = "duped"
@@ -102,6 +103,7 @@ record Anomaly where
 
 public export
 Show Anomaly where
+  show (MkAnomaly dn DuplicateMemo _ ctx) = dn ++ ": duplicate-memo (" ++ ctx ++ ")"
   show a = a.defName ++ ": v" ++ show a.var ++ " " ++ show a.kind ++ " (" ++ a.context ++ ")"
 
 ||| One tracked (`Boxed`) local: the references it owns itself, and,
@@ -561,7 +563,42 @@ lintDef name (RCErrorDef body) = snd (walk name (seedImmediates body (the OwnSta
 lintDef _ (RCCon _ _ _) = []
 lintDef _ (RCForeign _) = []
 
+||| Every memoize site gets its own block-local static in C. The same CAF
+||| must occur at most once in the entire dump, including within a single def.
+memoNames : RCExp -> List String -> List String
+memoNames (RMemoizeNode n _ b) acc = n :: memoNames b acc
+memoNames (RLetIn _ _ v b) acc = memoNames v (memoNames b acc)
+memoNames (RCmp _ _ _ t f) acc = memoNames t (memoNames f acc)
+memoNames (RConCaseNode _ alts d) acc =
+    foldr (\a, ns => memoNames a.altBody ns) (maybe acc (flip memoNames acc) d) alts
+memoNames (RConstCaseNode _ alts d) acc =
+    foldr (\a, ns => memoNames a.altBody ns) (maybe acc (flip memoNames acc) d) alts
+memoNames (RDupNode _ _ b) acc = memoNames b acc
+memoNames (RDropNode _ b) acc = memoNames b acc
+memoNames (RFreeNode _ b) acc = memoNames b acc
+memoNames (RReleaseReuseNode _ b) acc = memoNames b acc
+memoNames (RReuseOfferNode _ _ _ b) acc = memoNames b acc
+memoNames (RLoopNode _ _ _ b) acc = memoNames b acc
+memoNames (RJoinNode _ _ s b) acc = memoNames s (memoNames b acc)
+memoNames _ acc = acc
+
+memoSites : RCDef -> List String
+memoSites (RCFun _ _ _ body) = memoNames body []
+memoSites (RCErrorDef body) = memoNames body []
+memoSites _ = []
+
 ||| Every anomaly across a whole parsed program, in `def` order.
 export
 lintProgram : RCProgram -> List Anomaly
-lintProgram = concatMap (\(name, def) => lintDef name def)
+lintProgram = go empty
+  where
+    go : SortedMap String String -> RCProgram -> List Anomaly
+    go seen [] = []
+    go seen ((dn, def) :: rest) =
+        let (seen', issues) = foldl (recordSite dn) (seen, []) (memoSites def)
+        in lintDef dn def ++ reverse issues ++ go seen' rest
+      where
+        recordSite : String -> (SortedMap String String, List Anomaly) -> String -> (SortedMap String String, List Anomaly)
+        recordSite owner (first, issues) n = case lookup n first of
+            Nothing => (insert n owner first, issues)
+            Just prev => (first, MkAnomaly owner DuplicateMemo 0 (n ++ " already memoized in " ++ prev) :: issues)

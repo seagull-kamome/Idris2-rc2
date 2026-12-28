@@ -1,0 +1,19 @@
+def Main.counter  (fun args= [] ret= Boxed)
+  memoize Main.counter : Boxed
+    call Main.fresh []
+
+def Main.wrapper  (fun args= [] ret= Boxed)
+  let v1 : Boxed =
+    memoize Main.counter : Boxed
+      call Main.fresh []
+  v1
+
+def Main.outer  (fun args= [] ret= Boxed)
+  memoize Main.outer : Boxed
+    memoize Main.moved : Boxed
+      call Main.fresh []
+
+def Main.twice  (fun args= [] ret= Boxed)
+  memoize Main.twice : Boxed
+    memoize Main.twice : Boxed
+      call Main.fresh []
