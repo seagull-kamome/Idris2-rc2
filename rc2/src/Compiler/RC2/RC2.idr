@@ -892,7 +892,13 @@ compileExprWhole c s _ outputDir tm outfile =
              ("-- " ++ directiveText directiveList ++ "\n" ++
               concatMap (\(n, _, d) => show n ++ " = " ++ namedDef d ++ "\n") namedR ++
               maybe "" (\m => "__mainExpression = " ++ dumpNamedExp m ++ "\n") mainR)
-     exportedSigs <- traverse (validateExport (SortedMap.fromList (map (\(n, _, d) => (n, d)) namedR))) (exported cdata)
+     -- Build the index once for all exports. Inside the callback it is
+     -- rebuilt for each exported function.
+     exportedSigs <- case exported cdata of
+          [] => pure (the (List (Name, String, List CFType, CFType)) [])
+          entries => do
+              let byName = SortedMap.fromList (map (\(n, _, d) => (n, d)) namedR)
+              traverse (validateExport byName) entries
      -- `exported cdata`'s own Name is `Resolved` (Compiler.Common's
      -- `getExports` calls `resolved`, not `toFullNames`), but every
      -- entry in `defs`/`lifted` is keyed by full name --
