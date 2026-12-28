@@ -10,6 +10,7 @@
 ||| Licensed under the BSD 3-Clause License.
 module Compiler.RC2.ForeignDivert
 
+import Compiler.RC2.ForeignSpec
 import Compiler.RC2.RCExp
 
 import Core.CompileExpr
@@ -70,10 +71,17 @@ opaque = CFUser (UN (Basic "RC2Value")) []
 ||| replacement returns `NULL` for the unit.
 export
 divertForeign : Name -> RCDef -> RCDef
-divertForeign n d@(MkRCForeign _ fargs ret) =
-    case divertedFunction n (length fargs) of
+divertForeign n d@(MkRCForeign ccs fargs ret) =
+    case divertedFunction n (length fargs) <|> inputAlias fargs ret of
          Nothing => d
          Just fn => MkRCForeign ["RC2:" ++ fn] (map (const opaque) fargs) (case ret of
                                                                             CFIORes _ => CFIORes opaque
                                                                             _ => opaque)
+  where
+    inputAlias : List CFType -> CFType -> Maybe String
+    inputAlias [CFWorld] (CFIORes CFString) = case parseForeign ccs of
+        Right (Just (MkForeignSpec "C" (FSymbol "idris2_getStr") ["libidris2_support", "idris_support.h"])) =>
+            Just "idris2rc2_getStrFixed"
+        _ => Nothing
+    inputAlias _ _ = Nothing
 divertForeign _ d = d

@@ -193,3 +193,11 @@ a self call passing the context: eligible, 0 site(s)
 a self call passing another local: ineligible
 a self call passing the context, under a drop: ineligible
 a self call passing another local, under a drop: ineligible
+-- input-line alias selection
+diverted
+original
+original
+original
+original
+original
+original

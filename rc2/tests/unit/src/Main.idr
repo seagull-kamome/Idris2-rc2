@@ -16,6 +16,7 @@ import Refs
 import Compiler.RC2.Opts.ClosureCtx
 import Compiler.RC2.Opts.CmpMerge
 import Compiler.RC2.Opts.DualABI
+import Compiler.RC2.ForeignDivert
 import Compiler.RC2.Opts.NamedFold
 import Compiler.RC2.RCExp
 import Compiler.RC2.Util
@@ -204,3 +205,19 @@ main = do
   ctx "a self call passing another local" (self 2)
   ctx "a self call passing the context, under a drop" (RDrop EmptyFC [MkLocalId 3] (self 1))
   ctx "a self call passing another local, under a drop" (RDrop EmptyFC [MkLocalId 3] (self 2))
+
+  putStrLn "-- input-line alias selection"
+  let alias = UN (Basic "readAlias")
+      spec = "C:idris2_getStr,libidris2_support,idris_support.h"
+      selected : List String -> List CFType -> CFType -> String
+      selected = \cs, args, ret => case divertForeign alias (MkRCForeign cs args ret) of
+          MkRCForeign ["RC2:idris2rc2_getStrFixed"] _ _ => "diverted"
+          _ => "original"
+      ioString = CFIORes CFString
+  putStrLn $ selected [spec] [CFWorld] ioString
+  putStrLn $ selected [spec, "RC2:readOther"] [CFWorld] ioString
+  putStrLn $ selected ["C:idris2_getStr,libother,idris_support.h"] [CFWorld] ioString
+  putStrLn $ selected ["C:idris2_getStr,libidris2_support,other.h"] [CFWorld] ioString
+  putStrLn $ selected [spec] [CFInt, CFWorld] ioString
+  putStrLn $ selected [spec] [CFWorld] (CFIORes CFPtr)
+  putStrLn $ selected [spec] [] CFString

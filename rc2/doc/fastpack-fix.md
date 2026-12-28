@@ -45,6 +45,12 @@ list):
 | `prim__getString` | `Data.Buffer` | `idris2rc2_getBufferStringFixed` | NUL (`strncpy`, then a C string becomes the `String`) |
 | `prim__getStr` (`getLine`) | `Prelude.IO` | `idris2rc2_getStrFixed` | leak (upstream's `idris2_getStr` returns its malloc'd `getline` buffer, 8 KB a call), and NUL |
 
+A declaration under another Idris name can also select
+`C:idris2_getStr, libidris2_support, idris_support.h` with type `PrimIO String`.
+It uses the same counted line reader as `getLine`, including for embedded NUL
+bytes and at EOF. The match checks the selected calling convention, the support
+library and header, and the complete argument and result types.
+
 Why it matters beyond a stray program: the compiler writes and reads the String
 constants of a `.ttc` file with exactly the three `Data.Buffer` functions
 (`Core.Binary.Prims`, `TTC String`). A compiler **built by rc2** without this

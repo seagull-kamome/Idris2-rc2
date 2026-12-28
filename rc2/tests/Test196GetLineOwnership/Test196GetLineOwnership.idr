@@ -12,12 +12,15 @@ module Main
 %foreign "C:idris2rc2_test196_feed,libc,Test196GetLineOwnership.h"
 prim__feed : PrimIO Int
 
-readLines : Nat -> IO ()
-readLines Z = pure ()
-readLines (S k) = do
-  l <- getLine
+%foreign "C:idris2_getStr, libidris2_support, idris_support.h"
+readAlias : PrimIO String
+
+readLines : IO String -> Nat -> IO ()
+readLines _ Z = pure ()
+readLines read (S k) = do
+  l <- read
   putStrLn (show l ++ " " ++ show (length l))
-  readLines k
+  readLines read k
 
 -- The number of empty lines among `n` reads at the end of input.
 emptyReads : Nat -> Nat -> IO Nat
@@ -30,6 +33,8 @@ main : IO ()
 main = do
   ok <- primIO prim__feed
   printLn ok
-  readLines 5
+  readLines getLine 5
   n <- emptyReads 1000 0
   printLn n
+  ignore $ primIO prim__feed
+  readLines (primIO readAlias) 6
