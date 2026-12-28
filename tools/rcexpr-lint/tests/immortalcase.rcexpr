@@ -1,0 +1,40 @@
+def DroppedThenErased  (fun args= ["v1:Boxed"] ret= Boxed)
+  let v2 : Boxed =
+    case v1 of
+      M.A [datacon] tag= Just 0 args= [v3] ->
+        drop [v1]
+        erased
+      _ ->
+        drop [v1]
+        erased
+  #0
+
+def HeapInDefault  (fun args= ["v1:Boxed", "v2:Boxed"] ret= Boxed)
+  let v3 : Boxed =
+    case v1 of
+      M.A [datacon] tag= Just 0 args= [v4] ->
+        drop [v1, v2]
+        erased
+      _ ->
+        drop [v1]
+        con M.A [datacon] tag= Just 0 [v2]
+  #0
+
+def HeapInAlternative  (fun args= ["v1:Boxed", "v2:Boxed"] ret= Boxed)
+  let v3 : Boxed =
+    case v1 of
+      M.A [datacon] tag= Just 0 args= [v4] ->
+        drop [v1]
+        con M.A [datacon] tag= Just 0 [v2]
+      _ ->
+        drop [v1, v2]
+        erased
+  #0
+
+def DroppedWithoutDefault  (fun args= ["v1:Boxed"] ret= Boxed)
+  let v2 : Boxed =
+    case v1 of
+      M.Only [datacon] tag= Just 0 args= [v3] ->
+        drop [v1]
+        erased
+  #0

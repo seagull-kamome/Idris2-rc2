@@ -100,6 +100,7 @@ check "metrics.rcexpr (every counted node kind)" "$TESTS_DIR/metrics.rcexpr" 0
 check "fieldborrow.rcexpr (fields borrow from their scrutinee)" "$TESTS_DIR/fieldborrow.rcexpr" 1
 check "foreigntypes.rcexpr (struct and function types in %foreign signatures)" "$TESTS_DIR/foreigntypes.rcexpr" 0
 check "leakclean.rcexpr (balanced shapes the leak check must accept)" "$TESTS_DIR/leakclean.rcexpr" 0
+check "immortalcase.rcexpr (erased arms own nothing, a heap result in any arm is still tracked)" "$TESTS_DIR/immortalcase.rcexpr" 1
 check "stackcon.rcexpr (a constructor in the frame: fields borrowed, the alt of its tag taken)" "$TESTS_DIR/stackcon.rcexpr" 0
 check "typedcase.rcexpr (typed-constant case scrutinees are refcount-free)" "$TESTS_DIR/typedcase.rcexpr" 0
 check "orconst.rcexpr (an alternative for several constants, `1 | 2 ->`, is read; typed ones keep their refcount-free scrutinee)" "$TESTS_DIR/orconst.rcexpr" 0
