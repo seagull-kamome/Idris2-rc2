@@ -1442,18 +1442,50 @@ casedCallees acc e = foldl casedCallees acc (children e)
 ||| called through `apply`, which reaches the wrapper. Dropping one can
 ||| leave a tail call from another planned function with no struct to
 ||| return, so that one goes too; repeated until nothing changes.
+|||
+||| One that builds its result in a cell of its argument (`reuse=`) loses that
+||| cell with the struct: its worker frees it, and the wrapper allocates another
+||| for callers that keep the result. Let a case site justify the worker only
+||| if a recursive call unpacks the result or at least half the references
+||| unpack it or pass it on in a planned tail call. A retained tail caller
+||| can still require this worker.
 prunePlan : List (Name, RCDef) -> SortedMap Name (SortedMap Int ConShape) -> SortedMap Name (SortedMap Int ConShape)
 prunePlan defs plan =
     let bodies : List RCExp := mapMaybe bodyOf defs
-        cased : SortedSet Name := fromList (foldl casedCallees [] bodies)
+        casedCalls : List Name := foldl casedCallees [] bodies
+        rebuilds : SortedSet Name := fromList (mapMaybe rebuilding defs)
+        recursive : SortedSet Name := fromList (mapMaybe (\(n, d) => case d of
+                                                                          MkRCFun _ _ _ body => if contains n rebuilds && elem n (casedCallees [] body) then Just n else Nothing
+                                                                          _ => Nothing) defs)
         tailCallees : SortedMap Name (List Name) :=
             fromList (mapMaybe (\(n, d) => case d of
                                              MkRCFun _ _ _ body => if isJust (lookup n plan) then Just (n, callees (retTails body)) else Nothing
                                              _ => Nothing) defs)
         tailCallers : SortedMap Name (List Name) := foldl addCallers empty (SortedMap.toList tailCallees)
+        gains : SortedMap Name Nat := tally (map length tailCallers) casedCalls
+        mentions : SortedMap Name Nat := if null rebuilds then empty else foldl (\m, (_, d) => tally m (foldRCNamesD every d)) empty defs
+        worth : Name -> Bool
+        worth n = not (contains n rebuilds) || contains n recursive || fromMaybe 0 (lookup n mentions) <= 2 * fromMaybe 0 (lookup n gains)
+        cased : SortedSet Name := fromList (filter worth casedCalls)
         kept = go cased tailCallees tailCallers (fromList (keys plan))
     in fromList (filter (\(n, _) => contains n kept) (SortedMap.toList plan))
   where
+    every : RCNameFold (List Name)
+    every = { onAppName := \n, _ => [n], onAppNameRep := \n => [n], onUnderApp := \n => [n], onConstClosure := \n => [n] } noRCNames
+
+    tally : SortedMap Name Nat -> List Name -> SortedMap Name Nat
+    tally = foldl (\m, n => insert n (S (fromMaybe 0 (lookup n m))) m)
+
+    -- A planned function with a tail built in a cell it was given.
+    rebuilding : (Name, RCDef) -> Maybe Name
+    rebuilding (n, MkRCFun _ _ _ body) =
+        if isJust (lookup n plan) && any id (tailLeaves inCell empty body) then Just n else Nothing
+      where
+        inCell : SortedMap LocalId Rep -> RCExp -> Bool
+        inCell _ (RCon _ _ _ _ _ (Just _)) = True
+        inCell _ _ = False
+    rebuilding _ = Nothing
+
     addCallers : SortedMap Name (List Name) -> (Name, List Name) -> SortedMap Name (List Name)
     addCallers m (g, fs) = foldl (\m2, f => insert f (g :: fromMaybe [] (lookup f m2)) m2) m fs
 

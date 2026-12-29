@@ -439,6 +439,19 @@ With it, no function qualifies on idris2-missing-containers any more,
 and the program times as without struct return (12.11 s and 12.12 s);
 `BenchStructReturn` is unaffected (667 ms and 468 ms).
 
+### When a result already has a cell
+
+A constructor tail with `reuse=` can return its input cell. Packing
+the fields into a struct releases that cell, so a caller that keeps
+the boxed result has to build another one. For such a function
+`prunePlan` accepts a case site as a reason to keep the worker if a
+recursive call unpacks the result or if at least half the references
+unpack it or forward it in a planned tail call. This counts static
+references, including partial applications and constant closures.
+A retained tail caller still needs a compatible worker. In
+Test228KeptResultCells, `move` keeps the cell with one case in three
+calls and `shift` still returns a struct with one in two.
+
 ## Tests
 
 A new `Test90StructReturn` covering:
