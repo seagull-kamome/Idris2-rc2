@@ -422,8 +422,11 @@ idris2-rc2 --cg rc2 --directive timing Program.idr -o program
 The same directive also prints, per specialization round, the time of each
 half (`SpecRound N: closure half` / `const-con half`) and of its steps:
 collecting the keys, building and folding the clones (`buildAll`,
-`buildConstAll`) and the whole-program redirect. What the steps leave out of
-a half is the accepting, the table updates and the counting. Each round
+`buildConstAll`) and the redirect pass. `reused` counts functions whose call
+sites were already known on entry to the half. `skipped` counts functions
+whose bodies needed no redirect walk. These counts exclude constructors,
+foreign declarations and error definitions. The half includes acceptance,
+table updates and counting in addition to the timed steps. Each round
 also prints one `SpecRound N` summary line: the clones kept by each half,
 the definition count (and how many are new) and the total node count.
 

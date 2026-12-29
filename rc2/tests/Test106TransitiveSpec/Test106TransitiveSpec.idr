@@ -14,6 +14,9 @@ import Test106TransitiveSpec.LazyFuncSpec
 import Test106TransitiveSpec.MultiApplySpec
 import Test106TransitiveSpec.DelaySpec
 
+-- Expose the work done in each round for check.sh.
+%cg rc2 timing
+
 -- Applies the closure; the other two only forward it.
 applyAll : (Int -> Int) -> List Int -> List Int
 applyAll f [] = []

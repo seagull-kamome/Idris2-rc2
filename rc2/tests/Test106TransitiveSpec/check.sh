@@ -30,6 +30,16 @@ else
     fail "expected the run clone to call an applyAll closure clone ($viaClone) or have it spliced ($spliced), and not the generic one ($generic) in $dump"
 fi
 
+# SpecIterate needs a second round. Both halves should reuse some
+# unchanged functions and skip some redirects. Never compare durations.
+for stage in SpecClosure SpecConstCon; do
+    if grep -Eq "^TIMING rc2: $stage: reused [1-9][0-9]* site lists, skipped [1-9][0-9]* redirects$" "$TMP/${name}_compile.log"; then
+        pass "$stage reuses call sites and skips unrelated functions"
+    else
+        fail "$stage did not report reusing call sites and skipping redirects"
+    fi
+done
+
 # MultiApplySpec: closure specialisation of callees that apply the
 # closure parameter more than once (doc/speculative-closure-
 # specialization.md, "Multiple apply chains"): callees applying the

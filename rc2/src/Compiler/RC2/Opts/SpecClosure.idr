@@ -361,6 +361,59 @@ maybeLogTimeOver False _ _ act = act
 SpecKey : Type
 SpecKey = (Name, Nat, Name, Nat)
 
+||| One call site passing constant constructor `value` at argument
+||| `argPos` of a call to `callee`.
+record ConstOpportunity where
+  constructor MkConstOpportunity
+  callee : Name
+  argPos : Nat
+  value : RCLocal
+
+||| A site's key can be rejected in one round and kept in the next.
+||| Remember the sites of a body, never the decision about a key.
+||| A new clone or a redirect in either half starts with both lists unknown.
+record Held where
+  constructor MkHeld
+  definition : RCDef
+  closures : Maybe (List Opportunity)
+  consts : Maybe (List ConstOpportunity)
+
+held : RCDef -> Held
+held d = MkHeld d Nothing Nothing
+
+definitions : List (Name, Held) -> List (Name, RCDef)
+definitions = map (\(n, h) => (n, h.definition))
+
+sitesOf : (RCExp -> List a) -> RCDef -> List a
+sitesOf f (MkRCFun _ _ _ e) = f e
+sitesOf _ _ = []
+
+closureSites : (Name, Held) -> (Name, Held, List Opportunity)
+closureSites (n, h) = case h.closures of
+    Just sites => (n, h, sites)
+    Nothing => let sites = sitesOf (collectOpportunities empty) h.definition
+                in (n, { closures := Just sites } h, sites)
+
+keyOf : Opportunity -> SpecKey
+keyOf opp = (opp.callee, opp.argPos, opp.closure.target, opp.closure.missing)
+
+||| Include previously kept keys too: a clone can expose a call to one.
+revise : (a -> Bool) -> (RCDef -> RCDef) -> (Name, Held, List a) -> (Name, Held)
+revise matches redirect (n, h, sites) =
+    (n, if any matches sites then held (redirect h.definition) else h)
+
+-- A known list on entry saves a walk. On exit it means no redirect
+-- walk was needed. Count only functions, the bodies the walkers visit.
+logReuse : String -> (Held -> Bool) -> List (Name, Held) -> List (Name, Held) -> Core ()
+logReuse stage known before after =
+    coreLift $ putStrLn $ "TIMING rc2: " ++ stage ++ ": reused " ++ show (saved before)
+                       ++ " site lists, skipped " ++ show (saved after) ++ " redirects"
+  where
+    saved : List (Name, Held) -> Nat
+    saved = foldl (\k, (_, h) => case h.definition of
+                      MkRCFun {} => if known h then S k else k
+                      _ => k) 0
+
 ||| One clone built for `key`, and the keys of the clones its forwarding
 ||| sites need (doc's "Transitive specialisation" -> "Acceptance").
 record Built where
@@ -387,12 +440,13 @@ rebuildCafTable = foldl (\tbl, (n, d) => maybe tbl (\v => insert n v tbl) (cafVa
 ||| rc2/doc/speculative-closure-specialization.md). Timing lines are gated
 ||| by `maybeLogTimeOver`'s `--directive timing` check.
 applySpecClosure : {auto c : Ref Ctxt Defs} -> {auto v : Ref VarId Int} -> {auto fr : Ref FreshId Int}
-                 -> RedirectTable -> SortedSet SpecKey -> List (Name, RCDef)
-                 -> Core (List (Name, RCDef), RedirectTable, SortedSet SpecKey, Nat)
-applySpecClosure prevTable done defs = do
+                 -> RedirectTable -> SortedSet SpecKey -> List (Name, Held)
+                 -> Core (List (Name, Held), RedirectTable, SortedSet SpecKey, Nat)
+applySpecClosure prevTable done prog = do
     timingEnabled <- elem "timing" <$> getDirectives (Other "rc2")
-    keys <- maybeLogTimeOver timingEnabled 0 (pure "rc2: SpecClosure: collect+group opportunities")
-             (pure (filter (\(k, _) => not (contains k done)) (SortedMap.toList (opportunitiesByKey defs))))
+    let defs = definitions prog
+    (found, keys) <- maybeLogTimeOver timingEnabled 0 (pure "rc2: SpecClosure: collect+group opportunities") $
+        pure $ let found = map closureSites prog in (found, opportunitiesByKey found)
     caf <- maybeLogTimeOver timingEnabled 0 (pure ("rc2: SpecClosure: rebuildCafTable (" ++ show (length defs) ++ " defs, once)"))
              (pure (rebuildCafTable defs))
     -- Bound in the body once and passed to `buildAll`: the `let` form is evaluated once however often it is read
@@ -410,8 +464,9 @@ applySpecClosure prevTable done defs = do
     -- the tail, so emission's own ArgCounter-derived temp-variable
     -- numbering is stable.
     out <- maybeLogTimeOver timingEnabled 0 (pure ("rc2: SpecClosure: redirectAll (" ++ show (length defs + length accepted) ++ " defs, once)"))
-      (pure $ map (\b => (b.name, dropDeadEntryClosure (redirectDef table b.def))) accepted
-              ++ map (\(n, d) => (n, redirectDef table d)) defs)
+      (pure $ map (\b => (b.name, held (dropDeadEntryClosure (redirectDef table b.def)))) accepted
+              ++ map (revise (\opp => contains (keyOf opp) done') (redirectDef table)) found)
+    when timingEnabled $ logReuse "SpecClosure" (isJust . closures) prog out
     pure (out, table, done', length accepted)
   where
     redirectDef : RedirectTable -> RCDef -> RCDef
@@ -421,19 +476,13 @@ applySpecClosure prevTable done defs = do
     -- `missing` is part of the key, not just `target` (doc's own
     -- "Internal structure" -> "Records" paragraph).
     addOpp : SortedMap SpecKey (List Opportunity) -> Opportunity -> SortedMap SpecKey (List Opportunity)
-    addOpp acc opp = insertWith (++) (opp.callee, opp.argPos, opp.closure.target, opp.closure.missing) [opp] acc
+    addOpp acc opp =
+        let k = keyOf opp in if contains k done then acc else insertWith (++) k [opp] acc
 
-    -- Groups each definition's own opportunities into the map as they
-    -- are collected, rather than flattening them into one list first
-    -- (`concatMap`, the obvious spelling): `concat` left-nests `++`, so
-    -- every definition's list gets copied past the whole prefix built
-    -- so far. Same trap, and same fix, as `Compiler.RC2.Opts.LateInline`'s own `analyse`.
-    opportunitiesByKey : List (Name, RCDef) -> SortedMap SpecKey (List Opportunity)
+    -- Group per definition to avoid a left-nested concatenation.
+    opportunitiesByKey : List (Name, Held, List Opportunity) -> List (SpecKey, List Opportunity)
     opportunitiesByKey ds =
-        foldl (\acc, (_, d) => case d of
-                    MkRCFun _ _ _ body => foldl addOpp acc (collectOpportunities empty body)
-                    _ => acc)
-              (the (SortedMap SpecKey (List Opportunity)) empty) ds
+        SortedMap.toList $ foldl (\acc, (_, _, sites) => foldl addOpp acc sites) empty ds
 
     capturedOf : List Opportunity -> Nat
     capturedOf (o :: _) = length o.closure.capturedArgs
@@ -499,14 +548,6 @@ applySpecClosure prevTable done defs = do
 -- measured opportunity, and the `where`-clause cost trap.
 ------------------------------------------------------------------------
 
-||| One call site passing constant constructor `value` at argument
-||| `argPos` of a call to `callee`.
-record ConstOpportunity where
-  constructor MkConstOpportunity
-  callee : Name
-  argPos : Nat
-  value : RCLocal
-
 ||| Every `ConstOpportunity` in `e`. Unlike `collectOpportunities`
 ||| above there is no `Bound` to thread: `ConstFold` has already run to
 ||| a fixpoint over the whole program by the time this pass does, so a
@@ -524,6 +565,12 @@ collectConstOpportunities (RUnderApp _ callee _ args) =
                               _ => Nothing)
              (zip [0 .. length args] args)
 collectConstOpportunities e = foldSubExprs (++) [] collectConstOpportunities e
+
+constSites : (Name, Held) -> (Name, Held, List ConstOpportunity)
+constSites (n, h) = case h.consts of
+    Just sites => (n, h, sites)
+    Nothing => let sites = sitesOf collectConstOpportunities h.definition
+                in (n, { consts := Just sites } h, sites)
 
 ||| Occurrences of `p` sitting in an `RConCase`'s own scrutinee
 ||| position, anywhere in `e`.
@@ -579,6 +626,9 @@ defApps _ = 0
 ||| position, the constant passed there.
 ConstKey : Type
 ConstKey = (Name, Nat, RCLocal)
+
+constKeyOf : ConstOpportunity -> ConstKey
+constKeyOf opp = (opp.callee, opp.argPos, opp.value)
 
 ||| One clone built for `key`. `own` says it removed an `RApp` by
 ||| itself (the profitability gate); `needs` are the keys of the
@@ -753,12 +803,13 @@ redirectConstCallSites table = go
 ||| key, accumulate a redirect table, and apply it in a single
 ||| whole-program pass at the end.
 applySpecConstCon : {auto c : Ref Ctxt Defs} -> {auto fr : Ref FreshId Int}
-                  -> ConstRedirectTable -> SortedSet ConstKey -> List (Name, RCDef)
-                  -> Core (List (Name, RCDef), ConstRedirectTable, SortedSet ConstKey, Nat)
-applySpecConstCon prevTable done defs = do
+                  -> ConstRedirectTable -> SortedSet ConstKey -> List (Name, Held)
+                  -> Core (List (Name, Held), ConstRedirectTable, SortedSet ConstKey, Nat)
+applySpecConstCon prevTable done prog = do
     timingEnabled <- elem "timing" <$> getDirectives (Other "rc2")
-    keys <- maybeLogTimeOver timingEnabled 0 (pure "rc2: SpecConstCon: collect keys")
-              (pure (filter (\(k, _) => not (contains k done)) (SortedMap.toList (constKeys defs))))
+    let defs = definitions prog
+    (found, keys) <- maybeLogTimeOver timingEnabled 0 (pure "rc2: SpecConstCon: collect keys") $
+        pure $ let found = map constSites prog in (found, constKeys found)
     let caf = rebuildCafTable defs
     -- Bound in the body, ONCE, and threaded into `buildConstAll` as a
     -- parameter -- deliberately NOT a `where` clause. A `where`
@@ -771,33 +822,29 @@ applySpecConstCon prevTable done defs = do
     -- `where`-clause trap").
     let defOf : SortedMap Name RCDef := SortedMap.fromList defs
     st <- maybeLogTimeOver timingEnabled 0 (pure "rc2: SpecConstCon: buildConstAll (build + fold the clones)")
-            (buildConstAll defOf caf (MkConstState done []) (map fst keys))
+            (buildConstAll defOf caf (MkConstState done []) keys)
     let accepted = acceptConst done st.built
     let table = foldl (\t, b => let (callee, argPos, value) = b.key
                                 in insertWith (++) callee [(argPos, value, b.name)] t)
                       prevTable accepted
     let done' = foldl (\s, b => insert b.key s) done accepted
     out <- maybeLogTimeOver timingEnabled 0 (pure ("rc2: SpecConstCon: redirectAll (" ++ show (length defs + length accepted) ++ " defs, once)"))
-      (pure (map (\(n, d) => (n, case d of
-                                      MkRCFun a r w body => MkRCFun a r w (redirectConstCallSites table body)
-                                      d' => d'))
-                 (map (\b => (b.name, b.def)) accepted ++ defs)))
+      (pure $ map (\b => (b.name, held (redirectDef table b.def))) accepted
+              ++ map (revise (\opp => contains (constKeyOf opp) done') (redirectDef table)) found)
+    when timingEnabled $ logReuse "SpecConstCon" (isJust . consts) prog out
     pure (out, table, done', length accepted)
   where
-    addOpp : SortedMap ConstKey () -> ConstOpportunity -> SortedMap ConstKey ()
-    addOpp acc opp = insert (opp.callee, opp.argPos, opp.value) () acc
+    redirectDef : ConstRedirectTable -> RCDef -> RCDef
+    redirectDef table (MkRCFun a r w body) = MkRCFun a r w (redirectConstCallSites table body)
+    redirectDef _ d = d
 
-    -- Only the distinct keys matter here (unlike the closure case,
-    -- where one representative opportunity carries the captured-arg
-    -- count), so this groups into a set rather than a list-valued map
-    -- -- and, same trap as above, folds into it per definition instead
-    -- of flattening every definition's own list together first.
-    constKeys : List (Name, RCDef) -> SortedMap ConstKey ()
+    addOpp : SortedSet ConstKey -> ConstOpportunity -> SortedSet ConstKey
+    addOpp acc opp =
+        let k = constKeyOf opp in if contains k done then acc else insert k acc
+
+    constKeys : List (Name, Held, List ConstOpportunity) -> List ConstKey
     constKeys ds =
-        foldl (\acc, (_, d) => case d of
-                    MkRCFun _ _ _ body => foldl addOpp acc (collectConstOpportunities body)
-                    _ => acc)
-              (the (SortedMap ConstKey ()) empty) ds
+        SortedSet.toList $ foldl (\acc, (_, _, sites) => foldl addOpp acc sites) empty ds
 
 
 ------------------------------------------------------------------------
@@ -814,7 +861,7 @@ record SpecState where
   closureDone : SortedSet SpecKey
   constTable : ConstRedirectTable
   constDone : SortedSet ConstKey
-  prog : List (Name, RCDef)
+  prog : List (Name, Held)
 
 ||| Safety bound on the rounds below, not the expected path: a round
 ||| that keeps no new clone ends the loop. `idris2-lsp` keeps clones in
@@ -826,23 +873,23 @@ specMaxRounds = 8
 specLoop : {auto c : Ref Ctxt Defs} -> {auto v : Ref VarId Int} -> {auto fr : Ref FreshId Int}
         -> (closureOn : Bool) -> (constOn : Bool) -> (timing : Bool) -> (round : Nat) -> (fuel : Nat)
         -> SpecState -> Core (List (Name, RCDef))
-specLoop _ _ _ _ Z st = pure st.prog
+specLoop _ _ _ _ Z st = pure (definitions st.prog)
 specLoop closureOn constOn timing round (S fuel) st = do
     r1 <- if closureOn then maybeLogTimeOver timing 0 (pure ("rc2: SpecRound " ++ show round ++ ": closure half")) (applySpecClosure st.closureTable st.closureDone st.prog)
                                      else pure (st.prog, st.closureTable, st.closureDone, 0)
-    let (p1, ct, cd, k1) = the (List (Name, RCDef), RedirectTable, SortedSet SpecKey, Nat) r1
+    let (p1, ct, cd, k1) = the (List (Name, Held), RedirectTable, SortedSet SpecKey, Nat) r1
     r2 <- if constOn then maybeLogTimeOver timing 0 (pure ("rc2: SpecRound " ++ show round ++ ": const-con half")) (applySpecConstCon st.constTable st.constDone p1)
                                    else pure (p1, st.constTable, st.constDone, 0)
-    let (p2, kt, kd, k2) = the (List (Name, RCDef), ConstRedirectTable, SortedSet ConstKey, Nat) r2
+    let (p2, kt, kd, k2) = the (List (Name, Held), ConstRedirectTable, SortedSet ConstKey, Nat) r2
     when timing $
       coreLift $ putStrLn $ "TIMING rc2: SpecRound " ++ show round ++ ": " ++ show k1 ++ " closure clones kept, "
                              ++ show k2 ++ " const-con clones kept, " ++ show (length p2) ++ " defs ("
                              ++ show (minus (length p2) (length st.prog)) ++ " new), "
-                             ++ show (sum (map (\(_, d) => case d of
+                             ++ show (sum (map (\(_, h) => case h.definition of
                                                              MkRCFun _ _ _ b => nodeCount b
                                                              _ => 0) p2)) ++ " nodes"
     if k1 + k2 == 0
-       then pure p2
+       then pure (definitions p2)
        else specLoop closureOn constOn timing (S round) fuel (MkSpecState ct cd kt kd p2)
 
 ||| Closure-argument then constant-constructor specialization, repeated
@@ -857,4 +904,5 @@ applySpecRounds : {auto c : Ref Ctxt Defs} -> {auto v : Ref VarId Int}
 applySpecRounds closureOn constOn defs = do
     _ <- newRef FreshId 0
     timing <- elem "timing" <$> getDirectives (Other "rc2")
-    specLoop closureOn constOn timing 1 specMaxRounds (MkSpecState empty empty empty empty defs)
+    let prog = map (\(n, d) => (n, held d)) defs
+    specLoop closureOn constOn timing 1 specMaxRounds (MkSpecState empty empty empty empty prog)

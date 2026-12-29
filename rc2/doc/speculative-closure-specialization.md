@@ -446,9 +446,23 @@ previous round's rewritten program; the kept keys and the redirect
 tables are carried over, so a key kept earlier is never cloned again and
 a call site a new clone exposes is still redirected to an earlier clone.
 `FreshId` is bracketed once around the whole loop, so clone names are
-unique across rounds. The cost per round is one call-site collection and
-one redirect pass; keys that failed in an earlier round are re-attempted.
-Test129SpecIterate needs the second round (`applyAll incr` only exists inside
+unique across rounds.
+
+Each definition keeps two lists of potential call sites for the duration
+of `applySpecRounds`. Each half collects its list the first time it sees
+the body. A cached empty list saves the walk on subsequent rounds too.
+A new clone or a redirect in either half starts with both lists unknown.
+For example, redirecting a captured dictionary in a partial application
+can change the closure target the next round sees.
+
+Each half retries keys that have yet to produce a kept clone. It checks
+all the sites against the complete set of kept keys, including earlier
+rounds, before walking a body to redirect calls. The closure sites include
+eligible `RDelay` captures. The constant-constructor sites include
+`RUnderApp` captures. A new clone goes through redirection immediately,
+before it has any cached sites.
+
+`Test106TransitiveSpec/SpecIterate.idr` needs the second round (`applyAll incr` only exists inside
 the constant-constructor clone of `run`; `applyAll` applies its closure exactly once; it would qualify with more chains too, see "Multiple apply chains").
 
 Measured on `idris2-lsp` (`--directive timing` prints a `SpecRound` line
