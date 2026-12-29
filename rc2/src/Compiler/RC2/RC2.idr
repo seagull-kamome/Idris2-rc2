@@ -325,8 +325,8 @@ earlyInlineRounds strict directives roots defs0 = do
 ||| `DeadArgs.moduleRoots`.
 |||
 ||| `incremental`: the module is compiled on its own (rc2/doc/incremental-
-||| compile.md), seeing only its own definitions, so the whole-program
-||| `FunDedup` is skipped. (The one definition kind that cannot be
+||| compile.md). Unread constant fields and shared subtrees are
+||| whole-program passes. (The one definition kind that cannot be
 ||| compiled on its own, a `getField`/`setField` whose struct and field
 ||| names are not literals, is dropped earlier, by `normalizeProgram`.)
 toRCDefs : {auto c : Ref Ctxt Defs} -> {auto v : Ref VarId Int} -> Maybe Strict -> List String -> (incremental : Bool) -> (roots : List Name)
@@ -496,16 +496,14 @@ toRCDefs strict0 directives incremental roots thunks preFolded = do
     cancelled <- unlessOff [NoDupMerge] directives erased $
         logTime 2 "rc2: Dup/drop cancel (post dead-vars)" $
                            pure (map (\(n, d) => (n, applyNormalizeRuns (applyCancelDupDrop d))) erased)
-    -- rc2/doc/fun-dedup.md: functions with equal bodies become one. Not in
-    -- incremental mode, where a module only sees its own definitions.
-    -- rc2/doc/dead-fields.md, "Constant constructors": closures in fields
-    -- no alt binds go, and so do the functions only they named. Whole
-    -- program only, like the dedup below.
+    -- rc2/doc/dead-fields.md, "Constant constructors": only a whole
+    -- program sees every reader of a field.
     unreadDropped <- if (stageOff NoConstFields directives) || incremental
                         then pure cancelled
                         else logTime 2 "rc2: Unread constant fields" $
                                pure (pruneDeadDefs roots (applyConstFields cancelled))
-    deduped <- if (stageOff NoFunDedup directives) || incremental
+    -- In a module, moduleRoots protects names needed by other modules.
+    deduped <- if stageOff NoFunDedup directives
                   then pure unreadDropped
                   else logTime 2 "rc2: Function dedup" $ pure (dedupFuns roots unreadDropped)
     stacked <- if stageOff NoStackCon directives
@@ -1144,9 +1142,9 @@ compileExpr c s tmpDir outputDir tm outfile = do
 ||| module itself introduced (`getIncCompileData`'s own `toIR` scope).
 ||| See rc2/doc/incremental-compile.md for the full design: why
 ||| ConstFold/MutualLoop/Loop/DualABI need no change to run correctly
-||| against this narrower def list, why DeadCode must always be
-||| skipped here (`"nodeadcode"`, forced regardless of any user
-||| `--directive` setting), and how a module defining `main` gets the
+||| against this narrower def list, how `moduleRoots` protects
+||| names needed by importers when a pass prunes definitions, and
+||| how a module defining `main` gets the
 ||| function that runs it instead of a C `main()`.
 incCompile : Ref Ctxt Defs -> Ref Syn SyntaxInfo ->
              (sourceFile : String) -> Core (Maybe (String, List String))

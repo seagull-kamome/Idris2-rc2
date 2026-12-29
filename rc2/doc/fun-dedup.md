@@ -7,11 +7,16 @@ wrappers. On idris2-lsp's final IR (17,370 definitions) 5,157 definitions
 (30%, 4.3% of the IR lines) had a twin; most were 3-line stubs, 239
 groups had bodies over 6 lines.
 
-`dedupFuns` runs twice. First before `ShareSubtrees` (`doc/shared-subtrees.md`), on
-the IR before RC, with its `pruneDeadDefs`; then as the last whole-program step of `toRCDefs` (after the final
-Dup/drop cancel, before the program is emitted). Off with
-`--directive nofundedup`, and not run in incremental mode, where a module
-sees only its own definitions.
+In a whole program `dedupFuns` runs before `ShareSubtrees` and again
+after the last Dup/drop cancellation in `toRCDefs`. Incremental builds
+run only the latter pass, within each module. `--directive nofundedup`
+disables both calls.
+
+A module can expose two functions with equal bodies. Importers can call
+either name, so `DeadArgs.moduleRoots` protects both from redirection and
+from the final `pruneDeadDefs`. The private DualABI workers behind them
+can still share one body. `Test114Inline/incremental` checks both names,
+the two client calls, and a third function with a different constant.
 
 ## How
 
@@ -39,7 +44,7 @@ sees only its own definitions.
    function itself. The comparison stops at the first difference and builds
    nothing. Constructors it does not cover (struct access, inlined FFI
    calls, memoization) are never equal to anything.
-4. In program order, roots (`main`, exports) first, each function is
+4. In program order, roots (`main`, exports or module roots) first, each function is
    compared with the distinct functions of its bucket seen so far; if one
    is equal it is redirected to it (`renameNamesR` over every call,
    partial application, `delay` and closure constant). A root is never

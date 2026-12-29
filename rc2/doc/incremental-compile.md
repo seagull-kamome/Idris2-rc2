@@ -264,31 +264,20 @@ own -- no code changes needed in these passes:
 Only `DeadCode.pruneDeadDefs` and the top-level driver
 (`Compiler.RC2.RC2`) need real work:
 
-1. **Skip dead-code elimination entirely in incremental mode.**
-   `pruneDeadDefs`'s reachability-from-`roots` model is inherently
-   whole-program -- a definition this module doesn't currently call
-   itself may still be called from a module compiled later (or already
-   compiled, from this one). This is also *why* a CAF that `ConstFold`
-   reduced to "just returns a constant" can't be dropped either (the
-   TODO.md note this doc replaces) -- that's not a separate mechanism,
-   it's a direct consequence of skipping DCE: the original definition
-   simply survives, unpruned, exactly like every other still-needed
-   definition. `toRCDefs` already has a directive-driven stage-disable
-   list (`"nodeadcode"` among others, see `rc2/doc/directives.md`) built
-   for A/B isolation -- the new `incCompile` (below) reuses it verbatim
-   by unconditionally including `"nodeadcode"` in the `disabled` list
-   it passes to `toRCDefs`, on top of whatever `--directive noXXX`
-   flags the user also supplied. (`toRCDefs` later gained an
-   `incremental : Bool` for the stages that need the whole program, which
-   `incCompile` does not have: function dedup is skipped.)
+1. **Keep the names other modules can use.** `incCompile` disables
+   the standalone dead-code stage with `nodeadcode`. Even a function
+   with no local callers, including a constant that `ConstFold` reduced
+   to a literal, may have callers in another module.
 
-   Two passes need the names that must survive, `roots`, which
-   `incCompile` fills with `DeadArgs.moduleRoots`: every function other
-   modules can name, the exports, and what the bodies other modules copy
-   in (`%inline` and the like) call. `lowerProgram` takes them too: its
-   `LateInline` prunes whatever `roots` does not reach, so an empty list
-   left every module without code. `DeadArgs` runs here with the same
-   `roots`, so only the helpers nobody outside can call lose parameters.
+   For passes that prune their own results, `incCompile` supplies
+   `DeadArgs.moduleRoots`. These include the names visible to other
+   modules, exports and the dependencies of bodies copied into other
+   modules (`%inline` and similar). `LateInline` keeps definitions
+   reachable from these roots and `DeadArgs` preserves their arities.
+   The final `FunDedup` can redirect equal local helpers before pruning
+   from the same roots. It leaves each root under its original name.
+   The earlier deduplication before `ShareSubtrees` and the unread
+   constant field pass still require the whole program.
 
    `getIncCompileData` also skips the CSE (`Compiler.Opts.CSE`) that the
    whole-program path runs, and Idris' inlining copies an interface
