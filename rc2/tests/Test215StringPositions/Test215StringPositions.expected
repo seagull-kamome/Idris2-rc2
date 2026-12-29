@@ -22,3 +22,14 @@ mixed: 12000 characters
   substr: 名=é,  value; 7000
   iterator: 7000 True ""
   tail then append: 12032 d 187465
+to C:
+  short: 21 bytes, the same in C
+  long: 4900 bytes, the same in C
+  long, character '\21517' looked up: 4900 bytes, the same in C
+  slice: 4897 bytes, the same in C
+  slice of a slice: 4781 bytes, the same in C
+  what they are slices of: 4900 bytes, the same in C
+  front dropped in place: 4760 bytes, the same in C
+  appended to: 9797 bytes, the same in C
+  slice appended to: 4904 bytes, the same in C
+  literal: 24 bytes, the same in C

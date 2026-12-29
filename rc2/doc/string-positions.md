@@ -136,4 +136,5 @@ the marks that `++` passes on; its executable has 5,008 bytes more code.
 decoded from the start, malformed UTF-8 included; checks that the ends of a
 String can outnumber its reference count, that two readers scan a bounded number
 of bytes a lookup, and that threads can share Strings. `Test215StringPositions`
-runs contrib's parser and iterator, and its expected output is what Chez prints.
+runs contrib's parser and iterator, and its expected output is what Chez prints;
+then it passes Strings of every layout to C, which must read the same bytes.

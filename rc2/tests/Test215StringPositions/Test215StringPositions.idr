@@ -7,8 +7,10 @@ module Main
 -- (rc2/doc/string-positions.md): contrib's parser, two readers of one String,
 -- `strUncons` down to the end with every rest kept or none, `substr`, the
 -- rest of a String iterator, and `++` onto a String whose front was dropped.
--- Each for a String of ASCII, one of kanji and one that mixes them.
+-- Each for a String of ASCII, one of kanji and one that mixes them. Then the
+-- `char *` that C gets of a String, whatever lies between its cell and its bytes.
 
+import Data.Buffer
 import Data.List
 import Data.String
 import Data.String.Iterator as Iter
@@ -74,8 +76,49 @@ report name unit = do
   let longer = assert_total (strTail s) ++ "end" ++ unit
   putStrLn "  tail then append: \{show (strLength longer)} \{pack [charAt longer (strLength longer - strLength unit - 1)]} \{show (sumChars 7 longer)}"
 
+%foreign "C:idris2rc2_test215_length,libc,Test215StringPositions.h"
+lengthInC : String -> Int
+
+%foreign "C:idris2rc2_test215_sum,libc,Test215StringPositions.h"
+sumInC : String -> Int
+
+sumOfBytes : String -> IO Int
+sumOfBytes s = do
+  Just buffer <- newBuffer (stringByteLength s)
+    | Nothing => pure (-1)
+  setString buffer 0 s
+  bytes <- traverse (getBits8 buffer) [0 .. stringByteLength s - 1]
+  pure (foldl (\acc, b => (acc * 31 + cast b) `mod` 1000003) 7 bytes)
+
+toC : String -> String -> IO ()
+toC name s = do
+  sum <- sumOfBytes s
+  let same : String = if lengthInC s == stringByteLength s && sumInC s == sum then "the same" else "different"
+  putStrLn "  \{name}: \{show (lengthInC s)} bytes, \{same} in C"
+
+dropped : Nat -> String -> String
+dropped 0 s = s
+dropped (S k) s = dropped k (assert_total (strTail s))
+
+passedToC : String -> IO ()
+passedToC unit = do
+  putStrLn "to C:"
+  let long = fastConcat (replicate 700 unit)
+  toC "short" (fastConcat (replicate 3 unit))
+  toC "long" long
+  toC "long, character \{show (charAt long 1500)} looked up" long
+  let slice = dropped 1 long
+  toC "slice" slice
+  toC "slice of a slice" (dropped 50 slice)
+  toC "what they are slices of" long
+  toC "front dropped in place" (dropped 60 (fastConcat (replicate 700 unit)))
+  toC "appended to" (long ++ slice)
+  toC "slice appended to" (slice ++ unit)
+  toC "literal" "リテラルの文字列"
+
 main : IO ()
 main = do
   report "ascii" "some key=and its value, number 42;"
   report "kanji" "名前=これは少し長めの文章で、値になります。;"
   report "mixed" "key名=é, 漢字 and 😀 in one value;"
+  passedToC "名前a"
