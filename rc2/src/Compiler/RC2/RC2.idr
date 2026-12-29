@@ -381,8 +381,11 @@ toRCDefs strict0 directives incremental roots thunks preFolded = do
     cmpMerged <- unlessOff [NoCmpMerge] directives earlyInlined $
         logTime 2 "rc2: Merge nested comparisons" $ pure $ map (\(n, d) => (n, mergeCmpDef d)) earlyInlined
     lazyFolded <- logTime 2 "rc2: Lazy fold" $ pure $ map (\(n, d) => (n, foldSingleForceDef d)) cmpMerged
-    reraised <- unlessOff [NoArityRaise] directives lazyFolded $
-        logTime 2 "rc2: Arity raise (after early inline)" $ applyArityRaise lazyFolded
+    -- Count forces before splitting a delay across mutually exclusive arms.
+    builtLate <- unlessOff [NoSink] directives lazyFolded $
+        logTime 2 "rc2: Sink cells" $ pure $ map (\(n, d) => (n, sinkBuiltDef d)) lazyFolded
+    reraised <- unlessOff [NoArityRaise] directives builtLate $
+        logTime 2 "rc2: Arity raise (after early inline)" $ applyArityRaise builtLate
     (trmced, trmcHoles) <- unlessOff [NoTrmc] directives (reraised, []) $ logTime 2 "rc2: TRMC" $ applyTrmc reraised
     (wrapped, wrapHoles) <- unlessOff [NoTrmc, NoTrmcWrap] directives (trmced, []) $ logTime 2 "rc2: TRMC through wrappers" $ applyTrmcWrap trmced
     (ctxed, ctxHoles) <- unlessOff [NoCtx] directives (wrapped, []) $ logTime 2 "rc2: Closure contexts" $ applyClosureCtx wrapped

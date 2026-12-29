@@ -185,6 +185,7 @@ program's generated C.
 | `Test106TransitiveSpec/DelaySpec` | a `delay` that captures a constant closure (a stream tail, Prelude's `[n ..]`) is redirected to a clone that holds only the other fields; a capturing closure stays generic | refc valgrind check.sh |
 | `Test99DeadArgs` | unused `where` arguments removed (`doc/dead-args.md`) | refc valgrind |
 | `Test22BranchSinking` | a let moved into the one branch that reads it (`doc/branch-sinking.md`) | refc valgrind C |
+| `Test217LateCells` | Allocate a pair, closure or delay only on paths that use it. Check field evaluation order and compare the dump with `nosink`. | refc valgrind check.sh |
 | `Test79DupMerge` | adjacent `dup`s merged, `dup`/`drop` and `dup`/`postDrop` pairs cancelled (not against a consuming Integer op), alias `let x = w; drop [x]` renamed, unused constructor fields blanked by `DeadVars` (Section 7) | refc valgrind check.sh |
 | `Test36ReuseOfferUniqueLeak` | reuse offer dropping an unreferenced field on the unique path | refc valgrind |
 | `Test174OwnershipLeaks/IORefExtPrimLeak` | `RExtPrim` arguments annotated (IORef leak) | refc valgrind |

@@ -488,6 +488,9 @@ LEAK_SENSITIVE_TESTS="Test174OwnershipLeaks Test188DependentEveryPath Test13Nati
 
 LEAK_SENSITIVE_TESTS+=" Test220SinkEffects"
 
+# Sinking a cell into a branch must preserve its ownership on every path.
+LEAK_SENSITIVE_TESTS+=" Test217LateCells"
+
 # Pre-existing leaks still tolerated, as "definitely lost" bytes per
 # test; anything else non-zero is a new failure. Empty: every leak once
 # listed here is fixed (the fastPack/fastConcat ones: see

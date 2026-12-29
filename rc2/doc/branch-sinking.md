@@ -315,9 +315,30 @@ Sinking moves the closure next to its `apply`, which makes it a candidate
 for `applyFoldApplied` (`doc/const-closure-fold.md`). That pass runs again
 right after Sink (`--directive noapplyfold` turns it off).
 
+## Before ownership: `sinkBuilt`
+
+After `LazyFold` and before ownership annotation, `sinkBuilt` can move a
+boxed constructor with fields, a partial application with captures or
+a delay. At this point no operand has a recorded last use and `Reuse`
+has yet to assign cells. `Test217LateCells.found` builds a pair that the
+later `applySink` would leave in place once the list cell is claimed.
+
+Only the last allocation moves. In `worked` the two calls to `trace`
+stay in order even on the path that returns `Nothing`. The walk can
+cross a `let` whose value does not read the cell. It stops at a use
+in the deciding operand, or if all arms or no arms read the cell.
+Otherwise each arm that reads the cell gets its own binding. At most
+one arm runs. Both stages respect `--directive nosink`.
+
+`LazyFold` counts forces before this split. Splitting first can leave
+a single force in one arm and several in another. Folding only the
+first copy can then expose a second definition of the same memoized
+value when inlining. The `delayed` case exercises this order under
+`rcexpr-lint`.
+
 ## Pipeline position
 
-Runs after `Compiler.RC2.Opts.Loop` (self-tail-call conversion), before
+The later `applySink` runs after `Compiler.RC2.Opts.Loop` (self-tail-call conversion), before
 `Compiler.RC2.Opts.DualABI` (see `RC2.idr`'s own `toRCDefs`) -- late enough
 that `RLoop`/`RLoopContinue` nodes are already in their final shape (so
 this one pass reaches both inside a loop's own body and any ordinary,
@@ -336,8 +357,13 @@ this stage alone, same convention as every other optional stage (see
   and rewriting), `consumedOperands`/`addOperandDrops` (the second bug
   fix above), `sinkEligible`/`isDecidingOperand` (eligibility guards),
   `trySinkInto`/`trySinkIntoArms`/`applySinkExp`/`applySink` (the
-  rewrite and whole-tree walk).
+  rewrite and whole-tree walk), `buildsOnly`/`sinkBuilt`/`sinkBuiltDef`
+  (the same move before ownership).
 - `rc2/tests/Test159SinkClosure` -- a closure sunk into the one arm that returns it (`check.sh` looks at the IR).
+- `rc2/tests/Test217LateCells` -- the cells that only some arms read: a pair
+  claimed for reuse, a closure, a delayed value, a pair every arm reads, a
+  pair built from two `trace` calls, and a pair two branches further in
+  (`check.sh` compares the IR with and without `--directive nosink`).
 - `rc2/src/Compiler/RC2/RC2.idr` -- `toRCDefs`'s own pipeline wiring.
 - `rc2/src/Compiler/RC2/Opts/ConAltNative.idr` -- `peelWrappers`, the
   "leading-wrapper-then-branch" idiom this pass's own wrapper-peeling

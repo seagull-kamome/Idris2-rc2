@@ -9,6 +9,7 @@
 ||| Licensed under the BSD 3-Clause License.
 module Compiler.RC2.Opts.Sink
 
+import Compiler.RC2.Opts.LazyFold
 import Compiler.RC2.RCExp
 import Compiler.RC2.Util
 
@@ -439,3 +440,59 @@ applySink (MkRCFun args retRep isWorker body) = MkRCFun args retRep isWorker (ap
 applySink (MkRCError body) = MkRCError (applySinkExp empty body)
 applySink d@(MkRCCon _ _ _) = d
 applySink d@(MkRCForeign _ _ _) = d
+
+------------------------------------------------------------------------
+-- Before ownership.
+
+||| Builds a cell and does nothing else: no effect, no failure, and its operands
+||| are only stored.
+buildsOnly : RCExp -> Bool
+buildsOnly (RCon _ _ _ _ (_ :: _) Nothing) = True
+buildsOnly (RUnderApp _ _ _ (_ :: _)) = True
+buildsOnly (RDelay _ _ _ _) = True
+buildsOnly _ = False
+
+||| Sink only the final cell. Its leading bindings can have effects.
+sinkBuilt : RCExp -> RCExp
+sinkBuilt (RLet fc var RBoxed value body) =
+    let value' = sinkBuilt value
+        body' = sinkBuilt body
+        (wrap, cell) = bindings value'
+        kept = RLet fc var RBoxed value' body'
+    in if not (buildsOnly cell)
+           then kept
+           else maybe kept wrap (into cell body')
+  where
+    reads : RCExp -> Bool
+    reads = mentionsLocal (RCLoc var)
+
+    mutual
+      ||| The arm with the cell made as late as it can be.
+      place : RCExp -> RCExp -> RCExp
+      place value arm = if reads arm then fromMaybe (RLet fc var RBoxed value arm) (into value arm) else arm
+
+      ||| `Nothing` when the cell stays before `e`.
+      into : RCExp -> RCExp -> Maybe RCExp
+      into value (RLet fc' y rep v rest) = if reads v then Nothing else RLet fc' y rep v <$> into value rest
+      into value (RCmpCase fc' op args postDrop t f) =
+          if elem (RCLoc var) (toList args) || reads t == reads f then Nothing
+             else Just (RCmpCase fc' op args postDrop (place value t) (place value f))
+      into value (RConCase fc' sc alts mDef) =
+          if sc == RCLoc var || not (some (map (\(MkRConAlt _ _ _ _ b) => b) alts) mDef) then Nothing
+             else Just (mkConCase fc' sc (map (\(MkRConAlt n ci tag as b) => MkRConAlt n ci tag as (place value b)) alts)
+                                  (map (place value) mDef))
+      into value (RConstCase fc' sc alts mDef) =
+          if sc == RCLoc var || not (some (map (\(MkRConstAlt _ b) => b) alts) mDef) then Nothing
+             else Just (mkConstCase fc' sc (map (\(MkRConstAlt cs b) => MkRConstAlt cs (place value b)) alts)
+                                    (map (place value) mDef))
+      into _ _ = Nothing
+
+      ||| Some branch reads the cell and some other one does not.
+      some : List RCExp -> Maybe RCExp -> Bool
+      some bodies mDef = let used = map reads (bodies ++ toList mDef) in any id used && not (all id used)
+sinkBuilt e = mapChildren sinkBuilt e
+
+export
+sinkBuiltDef : RCDef -> RCDef
+sinkBuiltDef (MkRCFun args retRep isWorker body) = MkRCFun args retRep isWorker (sinkBuilt body)
+sinkBuiltDef d = d
