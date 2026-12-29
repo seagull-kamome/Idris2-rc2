@@ -169,7 +169,7 @@ pass-through case for `RMemoize` (this file's own stated design goal:
 walks of locals are written on `nodeRefs` (where `RMemoize` names no local) and `children` (where it has the
 pass-through case). `usedConstructorsR` and `foldRCNamesR` still have their own.
 
-`Reuse`/`ConAltNative`/`MutualLoop`/`DeadCode`/`DupMerge` needed no
+`Reuse`/`ConAltNative`/`MutualLoop`/`DeadCode` needed no
 changes. Building after adding the constructor was taken as a complete
 audit, since Idris2's coverage checker flags every non-total pattern
 match -- but that only covers matches *without* a catch-all. `Sink`'s
@@ -188,6 +188,13 @@ put more code in CAF bodies, and found four more of the same:
 `Compiler.RC2.RC`'s `nativeLocalsR` and `alwaysUnboxedBoxedLocalsR`
 (a native local treated as Boxed: a `drop` of an undeclared C
 variable in `refc-suite/doubles`), and `ConAltNative`'s walk.
+
+`DupMerge` treats the body of `RMemoize` as a fresh region. On a
+cache hit the whole body is skipped, so its counts must stay inside
+the memo. `collectDupCounts` stops at the boundary and `rewriteRegion`
+starts `mergeDupsExp` inside it, including for loops inlined into
+`__mainExpression`. `Test79DupMerge` checks three references to the
+same string in a record built inside that memo.
 
 Two files needed a one-line pass-through from the start:
 `Compiler.RC2.Opts.Rewrite`'s own `renameRCExp` (its self-tail-call renaming
@@ -210,8 +217,8 @@ checker won't ask for one.
 Helpers that only ever meet an `RMemoize` that `LateInline` has moved
 into another body can safely skip it: the moved body is a CAF's, so it
 is closed and never reads a local of the body it now sits in. Sink's
-use and drop scans, DualABI's tail analyses, DupMerge's region
-helpers and ConAltNative's per-alt helpers rely on that. Any pass that
+use and drop scans, DualABI's tail analyses, DupMerge's outer count
+collection and ConAltNative's per-alt helpers rely on that. Any pass that
 walks a whole definition, though, does meet one at the top of every
 CAF and needs the case.
 

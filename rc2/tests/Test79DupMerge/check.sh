@@ -286,3 +286,19 @@ if [ "$fills" -ge 1 ] && [ "$nullLets" = "0" ]; then
 else
     fail "$nullLets of $fills fill(s) bound to a NULL nothing reads in $TMP/${name}_rc2.c"
 fi
+
+# Section 12: match the same local at the dup and in all three fields.
+# A later pass already merges two adjacent dups, but three plain dups
+# are one batched C call, so that pass leaves them alone.
+if awk '
+    { match($0, /^ */); indent = RLENGTH }
+    memo && indent <= start { memo = 0 }
+    /^ *memoize / { memo = 1; start = indent }
+    memo && /^ *con Main\.MkThree / && v != "" && index($0, "[" v ", " v ", " v "]") { found = 1 }
+    { v = ($1 == "dup" && $3 == "x3") ? $2 : "" }
+    END { exit !found }
+' "$TMP/${name}_rc2.rcexpr"; then
+    pass "DupMerge merges three dups in a memoized body"
+else
+    fail "expected one dup x3 before MkThree inside memoize in $TMP/${name}_rc2.rcexpr"
+fi

@@ -228,7 +228,7 @@ cancelDupDrop ns e = mapChildren (cancelDupDrop ns) e
 
 ||| Collects, for every RCLocal targeted by at least one RDup anywhere
 ||| within `e`'s own straight-line region (never descending into a
-||| RConCase/RConstCase/RCmpCase/RLoop's own children -- those are
+||| RConCase/RConstCase/RCmpCase/RLoop/RMemoize's own children -- those are
 ||| independent regions, scanned separately, see `mergeDupsExp`; a
 ||| `RConCase` of one alt and no default does not branch and stays in the
 ||| region), the TOTAL increment count (`S extra` summed across every such
@@ -309,15 +309,15 @@ mutual
                (map (mergeDupsExp ns) mDef))
   rewriteRegion ns counts done (RLoop {sameLen} fc loopParams initial prologueDrop body) =
       (done, RLoop fc loopParams initial prologueDrop (mergeDupsExp ns body))
+  rewriteRegion ns counts done (RMemoize fc name rep body) =
+      (done, RMemoize fc name rep (mergeDupsExp ns body))
   rewriteRegion ns counts done e = (done, e)
 
   ||| Entry point for one fresh region: collects this region's own dup
   ||| counts, then rewrites it top-to-bottom starting from an empty
-  ||| `done` set. Every RConCase/RConstCase/RCmpCase/RLoop child
-  ||| encountered along the way recurses back into this same function
-  ||| as an entirely independent region (see `rewriteRegion`'s own
-  ||| handling of those four constructors). A `RConCase` of one alt and
-  ||| no default is not a child region: its alt goes on with this one.
+  ||| `done` set. Each branch, loop body and memoized body starts a
+  ||| fresh region. A `RConCase` of one alt and no default stays in
+  ||| the current region because it does not branch.
   export
   mergeDupsExp : SortedSet LocalId -> RCExp -> RCExp
   mergeDupsExp ns e = let e' = cancelDupDrop ns e

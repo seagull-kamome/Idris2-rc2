@@ -389,6 +389,21 @@ storeOnly = do
   let k = if length args > 100 then 0 else 3
   printLn (upTo k [1, 2, 3, 4, 5, 6])
 
+-- ============================================================
+-- Section 12: three references to one local in a memoized body.
+-- ============================================================
+-- Matching the whole argument list puts the constructor in its own
+-- branch. Keep the string live afterwards so all three fields need
+-- a dup. The IORef keeps the constructor visible in the dump.
+data Three = MkThree String String String
+
+memoDups : IO ()
+memoDups = do
+  [arg] <- getArgs | _ => pure ()
+  r <- newIORef (MkThree arg arg arg)
+  MkThree x _ _ <- readIORef r
+  printLn (x == arg)
+
 main : IO ()
 main = do
   useThrice "dup-merge"
@@ -403,3 +418,4 @@ main = do
   commonDups
   mergedDups
   storeOnly
+  memoDups
