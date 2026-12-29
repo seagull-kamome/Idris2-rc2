@@ -61,6 +61,26 @@ What is tried:
 The result replaces the expression only when it is first order: literals,
 constructors and erased values. A closure or a thunk is left alone.
 
+## Sharing CAF results
+
+A CAF can refer to an earlier one more than once. Following every reference
+from scratch turns a chain of n such definitions into a tree with up to 2^n
+leaves. The interpreter used to run out of fuel even when every individual
+definition was cheap.
+
+Each run of `applyStaticEval` now builds a table for that run alone.
+`InlineCExp.defCalls` supplies the dependency edges, including names under
+delays. Visit the strongly connected components in dependency order.
+For a CAF outside a cycle, record the interpreter value or the fact that
+evaluation failed. Each lookup still spends a step. Reification checks the
+size of the expanded value at each use, so sharing cannot bypass the node
+limit. A cyclic component retains its definitions and uses the existing
+fuel bound when read. Calls with parameters are still interpreted normally.
+
+`Test231CafSharing` checks two reads of the preceding CAF at every level,
+a dependency on `unsafePerformIO` and two streams that refer to each other.
+Compare the named dump with `--directive nocafeval`.
+
 ## Bounds
 
 | What | Bound | Why |

@@ -10,6 +10,8 @@
 ||| Licensed under the BSD 3-Clause License.
 module Compiler.RC2.Opts.StaticEval
 
+import Compiler.RC2.Opts.InlineCExp
+import Compiler.RC2.Opts.MutualLoop
 import Compiler.RC2.Opts.NamedFold
 
 import Core.CompileExpr
@@ -17,6 +19,7 @@ import Core.TT
 
 import Data.List
 import Data.SortedMap
+import Data.SortedSet
 import Data.Vect
 
 %default covering
@@ -35,6 +38,13 @@ data Value : Type where
 
 Env : Type
 Env = SortedMap Name Value
+
+||| What the interpreter knows of a global name. A CAF is run once, before
+||| everything that may read it, and `Settled` is what it gave.
+data Known = Body NamedDef | Settled (Maybe Value)
+
+Table : Type
+Table = SortedMap Name Known
 
 -------------------------------------------------------------------------------
 -- The interpreter
@@ -107,11 +117,12 @@ pureForeign n [v] =
 pureForeign _ _ = Nothing
 
 mutual
-  eval : SortedMap Name NamedDef -> Env -> NamedCExp -> Eval Value
+  eval : Table -> Env -> NamedCExp -> Eval Value
   eval defs env (NmLocal _ x) = fromMaybe (lookup x env)
   eval defs env (NmRef _ n) = case lookup n defs of
-      Just (MkNmFun [] b) => tick >> eval defs empty b
-      Just (MkNmFun ps _) => pure (VPartial n [] (length ps))
+      Just (Settled v) => tick >> fromMaybe v
+      Just (Body (MkNmFun [] b)) => tick >> eval defs empty b
+      Just (Body (MkNmFun ps _)) => pure (VPartial n [] (length ps))
       _ => giveUp
   eval defs env (NmLam _ x b) = pure (VClosure env x b)
   eval defs env (NmLet _ x v b) = do
@@ -144,27 +155,28 @@ mutual
   eval defs env (NmErased _) = pure VErased
   eval defs env _ = giveUp
 
-  callGlobal : SortedMap Name NamedDef -> Name -> List Value -> Eval Value
+  callGlobal : Table -> Name -> List Value -> Eval Value
   callGlobal defs n args = do
       tick
       case lookup n defs of
-           Just (MkNmFun ps b) =>
+           Just (Settled v) => applyAll defs !(fromMaybe v) args
+           Just (Body (MkNmFun ps b)) =>
                let k = length ps in
                if length args == k
                   then eval defs (fromList (zip ps args)) b
                   else if length args < k
                           then pure (VPartial n args (minus k (length args)))
                           else applyAll defs !(eval defs (fromList (zip ps (take k args))) b) (drop k args)
-           Just (MkNmForeign _ _ _) => fromMaybe (pureForeign n args)
+           Just (Body (MkNmForeign _ _ _)) => fromMaybe (pureForeign n args)
            _ => giveUp
 
-  apply : SortedMap Name NamedDef -> Value -> Value -> Eval Value
+  apply : Table -> Value -> Value -> Eval Value
   apply defs (VClosure env x b) arg = tick >> eval defs (insert x arg env) b
   apply defs (VPartial n as (S Z)) arg = callGlobal defs n (as ++ [arg])
   apply defs (VPartial n as (S k)) arg = pure (VPartial n (as ++ [arg]) k)
   apply _ _ _ = giveUp
 
-  applyAll : SortedMap Name NamedDef -> Value -> List Value -> Eval Value
+  applyAll : Table -> Value -> List Value -> Eval Value
   applyAll defs f [] = pure f
   applyAll defs f (a :: as) = applyAll defs !(apply defs f a) as
 
@@ -205,7 +217,7 @@ callValueNodes = 64
 cafValueNodes : Nat
 cafValueNodes = 4096
 
-tryEval : SortedMap Name NamedDef -> Nat -> NamedCExp -> Maybe NamedCExp
+tryEval : Table -> Nat -> NamedCExp -> Maybe NamedCExp
 tryEval defs budget e = do
     (v, _) <- runEval (eval defs empty e) fuelPerTry
     fst <$> reify budget v
@@ -239,11 +251,11 @@ candidate (NmConCase _ _ _ _) = True
 candidate (NmConstCase _ _ _ _) = True
 candidate _ = False
 
-foldInside : SortedMap Name NamedDef -> NamedCExp -> (NamedCExp, Nat)
+foldInside : Table -> NamedCExp -> (NamedCExp, Nat)
 
 ||| Each closed call, `let` or `case` replaced by its value, outermost first,
 ||| with how many were.
-foldCalls : SortedMap Name NamedDef -> NamedCExp -> (NamedCExp, Nat)
+foldCalls : Table -> NamedCExp -> (NamedCExp, Nat)
 foldCalls defs e =
     case (if candidate e && closedUnder [] e then tryEval defs callValueNodes e else Nothing) of
          Just v => (v, 1)
@@ -285,6 +297,23 @@ isValue (NmErased _) = True
 isValue (NmCon _ _ _ _ args) = all isValue args
 isValue _ = False
 
+||| The definitions with each CAF run, callees first, so that one that many
+||| read is run once and costs its readers one step. A CAF in a call cycle
+||| stays a definition, and the fuel of its reader is what ends it.
+settled : List (Name, FC, NamedDef) -> Table
+settled defs =
+    let bodies : Table := fromList (map (\(n, _, d) => (n, Body d)) defs)
+        graph = fromList (map (\(n, _, d) => (n, SortedSet.fromList (defCalls d))) defs)
+    in foldl (settle graph) bodies (reverse (tarjanSCCs graph))
+  where
+    settle : SortedMap Name (SortedSet Name) -> Table -> List Name -> Table
+    settle graph table [n] = case lookup n table of
+        Just (Body (MkNmFun [] b)) =>
+            if maybe False (contains n) (lookup n graph) then table
+               else insert n (Settled (fst <$> runEval (eval table empty b) fuelPerTry)) table
+        _ => table
+    settle _ table _ = table
+
 ||| How many CAFs and calls `applyStaticEval` replaced.
 public export
 record Folded where
@@ -294,26 +323,32 @@ record Folded where
 
 ||| Every CAF that evaluates to a constant gets it as its body; with `calls`, in
 ||| the other definitions and `main`, each closed call, `let` or `case` that does
-||| is replaced by it. All evaluation reads the definitions as they came in.
+||| is replaced by it. All evaluation reads the definitions as they came in,
+||| with the CAFs run (`settled`).
 export
 applyStaticEval : (calls : Bool) -> Maybe NamedCExp -> List (Name, FC, NamedDef) -> (Maybe NamedCExp, List (Name, FC, NamedDef), Folded)
 applyStaticEval calls main defs =
-    let defOf : SortedMap Name NamedDef := fromList (map (\(n, _, d) => (n, d)) defs)
+    let defOf = settled defs
         rs = map (def defOf) defs
         main' : Maybe (NamedCExp, Nat) := if calls then map (foldCalls defOf) main else map (\m => (m, 0)) main
     in ( map fst main'
        , map (\(d, _, _) => d) rs
        , MkFolded (count (\(_, c, _) => c) rs) (sum (map (\(_, _, k) => k) rs) + maybe 0 snd main') )
   where
-    def : SortedMap Name NamedDef -> (Name, FC, NamedDef) -> ((Name, FC, NamedDef), Bool, Nat)
+    def : Table -> (Name, FC, NamedDef) -> ((Name, FC, NamedDef), Bool, Nat)
     def defOf d@(n, fc, MkNmFun [] b@(NmDelay _ _ _)) =
         if calls then let (b', k) = foldCalls defOf b in ((n, fc, MkNmFun [] b'), False, k) else (d, False, 0)
     def defOf d@(n, fc, MkNmFun [] b) =
         if isValue b then (d, False, 0)
-        else case tryEval defOf cafValueNodes b of
+        else case value of
                   Just v => ((n, fc, MkNmFun [] v), True, 0)
                   Nothing =>
                       if calls then let (b', k) = foldInside defOf b in ((n, fc, MkNmFun [] b'), False, k) else (d, False, 0)
+      where
+        value : Maybe NamedCExp
+        value = case lookup n defOf of
+            Just (Settled v) => v >>= map fst . reify cafValueNodes
+            _ => tryEval defOf cafValueNodes b
     def defOf d@(n, fc, MkNmFun ps b) =
         if calls then let (b', k) = foldCalls defOf b in ((n, fc, MkNmFun ps b'), False, k) else (d, False, 0)
     def _ d = (d, False, 0)

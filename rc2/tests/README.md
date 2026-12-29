@@ -167,6 +167,7 @@ program's generated C.
 
 | test | what it covers | checked |
 |---|---|---|
+| `Test231CafSharing` | repeated CAF reads, a refused dependency and a delayed cycle (`doc/static-eval.md`) | refc check.sh |
 | `Test114Inline/SmallFunctionInline` | a small call-free helper spliced into its callers (`doc/inlining.md`) | refc valgrind |
 | `Test114Inline/CompareFusionThroughCall` | a comparison behind a call fuses into `RCmpCase` | refc valgrind |
 | `Test114Inline/DeadCodeInline` | a definition left with no caller is removed (`doc/dead-code-elim.md`) | refc valgrind |
