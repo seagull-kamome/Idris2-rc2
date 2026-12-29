@@ -112,15 +112,9 @@
 #                       every such folder under rc2/tests/
 #                       automatically, but a new one has no .expected
 #                       of its own yet -- without this flag it just
-#                       reports FAIL "no saved .expected"). Never
-#                       touches Test168NumericEdge/Test168NumericEdge.expected
-#                       or Test17ConstFold/Test17ConstFold.expected --
-#                       those two are saved
-#                       by hand instead (real refc can't even build on
-#                       this reference nixpkgs for the former; the
-#                       latter deliberately diverges by backend on
-#                       purpose -- see NO_REFC_DIFF_TESTS below for
-#                       both).
+#                       reports FAIL "no saved .expected"). Tests in
+#                       NO_REFC_DIFF_TESTS keep their saved output,
+#                       including when this flag is given.
 #
 # Exit code 0 iff every check passed (known pre-existing issues from
 # KNOWN-BUGS.md excepted); non-zero otherwise. All output is plain text
@@ -468,6 +462,10 @@ echo "=== Smoke tests ==="
 # Test215StringPositions counts characters, and RefC counts bytes; its expected output is what Chez prints,
 # and after it what C reads of Strings passed to it.
 NO_REFC_DIFF_TESTS="Test173DataRep Test168NumericEdge Test17ConstFold Test27FFIDualABI Test28Utf8Strings Test35NetworkLoopback Test42SupportMisc Test49IntegerOpReuse Test59Export Test66ClosureFastPath Test82RuntimeLocale Test86CafMemoization Test119FFINoRefc Test121CgRuntime Test24CStructSupport Test120CStruct Test169Strings Test125LazyMemo Test126LazySelfForce Test136NetBufLength Test138ExportWideIO Test148TargetOs Test149StrLiteralFold Test192SmallFolds Test193ThreadStack Test196GetLineOwnership Test200NamedFold Test202DeadTargetBranch Test209LazyForceFrames Test211IntegerLiteralAlts Test213FoldrLoop Test215StringPositions"
+
+# Test201CafEval updates counter and then reads it. rc2 memoizes the IORef
+# and prints 4. RefC creates a second IORef and prints its initial 3.
+NO_REFC_DIFF_TESTS+=" Test201CafEval"
 
 # Leak-sensitive by design (reference-counting/reuse/native-shadow
 # regression tests) -- checked with valgrind by default even without
