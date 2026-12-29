@@ -58,10 +58,11 @@ constructor whose alternative has another number of fields is left as it is, in 
 Upstream's natHack makes `==` on `Nat` a bare `==Integer`, whose result is an `Int`
 0/1, and upstream's constant folding makes it `I 0` or `I 1` when both sides are
 literals. Used as a `Bool` (`if count == 0 || ... then`), it is the scrutinee of a
-`case` whose alternatives are `B8`, and the rule above left it. `constAlt` matches an
-`I 0`/`I 1` against alternatives that are all `B8` as `B8 0`/`B8 1`: both are the
-same immediate at run time (immediate-ints.md), so the branch is the one the C would
-take. Any other `Int`, or alternatives of mixed types, still stay.
+`case` whose alternatives are `B8`, and the rule above left it. `ConstFold.asAltConst`
+matches an `I 0`/`I 1` against alternatives that are all `B8` as `B8 0`/`B8 1`: both are
+the same immediate at run time (immediate-ints.md), so the branch is the one the C would
+take. Any other `Int`, or alternatives of mixed types, still stay. `ConstFold` and
+`PushCon` match a constant by the same function (const-caf-fold.md, "Identities").
 
 The shape needs `count` to be a literal first, which `StaticEval` makes of a constant
 CAF (`count = length entries`). lambda-rogue had two such `case`s (`update` of
