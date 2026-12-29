@@ -235,7 +235,7 @@ In `f xs :< g x` the recursive call is not the last thing evaluated: `g x`
 comes after it, and the rewrite evaluates it before. That is unobservable
 unless `g x` has an effect. A `let` may move when it is an operator, an
 allocation, a `case` of such, or a call to a function that is *effect-free*
-(`effectFree`): no body it can reach runs an `RExtPrim`, a C function, a
+(`effectFree`, on `Util.reachOnly`): no body it can reach runs an `RExtPrim`, a C function, a
 struct access, an `RApp` or an `RForce`. The bodies are searched only for a
 call that stands after a candidate, and the search stops at the first effect:
 classifying every function of the program took 3s on `rc2-norepl`.

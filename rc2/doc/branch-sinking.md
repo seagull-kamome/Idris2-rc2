@@ -74,13 +74,13 @@ test for this -- `ctx` is read only when *two* nested flags are both
 
 ### Deciding whether `value` is even a candidate (`sinkEligible`)
 
-A bare `ROp`/`RCon`/`RStructGet`/`RUnderApp`/`RDelay` (after peeling the same leading `RDup`/
+A bare `ROp`/`RCon`/`RAppName`/`RStructGet`/`RUnderApp`/`RDelay` (after peeling the same leading `RDup`/
 `RDrop`/`RFree`/`RReleaseReuse` wrapper shapes
 `Compiler.RC2.Opts.Loop.isInvariantExpr` already peels for an analogous
 reason), with the same exclusions that function uses and for the same
 reasons where they apply (kept in sync deliberately, not re-derived):
 
-- `ROp`'s own `lazy` field must be `Nothing` -- a deferred
+- `ROp`/`RAppName`'s own `lazy` field must be `Nothing` -- a deferred
   operation's evaluation *timing* is itself observable.
 - `ROp` must be an operation that cannot fail: `opCannotFail fn args`,
   the same guard `isInvariantExpr` uses. A `Div`/`Mod` whose divisor may
@@ -89,26 +89,69 @@ reasons where they apply (kept in sync deliberately, not re-derived):
 - `RCon`'s own `reuseFrom` must be `Nothing` -- entangled with a
   specific `RReuseOffer`'s own per-arm runtime uniqueness-check
   protocol, not this pass's to relocate.
-
-**A bare `RAppName` (an ordinary, named call) is *not* eligible, and
-neither is a `RApp`.** Sinking moves `value` from "runs before the
-branch, once, whichever arm is taken" to "runs only in the arm that
-reads its result", so anything the call does besides produce that result
--- an effect, or a trap -- is lost on the arm that does not read it. The
-argument that used to justify sinking calls here ("sinking only ever
-reduces how many times `value` runs, never turns a skipped call into one
-that runs") is true of the *count* and says nothing about the *side
-effects* of the run that is left. Nothing in an `RAppName` node says
-which side effects its callee has: the node carries the callee's `Name`
-and nothing else, the callee may live in another module or be a foreign
-one, and `%inline`/`%foreign` shapes are settled elsewhere in the
-pipeline. Two `trace`s in a `let` chain in front of a branch that reads
-only one arm printed one pair instead of two, where idris2-chez printed
-both (`tests/Test220SinkEffects`' own `direct`).
+- `RAppName`, which `isInvariantExpr` leaves out altogether, must call a
+  function that can do nothing but give its result ("Calls" below).
 
 `RApp` (closure application) and `RExtPrim` (genuine `%World`-threaded
-effects) stay out of scope, and `RUnderApp`/`RDelay` are covered in
+effects) are never eligible. `RUnderApp`/`RDelay` are covered in
 "Closures" below: they allocate and have no other effect.
+
+### Calls
+
+Sinking moves `value` from "runs before the branch, whichever arm is
+taken" to "runs only in the arm that reads its result". What a call does
+besides giving that result -- an effect, or a trap -- would be lost on the
+other arms:
+
+```idris
+report loud r n = do
+  cnt <- countdown r n        -- prints, and counts in `r`
+  if loud then putStrLn (show cnt) else pure ()
+```
+
+`cnt` is read in one arm, but `countdown` must run on both paths.
+
+`RAppName` holds only the callee's `Name`, so `applySink` takes the whole
+program and looks at the callee's body, and at the body of every function
+that one can reach (`Util.reachOnly`). The call may sink when none of them
+has a node that may have an effect or trap. `quiet` lists the nodes that
+have none; a node it does not list counts as one that may:
+
+- an `RExtPrim`, an `RStructSet`, and a function with no body in the
+  program: a C function, or another module's in an incremental compile;
+- an `RApp` or an `RForce`: what runs is not known;
+- an `RCrash` and an `ROp` that is not `opCannotFail`, the rule for a bare
+  `ROp` above. The loop `Compiler.RC2.Opts.MutualLoop` makes of a group has a
+  `RCrash` no run reaches, so a call into one stays too;
+- an `RStructGet`. A bare one may sink, because `trySinkInto` sees which
+  struct it reads and does not pass a `let` that mentions it. Inside a callee
+  that struct may come out of an argument, and a write to it could be passed
+  unseen.
+
+An `RFill` is not in the way: the chain of cells it completes is the callee's
+own, or was handed over by the caller for the callee to return
+(`doc/trmc.md`), so without the call there is no one to miss it.
+
+Three things follow from the rule:
+
+- `trace` runs `IO`, so a call that traces stays in front of the branch, as
+  does one that crashes or divides by an unchecked divisor
+  (`tests/Test220SinkEffects`).
+- Recursion is allowed. A callee that never returns is not run on the arm
+  that does not need it, where Chez would not end either way.
+- A function applied to an unknown function, `map f xs` for one, stays. The
+  copy that SpecClosure makes of it for a known `f` may sink.
+
+`Trmc.effectFree` asks the same question with a rule of its own (`movable`):
+TRMC runs such a call earlier but never leaves it out, so there an operation
+that traps is no obstacle. The callees are searched only for a call about to
+sink, and the search stops at the first node in the way. Classifying every
+function of the program beforehand is the expensive way round (`doc/trmc.md`,
+"Work after the recursive call").
+
+A callee that is small or has one caller has been inlined by the time this pass
+runs (`doc/inlining.md`). Its body is then no single node and stays where it is
+(`tests/Test22BranchSinking.idr`'s own `callSinkable`).
 
 `Sink.idr` threads a `SortedMap Int Rep` (`reps`) through
 `applySinkExp`/`trySinkInto`/`trySinkIntoArms` -- seeded empty (every
@@ -119,17 +162,15 @@ at every `RLet` (its own declared `Rep`) and `RLoop` (its own
 `loopParams`) -- the same shape `Compiler.RC2.Opts.Loop.
 fillLoopContinuePostDrop`/`Compiler.RC2.Opts.DualABI.
 applyCallSiteRewriteBody` already thread. It exists for
-`consumedOperands`' own benefit: the shapes that sink carry their Boxed
-operands in a field that lists *references* (`RCon`'s and `RUnderApp`'s
-arguments, `RDelay`'s captures), not the ones already `dup`'d, so
+`consumedOperands`' own benefit: unlike `ROp`, whose `postDrop` lists
+exactly which of its operands are Boxed, a call consumes *all* of its
+arguments, and `RCon`, `RUnderApp` and `RDelay` theirs, so
 `consumedOperands` filters that list down to the ones `reps` confirms
 are actually `RBoxed` before handing them to `addOperandDrops` -- an
 already-native argument must never appear in an `RDrop`'s own `vars`
-list. `tests/Test22BranchSinking.idr`'s own `callSinkable` still builds
-`buildMsg tag n` in front of a branch that reads one arm; that call no
-longer sinks, so its own `cast` and `strAppend` run on both paths, the
-`True` arm returns the result and the `False` arm drops it, and neither
-arm needs a `drop [tag, n]` of its own.
+list. `tests/Test226SinkCalls`' own `lazyText` shows it: the call `glue ss
+pre` sinks into the one arm that reads its result, and the other arm gets an
+explicit `drop [ss, pre]` in its place.
 
 ### Classifying each arm (`stripIfUnused`, `genuinelyUsedR`)
 
@@ -297,9 +338,7 @@ which cancelled *every* occurrence of a `dup`'d local: `dup x; op *Integer
 [x, x] postDrop= [x, x]` with `x` dead afterwards (one `dup`, two
 operands) left the arms the value does not sink into without the drop of
 the reference `x` arrived with, a leak. Every case now shares `spend`
-(`tests/Test137SinkDupTwice`). A bare `RAppName` was the fourth case;
-with calls no longer sinking, its clause went away and `spend` keeps the
-three that are left.
+(`tests/Test137SinkDupTwice`).
 
 ## Closures (`RUnderApp`, `RDelay`)
 
@@ -334,9 +373,12 @@ this stage alone, same convention as every other optional stage (see
 - `rc2/src/Compiler/RC2/Opts/Sink.idr` -- the whole pass:
   `genuinelyUsedR`/`removeVarDrop`/`stripIfUnused` (arm classification
   and rewriting), `consumedOperands`/`addOperandDrops` (the second bug
-  fix above), `sinkEligible`/`isDecidingOperand` (eligibility guards),
+  fix above), `quiet`/`sinkEligible`/`isDecidingOperand` (eligibility guards),
   `trySinkInto`/`trySinkIntoArms`/`applySinkExp`/`applySink` (the
   rewrite and whole-tree walk).
+- `rc2/tests/Test226SinkCalls` -- which calls sink and which stay in front
+  of the branch ("Calls" above); `check.sh` looks at the IR.
+- `rc2/tests/Test220SinkEffects` -- a call that traces, divides or crashes stays.
 - `rc2/tests/Test159SinkClosure` -- a closure sunk into the one arm that returns it (`check.sh` looks at the IR).
 - `rc2/src/Compiler/RC2/RC2.idr` -- `toRCDefs`'s own pipeline wiring.
 - `rc2/src/Compiler/RC2/Opts/ConAltNative.idr` -- `peelWrappers`, the
@@ -350,9 +392,8 @@ this stage alone, same convention as every other optional stage (see
   case: one sinkable example, one that must *not* sink (`var` read on
   both arms), `deepSinkable` for sinking through two nested single-use
   branches in one pass (see "Sinking arbitrarily deep, not just one
-  level" above), `callSinkable` for a plain `RAppName` call that
-  does *not* sink (see "Deciding whether `value` is even a candidate"
-  above), and
+  level" above), `sinkCallH` for a call whose operands were `dup`'d
+  (see "A `let` whose operands were `dup`'d first" above), and
   `skipUnrelatedLet` for sinking past an unrelated `let` (see "Sinking
   past an unrelated `let`" above). Also absorbs the former, separate
   `Test23SinkPastSelfDrop.idr`'s dedicated regression for the most

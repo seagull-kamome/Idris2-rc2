@@ -7,17 +7,14 @@ name="$2"
 pass() { echo "PASS  $name ($1)"; }
 fail() { echo "FAIL  $name ($1)"; }
 
-# doc/branch-sinking.md, "Deciding whether `value` is even a candidate": a
-# `let` of a call in front of a branch that reads only one arm keeps the call
-# in front, because the call may have an effect or trap, and the arm that does
-# not read its result would lose both. `traced` is the effect, `crashy` the
-# trap, `divided` the division by zero.
+# doc/branch-sinking.md, "Calls": a `let` of a call that has an effect or may
+# trap, in front of a branch that reads its result in one arm only, keeps the
+# call in front, because the other arm would lose both. `traced` is the
+# effect, `crashy` the trap, `divided` the division by zero.
 dump="$TMP/${name}_rc2.rcexpr"
 bin="$TMP/${name}_rc2"
 
-# The two traces, on the path that reads neither of them. Before the fix both
-# `call Debug.Trace.trace`s sank into the arm that added them, so the other
-# path printed only the second call's pair.
+# The two traces, on the path that reads neither of them.
 traced="$(awk '/^def \{idris2rc2_worker_Main_traced/ { inw = 1; next }
                /^def / { inw = 0 } inw' "$dump")"
 if [ -z "$traced" ]; then

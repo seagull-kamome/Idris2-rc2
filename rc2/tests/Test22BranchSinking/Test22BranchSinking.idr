@@ -43,12 +43,10 @@ deepSinkable flag flag2 a b =
                 else 0
         else 0
 
--- Exercises a plain function call (RAppName), not just ROp/RCon:
--- `buildMsg tag n`'s own call is only read on the `True` arm, but a
--- named call is not a sinking candidate, so the call stays in front of
--- the branch and its own `cast` and `strAppend` run on both paths; the
--- `True` arm returns the result and the `False` arm drops it. Nothing
--- moves into an arm, and neither arm gets a `drop [tag, n]` of its own.
+-- `buildMsg` is small enough to be inlined, so what stands in front of
+-- the branch is its `cast` and `strAppend`, not a single node: they run
+-- on both paths and the `False` arm drops the result. A call that stays
+-- one is `sinkCallH`'s below, and Test226SinkCalls has the others.
 buildMsg : String -> Int -> String
 buildMsg tag n = tag ++ show n
 
@@ -163,7 +161,7 @@ multiArmSink t a =
 -- call spends only the dups, so the other arm must not get a
 -- compensating `drop [xs, ys]`; both lists are read again after the
 -- branch, so a spurious drop is a double drop (rc2/doc/branch-sinking.md,
--- "Sinking a call whose operands were dup'd first"). `sinkCallTwiceH`
+-- "A `let` whose operands were `dup`'d first"). `sinkCallTwiceH`
 -- passes `xs` twice (`dup xs x2`). The values sit beyond the
 -- immediate-Int range so the lists hold real heap cells.
 sinkCallG : List Int -> List Int -> Int

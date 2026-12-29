@@ -67,6 +67,22 @@ opCannotFail fn args = case fn of
     divisionOk DoubleType _ = True
     divisionOk _ _ = False
 
+||| Whether `step` accepts the body of every function that running `ns` can
+||| reach. `step acc e` is `Nothing` if it rejects `e`, else what `e` calls,
+||| after `acc`. A name without a body here (a C function, another module's in
+||| an incremental compile) is rejected, as nothing is known of it.
+export covering
+reachOnly : (step : List Name -> RCExp -> Maybe (List Name)) -> SortedMap Name RCDef -> List Name -> Bool
+reachOnly step defOf = go empty
+  where
+    go : SortedSet Name -> List Name -> Bool
+    go _ [] = True
+    go seen (n :: ns) =
+        if contains n seen then go seen ns
+        else case lookup n defOf of
+                  Just (MkRCFun _ _ _ body) => maybe False (go (insert n seen)) (step ns body)
+                  _ => False
+
 ||| Assign consecutive fresh ids, starting at `nextId`, to each eligible
 ||| `(p, ty)` pair -- pairing each original id with its own shadow id
 ||| and the native type it was found eligible at.

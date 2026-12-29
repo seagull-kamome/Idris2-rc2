@@ -93,15 +93,7 @@ movable _ _ = Nothing
 ||| after the recursive call", for why the world cannot stand in for this.
 export
 effectFree : SortedMap Name RCDef -> List Name -> Bool
-effectFree defOf = go empty
-  where
-    go : SortedSet Name -> List Name -> Bool
-    go _ [] = True
-    go seen (n :: ns) =
-        if contains n seen then go seen ns
-        else case lookup n defOf of
-                  Just (MkRCFun _ _ _ body) => maybe False (go (insert n seen)) (movable ns body)
-                  _ => False
+effectFree = reachOnly movable
 
 ||| Every hole candidate in `f`'s tails, whatever it calls: a strict call to
 ||| a function of `arity` bound to a field of a tail heap constructor, or of a

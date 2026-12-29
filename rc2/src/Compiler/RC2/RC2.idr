@@ -441,7 +441,7 @@ toRCDefs strict0 directives incremental roots thunks preFolded = do
                      then pure applyFolded
                      else logTime 2 "rc2: Push case into tails (post-RC)" $ applyPushConRC applyFolded
     sunkOnly <- unlessOff [NoSink] directives latePushed $
-        logTime 2 "rc2: Sink" $ pure (map (\(n, d) => (n, applySink d)) latePushed)
+        logTime 2 "rc2: Sink" $ pure (applySink latePushed)
     -- doc/branch-sinking.md, "Closures": a closure sunk next to its `apply`.
     sunk <- unlessOff [NoSink, NoApplyFold] directives sunkOnly $
         logTime 2 "rc2: Fold applied closures (after Sink)" $ pure (applyFoldApplied sunkOnly)

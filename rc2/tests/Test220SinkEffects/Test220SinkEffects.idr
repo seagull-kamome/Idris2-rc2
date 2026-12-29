@@ -6,10 +6,9 @@ import System
 -- Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
 -- Licensed under the BSD 3-Clause License.
 
--- A `let` of a call in front of a branch that reads only one arm keeps the
--- call in front (doc/branch-sinking.md, "Deciding whether `value` is even a
--- candidate"). The call may have an effect, or trap, and the arm that does
--- not read its result would lose both.
+-- A `let` of a call that has an effect, or may trap, in front of a branch that
+-- reads its result in one arm only keeps the call in front
+-- (doc/branch-sinking.md, "Calls"): the other arm would lose both.
 --
 -- `traced` leaves the `Nothing` path its two `trace`s. `divided` and `crashy`
 -- leave a call that divides by zero and one that crashes. A trap ends the

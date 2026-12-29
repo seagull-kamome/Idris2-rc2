@@ -100,12 +100,10 @@ stripIfUnused var branch =
        else Just (removeVarDrop var branch)
 
 ||| Every Boxed `RCLoc` operand `value` itself consumes by reading it (an
-||| `ROp`'s or `RStructGet`'s `postDrop`, an `RCon` field not `dup`'d
-||| first). Each needs an explicit `drop` in every arm `value` doesn't
-||| sink into. A bare `RAppName` is not among the shapes that sink, so
-||| its own argument list is not enumerated here. See
-||| doc/branch-sinking.md, "The rewrite itself" (also why constant-shaped
-||| operands are excluded).
+||| `ROp`'s or `RStructGet`'s `postDrop`, an `RAppName`'s Boxed args, an
+||| `RCon` field not `dup`'d first). Each needs an explicit `drop` in every
+||| arm `value` doesn't sink into. See doc/branch-sinking.md, "The rewrite
+||| itself" (also why constant-shaped operands are excluded).
 consumedOperands : SortedMap LocalId Rep -> RCExp -> List LocalId
 consumedOperands reps = go []
   where
@@ -124,6 +122,7 @@ consumedOperands reps = go []
     -- an operand read twice after one `dup` still owes one drop.
     go dupped (ROp _ _ _ _ postDrop) = spend dupped postDrop
     go dupped (RStructGet _ _ _ postDrop) = spend dupped postDrop
+    go dupped (RAppName _ _ _ args) = spend dupped (boxedIds args)
     go dupped (RCon _ _ _ _ args _) = spend dupped (boxedIds args)
     go dupped (RUnderApp _ _ _ args) = spend dupped (boxedIds args)
     go dupped (RDelay _ _ _ caps) = spend dupped (boxedIds caps)
@@ -173,49 +172,55 @@ addOperandDrops fc consumed branch =
 ------------------------------------------------------------------------
 -- Deciding whether `value` itself is even a candidate to sink at all.
 
-||| Whether `value` (after peeling the same leading `RDup`/`RDrop`/
-||| `RFree`/`RReleaseReuse` wrappers `Compiler.RC2.Opts.Loop`'s own
-||| `isInvariantExpr` peels for an analogous reason) is a bare
-||| `ROp`/`RCon`/`RStructGet`/`RUnderApp`/`RDelay` eligible to sink -- same
-||| exclusions as `isInvariantExpr` for the first two (non-`Lazy`, no
-||| `reuseFrom`), kept in sync deliberately rather than re-derived, and
-||| for `ROp` the same `opCannotFail` guard `isInvariantExpr` uses.
-||| A bare `ROp` is a *total* operation only when `opCannotFail` says so:
-||| a `Div`/`Mod` whose divisor may be zero or `-1` traps, and `Crash`
-||| traps, so a `let` of one of those may not move into the arm that
-||| reads it -- the arm that does not read it would skip a trap the
-||| program has on every path today.
-|||
-||| A bare `RAppName` is not eligible, unlike `isInvariantExpr`'s own
-||| exclusion of it: sinking moves a call from "always runs, before the
-||| branch" to "runs only where its result is read", so a call whose
-||| callee has an effect, or traps, loses that on the path that does not
-||| read the result. Nothing in `RAppName` says which of the two a
-||| callee does -- the name is all there is, and the callee may be in
-||| another module or a foreign one -- so no call sinks. Two `trace`s in
-||| a `let` chain in front of a branch that reads only one arm printed
-||| one pair before this rule and two after it, matching idris2-chez.
-||| `RStructGet` needs no such guard at all -- it has
-||| neither a `lazy` nor a `reuseFrom` field to exclude on, a struct
-||| field read being unconditionally eager and never itself a reuse
-||| candidate -- but its own `postDrop` still needs `consumedOperands`
-||| (above) to compensate for, exactly like `ROp`'s. `RUnderApp` and `RDelay`
-||| (building a closure or a lazy cell) are eligible: they have no effect and
-||| allocate, which is what the arm that does not use them can be spared.
-||| `RApp`/`RExtPrim` stay out of scope. See
-||| doc/branch-sinking.md's "Deciding whether value is even a
-||| candidate".
-sinkEligible : RCExp -> Bool
-sinkEligible (ROp _ Nothing fn args _) = opCannotFail fn (toList args)
-sinkEligible (RCon _ _ _ _ _ Nothing) = True
-sinkEligible (RStructGet _ _ _ _) = True
-sinkEligible (RUnderApp _ _ _ _) = True
-sinkEligible (RDelay _ _ _ _) = True
-sinkEligible (RDup _ _ _ cont) = sinkEligible cont
-sinkEligible (RDrop _ _ cont) = sinkEligible cont
-sinkEligible (RFree _ _ cont) = sinkEligible cont
-sinkEligible (RReleaseReuse _ _ cont) = sinkEligible cont
-sinkEligible _ = False
+||| What `e` calls, after `acc`, if running it can do nothing but give its
+||| result; `Nothing` if it may have an effect or trap. A node not listed
+||| counts as one that may. See doc/branch-sinking.md, "Calls".
+quiet : (acc : List Name) -> RCExp -> Maybe (List Name)
+quiet acc e = case e of
+    RAppName _ Nothing g _ => Just (g :: acc)
+    ROp _ Nothing fn args _ => if opCannotFail fn (toList args) then Just acc else Nothing
+    RV _ _ => Just acc
+    RPrimVal _ _ => Just acc
+    RErased _ => Just acc
+    RCon _ _ _ _ _ _ => Just acc
+    RUnderApp _ _ _ _ => Just acc
+    RDelay _ _ _ _ => Just acc
+    RHole _ _ _ => Just acc
+    RFill _ _ _ _ => Just acc
+    RLoopContinue _ _ _ => Just acc
+    RLet _ _ _ _ _ => inside
+    RCmpCase _ _ _ _ _ _ => inside
+    RConCase _ _ _ _ => inside
+    RConstCase _ _ _ _ => inside
+    RDup _ _ _ _ => inside
+    RDrop _ _ _ => inside
+    RFree _ _ _ => inside
+    RReleaseReuse _ _ _ => inside
+    RReuseOffer _ _ _ _ _ => inside
+    RLoop _ _ _ _ _ => inside
+    RMemoize _ _ _ _ => inside
+    _ => Nothing
+  where
+    inside : Maybe (List Name)
+    inside = foldlM quiet acc (children e)
+
+||| Whether `value`, under the leading `RDup`/`RDrop`/`RFree`/`RReleaseReuse`
+||| wrappers `Compiler.RC2.Opts.Loop`'s `isInvariantExpr` also peels, is a
+||| single node that may be left out on a path that does not read it: one
+||| with no effect that cannot trap. `calm` says so of a call's callee. See
+||| doc/branch-sinking.md, "Deciding whether `value` is even a candidate".
+sinkEligible : (calm : Name -> Bool) -> RCExp -> Bool
+sinkEligible _ (ROp _ Nothing fn args _) = opCannotFail fn (toList args)
+sinkEligible _ (RCon _ _ _ _ _ Nothing) = True
+sinkEligible calm (RAppName _ Nothing g _) = calm g
+sinkEligible _ (RStructGet _ _ _ _) = True
+sinkEligible _ (RUnderApp _ _ _ _) = True
+sinkEligible _ (RDelay _ _ _ _) = True
+sinkEligible calm (RDup _ _ _ cont) = sinkEligible calm cont
+sinkEligible calm (RDrop _ _ cont) = sinkEligible calm cont
+sinkEligible calm (RFree _ _ cont) = sinkEligible calm cont
+sinkEligible calm (RReleaseReuse _ _ cont) = sinkEligible calm cont
+sinkEligible _ _ = False
 
 ------------------------------------------------------------------------
 -- The rewrite itself, per branch-node shape.
@@ -394,27 +399,30 @@ trySinkInto _ _ _ _ _ = Nothing
 ||| `Compiler.RC2.Opts.DualABI` already thread for the analogous reason.
 ||| Seeded empty (see `applySink` below), extended at every `RLet`
 ||| (its own declared `Rep`) and `RLoop` (its own `loopParams`).
-export
-applySinkExp : SortedMap LocalId Rep -> RCExp -> RCExp
-applySinkExp reps (RLet fc var rep value body) =
-    let value' = applySinkExp reps value
+applySinkExp : (calm : Name -> Bool) -> SortedMap LocalId Rep -> RCExp -> RCExp
+applySinkExp calm reps (RLet fc var rep value body) =
+    let value' = applySinkExp calm reps value
         reps' = insert var rep reps
-        body' = applySinkExp reps' body
-    in if sinkEligible value'
+        body' = applySinkExp calm reps' body
+    in if sinkEligible calm value'
           then case trySinkInto reps' var rep value' body' of
-                    Just sunk => applySinkExp reps sunk
+                    Just sunk => applySinkExp calm reps sunk
                     Nothing => RLet fc var rep value' body'
           else RLet fc var rep value' body'
-applySinkExp reps (RLoop {sameLen} fc loopParams initial prologueDrop body) =
-    RLoop fc loopParams initial prologueDrop (applySinkExp (foldl (\m, (i, r) => insert i r m) reps loopParams) body)
-applySinkExp reps e = mapChildren (applySinkExp reps) e
+applySinkExp calm reps (RLoop {sameLen} fc loopParams initial prologueDrop body) =
+    RLoop fc loopParams initial prologueDrop (applySinkExp calm (foldl (\m, (i, r) => insert i r m) reps loopParams) body)
+applySinkExp calm reps e = mapChildren (applySinkExp calm reps) e
 
-||| Apply branch-local sinking to one top-level definition. Every
+||| Apply branch-local sinking to every definition of the program. Every
 ||| top-level argument is genuinely `RBoxed`, exactly `localRepIn`'s
 ||| own default for a missing id -- nothing to seed in `reps`.
 export
-applySink : RCDef -> RCDef
-applySink (MkRCFun args retRep isWorker body) = MkRCFun args retRep isWorker (applySinkExp empty body)
-applySink (MkRCError body) = MkRCError (applySinkExp empty body)
-applySink d@(MkRCCon _ _ _) = d
-applySink d@(MkRCForeign _ _ _) = d
+applySink : List (Name, RCDef) -> List (Name, RCDef)
+applySink defs =
+    let defOf : SortedMap Name RCDef := fromList defs
+        calm : Name -> Bool := \g => reachOnly quiet defOf [g]
+        sink : RCExp -> RCExp := applySinkExp calm empty
+    in map (\(n, d) => (n, case d of
+                                MkRCFun args retRep isWorker body => MkRCFun args retRep isWorker (sink body)
+                                MkRCError body => MkRCError (sink body)
+                                _ => d)) defs
