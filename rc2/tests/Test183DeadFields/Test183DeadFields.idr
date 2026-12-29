@@ -50,6 +50,35 @@ countCaf (S k) = case countCaf k of (a, b) => (a + 1, b)
 cafFirst : Nat -> Int
 cafFirst n = case countCaf n of (a, _) => a
 
+-- Both implementations display as Main.split. Both callers read only the first field.
+data Two = MkTwo Integer Integer | None
+
+interface Split a where
+  split : Integer -> a -> Two
+
+data A = MkA Integer
+data B = MkB Integer
+
+Split A where
+  split 0 (MkA x) = MkTwo (x + 1) (x * 7)
+  split n (MkA x) = if x == 0 then None else split (n - 1) (MkA (x - 1))
+
+Split B where
+  split 0 (MkB x) = MkTwo (x + 1000) (x * 9)
+  split n (MkB x) = if x == 0 then None else split (n - 1) (MkB (x - 2))
+
+%noinline
+splitA : Integer -> Integer
+splitA n = case split 3 (MkA n) of
+                MkTwo f _ => f
+                None => 0
+
+%noinline
+splitB : Integer -> Integer
+splitB n = case split 3 (MkB n) of
+                MkTwo f _ => f
+                None => 0
+
 main : IO ()
 main = do
   printLn (map (\k => within k 50) [0, 49, 50, 51, 100])
@@ -57,3 +86,5 @@ main = do
   printLn (total' [1 .. 1000])
   printLn (firstOnly 20)
   printLn (cafFirst 5)
+  printLn (map splitA [10, 20, 2])
+  printLn (map splitB [10, 20, 4])

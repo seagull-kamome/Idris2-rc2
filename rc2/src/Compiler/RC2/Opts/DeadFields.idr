@@ -10,6 +10,7 @@
 ||| Licensed under the BSD 3-Clause License.
 module Compiler.RC2.Opts.DeadFields
 
+import Compiler.RC2.RCExp
 import Compiler.RC2.Util
 import Compiler.RC2.WorkerName
 
@@ -150,8 +151,9 @@ callsOf g e =
         below = map (callsOf g) (subs e)
     in (fst here || any fst below, snd here || any snd below)
 
+||| By names that tell definitions apart: two methods of one interface are displayed alike.
 keyOf : Name -> Reads -> String
-keyOf f rs = show f ++ "|" ++ show (sort (map (\(n, bs) => (show n, bs)) rs))
+keyOf f rs = dumpName f ++ "|" ++ show (sort (map (\(n, bs) => (dumpName n, bs)) rs))
 
 mutual
   ||| `e` with each call whose result is taken apart at once by a `case` that leaves fields unread

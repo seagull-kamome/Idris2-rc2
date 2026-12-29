@@ -20,7 +20,8 @@ if ! ( cd "$tests" && "$rc2" --cg rc2 --directive dumpnamed --directive listfuse
     fail "listfuse build failed, see $on.log"
     exit 0
 fi
-for w in Main.sumSq_ Main.pairs_ Main.weigh_ Main.evens_ Main.odds_ Data.List.intersperse_ Data.List.mergeReplicate_ "{rc2_zipWith:0}_m" "{rc2_zipWith:0}_f"; do
+for w in Main.sumSq_ Main.pairs_ Main.weigh_ Main.evens_ Main.odds_ \
+         Main.walk_Walk_A_m Main.walk_Walk_B_m Data.List.intersperse_ Data.List.mergeReplicate_ "{rc2_zipWith:0}_m" "{rc2_zipWith:0}_f"; do
     if grep -qF "rc2_thru_${w}" "$on.named"; then pass "listfuse: $w is fed by a chain"; else fail "listfuse: no copy of $w in $on.named"; fi
 done
 if grep -q "rc2_thru_Main.twiceRest" "$on.named"; then
