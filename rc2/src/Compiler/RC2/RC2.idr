@@ -449,7 +449,12 @@ toRCDefs strict0 directives incremental roots thunks preFolded = do
            let declaredParams := maybe SortedMap.empty (\s => (the Strict s).params) strictML
            let nullParams := if stageOff NoNullParams directives then SortedMap.empty
                                 else nullParamTableFor declaredParams roots sunk
-           withNative <- logTime 3 "rc2: DualABI (workers)" $ applyDualABI strictML (not (stageOff NoBoolRet directives)) nullParams sunk
+           -- doc/dual-abi.md, "Bool return": a function may return a local that
+           -- each arm of a branch gives a native value. The rewrite below makes
+           -- such a local native, but the workers are planned before it.
+           typed <- unlessOff [NoBoolRet] directives sunk $
+               logTime 3 "rc2: DualABI (typed branches)" $ pure $ applyCallSiteRewrite False empty sunk
+           withNative <- logTime 3 "rc2: DualABI (workers)" $ applyDualABI strictML (not (stageOff NoBoolRet directives)) nullParams typed
            -- doc/struct-return.md
            withWorkers <- unlessOff [NoStructReturn] directives withNative $
                logTime 3 "rc2: DualABI (struct return)" $ applyStructReturn (not (stageOff NoMutualStruct directives)) withNative
