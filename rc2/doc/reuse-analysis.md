@@ -432,7 +432,7 @@ the same name -- 332 of them with one history:
    `con` bottom-up. The outer offer, on the parameter's `Right` cell,
    then found nothing to claim and was resolved with an up-front
    `releaseReuse` (`resolveAlt`'s dead-offer branch).
-2. `DualABI`'s struct return (`structRC`, `doc/struct-return.md`) later
+2. `DualABI`'s struct return (`structBody`, `doc/struct-return.md`) later
    turned that call into `callRep ... -> Ret1` and the inner offer, whose
    scrutinee is now a `Ret` struct with no cell, into a plain `drop` of
    its `dropOnUnique` list; it also cleared the `con`'s `reuse=` and
@@ -452,10 +452,10 @@ of the enclosing alt -- it runs the ordinary `tryConsume` (same `nested`
 flag) on `inner`. If some path claims, the result replaces the up-front
 release; otherwise the offer is left alone. Offers whose release is not
 the first node of the offer's body, or whose scrutinee is a struct (those
-offers are gone after `structRC`), are not touched.
+offers are gone after `structBody`), are not touched.
 
-Why a re-run rather than letting `structRC` hand the claim to the outer
-offer. `structRC` sees one alt at a time and cannot know whether an outer
+Why a re-run rather than letting `structBody` hand the claim to the outer
+offer. `structBody` sees one alt at a time and cannot know whether an outer
 offer exists, what its shell is, or whether another offer wants the same
 `con`; it would also have to un-release a node outside its alt. The
 re-run reuses `tryConsume` unchanged, so the "exactly once per path"

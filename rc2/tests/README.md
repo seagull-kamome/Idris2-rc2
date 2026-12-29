@@ -122,6 +122,7 @@ program's generated C.
 | `Test187StrictNative` | under `strictnative`, a value whose type depends on another argument stays boxed when one branch only passes it on, behind a newtype, and as a pointer or a String (`doc/native-type-inference.md`'s "The strict mode") | refc |
 | `Test188DependentEveryPath` | in the default build, a value whose type depends on another value stays boxed and reference-counted when one branch only passes it on, when it is a lambda's argument, and when one branch reads it with a constant `case` or a primitive op and another duplicates it (`doc/native-type-inference.md`'s "The default: a use on every path") | refc, valgrind |
 | `Test90StructReturn` | small constructors returned by value (`doc/struct-return.md`) | refc valgrind check.sh |
+| `Test218StructReturnAnywhere` | return a struct across a branch or let and keep stored values boxed (`doc/struct-return.md`) | refc valgrind check.sh |
 
 ## Loops and deep recursion
 

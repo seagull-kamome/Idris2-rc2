@@ -270,7 +270,8 @@ takes the unique path of every reuse construct statically:
 
 | on the cell `v` | becomes, for a struct `v` |
 |---|---|
-| `drop [v]` | `drop [f0, f1, ...]`: the struct's own references to its Boxed fields |
+| `drop [v]` in an alt of a `case` on `v`, the constructor known | `drop [f0, f1, ...]`: the struct's own references to its Boxed fields |
+| `drop [v]` elsewhere, the constructor not known | a `case` on `v` over the plan's constructors, each alt dropping its Boxed fields; nothing at all when every field is native |
 | `free v` | nothing (no shell to free) |
 | `reuseOffer v dupOnShared= ds dropOnUnique= us` | `drop us`; the fields keep the struct's references |
 | `releaseReuse v` | nothing |
@@ -278,7 +279,9 @@ takes the unique path of every reuse construct statically:
 
 Every field needs a local for that `drop`, even one the alt never reads.
 DualABI runs before `DeadVars` blanks dead fields to `0`, so each still
-has one; an alt with a `0` field is left as a cell. A `dup f; ...; drop
+has one; an alt with a `0` field is left as a cell. The `case` that a
+`drop` of the cell becomes makes its own fresh locals for the fields it
+drops, from the plan's shape of each constructor. A `dup f; ...; drop
 [f]` pair that results on the same field is left for DupMerge's
 existing cancellation to remove.
 
@@ -366,11 +369,17 @@ longer allocate a closure each.
      `workerTable` looks for, so its callers box their arguments again.
      Step 3 closed this gap.
 3. **Cased call sites.** Rewrite use-1 sites with the RC table above.
-   Done as `structSites`, run on every body before `packTails`. A site
-   is left alone when the struct would be read any other way, when the
-   `case` has a default that mentions it, or when an alt has more fields
-   than `maxRetFields` (8, see "Wider constructors"). An alt with more
-   fields than this callee's struct is wide, up to 8, is no reason: it is left
+   Done as `structSites`, run on every body before `packTails`. A site is
+   rewritten when its body `standsFor` the struct: it only takes the result
+   apart by `case` or gives it up, wherever that is -- the `case` need not
+   follow the call, nor be the next expression after it (2026-12-27,
+   "Calls whose case is not the next expression" below). A site is left
+   alone when the struct is read any other way, when the `case` has a
+   default that mentions it, or when an alt has no known tag, more fields
+   than `maxRetFields` (8, see "Wider constructors") or a field blanked to
+   `0`. A `drop` of the cell whose constructor is not known becomes a
+   `case` that drops the fields ("RC at a struct scrutinee"). An alt with
+   more fields than this callee's struct is wide, up to 8, is no reason: it is left
    out of the rewritten `case` (`fitsStruct`, "Bug found: a narrowed worker
    under a wider case"). It also closes
    step 2's gap: a call to a worker with native parameters whose result
@@ -565,6 +574,16 @@ struct is held in a C local across it. On `rc2-norepl` the struct workers go fro
 `let .. : RetN` from 10,833 to 10,852: few sites had a `let` there.
 
 `Test166StructReturnLet`: `keep` computes a value between `step` and the `case`; its worker receives the struct.
+
+Since 2026-12-27 the `case` need not be the next expression at all, or
+even the first thing the body does with the result: `standsFor` accepts
+every body that only takes the result apart by `case` or gives it up,
+wherever that is, and `structBody` rewrites it. A `case` inside a branch
+of the body qualifies; so does a `drop` of the cell whose constructor is
+not known -- it becomes a `case` that drops the fields. The `caseOn` walk
+above is subsumed: a `dup`, a `drop` and a `let` that does not read the
+result are just bodies that take the result apart. `Test166StructReturnLet`
+still passes; its worker receives the struct.
 
 ## Eight fields (2026-11-04)
 

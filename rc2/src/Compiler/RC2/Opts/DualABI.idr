@@ -1285,44 +1285,6 @@ materialize w argReps rep postDrop args shapes = do
 ------------------------------------------------------------------------
 -- Struct return: call sites (doc/struct-return.md, step 3).
 
-||| An alt body with every RC operation on the struct `v` translated
-||| (doc/struct-return.md's "RC at a struct scrutinee"), `fld` being the
-||| alt's own Boxed fields: the struct owns them, and there is no cell to release
-||| or reuse. `Nothing` when `v` is read any other way.
-structRC : LocalId -> List LocalId -> RCExp -> Maybe RCExp
-structRC v fld (RDrop fc vs k) =
-    let vs' = if v `elem` vs then filter (/= v) vs ++ fld else vs
-    in (\k' => if null vs' then k' else RDrop fc vs' k') <$> structRC v fld k
-structRC v fld (RFree fc x k) =
-    if x == v then structRC v fld k else RFree fc x <$> structRC v fld k
-structRC v fld (RReleaseReuse fc x k) =
-    if x == v then structRC v fld k else RReleaseReuse fc x <$> structRC v fld k
-structRC v fld (RReuseOffer fc sc ds us k) =
-    if sc == v
-       then (\k' => if null us then k' else RDrop fc us k') <$> structRC v fld k
-       else RReuseOffer fc sc ds us <$> structRC v fld k
-structRC v _ e@(RCon fc n ci tag args reuseFrom) =
-    if RCLoc v `elem` args then Nothing
-    else Just (RCon fc n ci tag args (if reuseFrom == Just (RCLoc v) then Nothing else reuseFrom))
-structRC v fld e =
-    if RCLoc v `elem` directReads e then Nothing else traverseChildren (structRC v fld) e
-
-||| `body` down to the `case` on `v` it starts with, through RC wrappers
-||| that don't touch `v`: the wrappers as a rebuild function, and the case.
-caseOn : LocalId -> RCExp -> Maybe (RCExp -> RCExp, FC, List RConAlt, Maybe RCExp)
-caseOn v (RDup fc x n k) =
-    if x == v then Nothing
-    else map (\(w, c) => (RDup fc x n . w, c)) (caseOn v k)
-caseOn v (RDrop fc vs k) =
-    if v `elem` vs then Nothing
-    else map (\(w, c) => (RDrop fc vs . w, c)) (caseOn v k)
-caseOn v (RLet fc y rep value k) =
-    if contains (RCLoc v) (mentionedLocals value) then Nothing
-    else map (\(w, c) => (RLet fc y rep value . w, c)) (caseOn v k)
-caseOn v (RConCase fc (RCLoc s) alts mDef) =
-    if s == v then Just (id, fc, alts, mDef) else Nothing
-caseOn _ _ = Nothing
-
 ||| The same value with its final call to a struct-returning function `g`
 ||| sent to `g`'s struct worker instead; `Nothing` when it ends in
 ||| anything else.
@@ -1336,20 +1298,6 @@ retargetCall ws reps (RAppName fc Nothing g args) = do
     call <- repCall fc w argReps r (postDropFor reps argReps args) args
     pure (g, r, call)
 retargetCall _ _ _ = Nothing
-
-||| One alt, rewritten for a struct scrutinee: a known tag and at most
-||| `maxRetFields` fields, as every constructor a struct worker returns
-||| has. The struct owns each Boxed field; one that `fieldType` says it carries
-||| natively owns nothing: every ownership operation on it is gone
-||| (`stripOwnershipWith True`), and a Boxed use of it is boxed afresh at
-||| that point by Emit, which is what the removed `dup` paid for. A field
-||| blanked to `0` has no local left to drop, so that alt is not rewritten.
-structAlt : (Int -> Nat -> Maybe PrimType) -> LocalId -> RConAlt -> Maybe RConAlt
-structAlt fieldType v (MkRConAlt n ci (Just tag) as b) =
-    if length as > maxRetFields || elem deadId as then Nothing
-    else let (natives, boxed) = partition (\kf => isJust (fieldType tag (fst kf))) (withIndex as)
-         in MkRConAlt n ci (Just tag) as . (\b' => stripOwnershipWith True (SortedSet.fromList (map snd natives)) b') <$> structRC v (map snd boxed) b
-structAlt _ _ _ = Nothing
 
 ||| Whether the struct `rep` is wide enough for an alt's fields. A worker is as wide as the widest constructor
 ||| it returns (and the workers it tail-calls: `retLayouts`), so an alt with more fields can never match
@@ -1380,25 +1328,106 @@ finalCallee (RDrop _ _ k) = finalCallee k
 finalCallee (RAppName _ Nothing g _) = Just g
 finalCallee _ = Nothing
 
-||| The `case` on `x` that `body` starts with, as `structSites` rewrites it
-||| for a struct bound to `x`: its default arm does not read `x`, and every
-||| alt can be rewritten (`structAlt`). The wrappers in front of it, the
-||| case's `FC`, the rewritten alts and the default.
-structCaseSite : (Int -> Nat -> Maybe PrimType) -> LocalId -> RCExp -> Maybe (RCExp -> RCExp, FC, List RConAlt, Maybe RCExp)
-structCaseSite fieldType x body = do
-    (wrap, cfc, alts, mDef) <- caseOn x body
-    guard (not (maybe False (\d => contains (RCLoc x) (mentionedLocals d)) mDef))
-    alts' <- traverse (structAlt fieldType x) alts
-    pure (wrap, cfc, alts', mDef)
+||| Whether `e` only takes `v` apart by `case` or gives it up, wherever that
+||| is, so that a struct can stand for its cell: the struct owns its Boxed
+||| fields until the place where the cell's reference went.
+|||
+||| In an alt of a `case` on `v` the constructor is known, and there the cell's
+||| shell can be freed or reused, too. Such an alt needs a known tag and at most
+||| `maxRetFields` fields, as every constructor a struct worker returns has. A
+||| field blanked to `0` has no local left to drop.
+standsFor : LocalId -> RCExp -> Bool
+standsFor v body = cases body && go False body
+  where
+    onIt : RCExp -> Bool
+    onIt (RConCase _ (RCLoc s) _ _) = s == v
+    onIt _ = False
+
+    cases : RCExp -> Bool
+    cases e = onIt e || any cases (children e)
+
+    go : (known : Bool) -> RCExp -> Bool
+    go known (RFree _ x k) = (known || x /= v) && go known k
+    go known (RReleaseReuse _ x k) = (known || x /= v) && go known k
+    go known (RReuseOffer _ sc _ _ k) = (known || sc /= v) && go known k
+    go known e@(RConCase _ _ alts mDef) =
+        if onIt e
+           then all (\(MkRConAlt _ _ tag as b) => isJust tag && length as <= maxRetFields && not (elem deadId as) && go True b) alts
+                && maybe True (go known) mDef
+           else all (go known) (children e)
+    go known e = not (RCLoc v `elem` directReads e) && all (go known) (children e)
+
+||| `body`, for which `standsFor` holds, with `v` bound to a struct of Rep `rep`
+||| that is one of `shapes` (doc/struct-return.md's "RC at a struct scrutinee").
+||| The struct owns each Boxed field. One that `rep` carries natively owns
+||| nothing: every ownership operation on it is gone (`stripOwnershipWith True`),
+||| and a Boxed use of it is boxed afresh at that point by Emit, which is what
+||| the removed `dup` paid for.
+|||
+||| Where the constructor is not known, a `drop` of the cell is a `case` that
+||| drops the fields.
+structBody : {auto vid : Ref VarId Int} -> SortedMap Int ConShape -> Rep -> LocalId -> RCExp -> Core RCExp
+structBody shapes rep v = go Nothing
+  where
+    native : Int -> Nat -> Bool
+    native tag k = isJust (retFieldOf rep tag k)
+
+    boxedOf : Maybe Int -> List LocalId -> (List LocalId, List LocalId)
+    boxedOf tag as =
+        let (natives, boxed) = partition (\(k, _) => maybe False (`native` k) tag) (zip [0 .. length as] as)
+        in (map snd natives, map snd boxed)
+
+    dropping : FC -> List LocalId -> RCExp -> RCExp
+    dropping _ [] k = k
+    dropping fc vs k = RDrop fc vs k
+
+    release : FC -> RCExp -> Core RCExp
+    release fc k = do
+        alts <- traverse alt (SortedMap.toList shapes)
+        case catMaybes alts of
+             [] => pure k
+             some => do
+                 unit <- freshVarId
+                 pure (RLet fc unit RBoxed (mkConCase fc (RCLoc v) some
+                                              (if length some == length alts then Nothing else Just (RErased fc))) k)
+      where
+        alt : (Int, ConShape) -> Core (Maybe RConAlt)
+        alt (tag, ShapeFields n ci count) = do
+            as <- traverse (const freshVarId) (replicate count ())
+            pure $ case snd (boxedOf (Just tag) as) of
+                [] => Nothing
+                boxed => Just (MkRConAlt n ci (Just tag) as (RDrop fc boxed (RErased fc)))
+        alt _ = pure Nothing
+
+    ||| `owned`: the Boxed fields, in an alt of a `case` on `v`.
+    go : (owned : Maybe (List LocalId)) -> RCExp -> Core RCExp
+    go owned (RDrop fc vs k) =
+        if v `elem` vs
+           then case owned of
+                     Just fields => dropping fc (filter (/= v) vs ++ fields) <$> go owned k
+                     Nothing => dropping fc (filter (/= v) vs) <$> (release fc !(go owned k))
+           else RDrop fc vs <$> go owned k
+    go owned (RFree fc x k) = (if x == v then id else RFree fc x) <$> go owned k
+    go owned (RReleaseReuse fc x k) = (if x == v then id else RReleaseReuse fc x) <$> go owned k
+    go owned (RReuseOffer fc sc ds us k) =
+        (if sc == v then dropping fc us else RReuseOffer fc sc ds us) <$> go owned k
+    go _ (RCon fc n ci tag args reuseFrom) =
+        pure (RCon fc n ci tag args (if reuseFrom == Just (RCLoc v) then Nothing else reuseFrom))
+    go owned e@(RConCase fc sc alts mDef) =
+        if sc == RCLoc v
+           then do alts' <- traverse (\(MkRConAlt n ci tag as b) => do
+                                let (natives, boxed) = boxedOf tag as
+                                b' <- go (Just boxed) b
+                                pure (MkRConAlt n ci tag as (stripOwnershipWith True (SortedSet.fromList natives) b'))) alts
+                   structCase rep fc sc alts' <$> traverseOpt (go owned) mDef
+           else traverseChildren @{Applicative.CORE} (go owned) e
+    go owned e = traverseChildren @{Applicative.CORE} (go owned) e
 
 ||| Every function called at a site `structSites` would rewrite: the
-||| result switched on at once, and used no other way.
+||| result only taken apart (`standsFor`).
 casedCallees : List Name -> RCExp -> List Name
 casedCallees acc e@(RLet _ x RBoxed value body) =
-    let here = do
-          g <- finalCallee value
-          _ <- structCaseSite (\_, _ => Nothing) x body
-          pure g
+    let here = finalCallee value >>= \g => toMaybe (standsFor x body) g
     in foldl casedCallees (maybe acc (:: acc) here) (children e)
 casedCallees acc e = foldl casedCallees acc (children e)
 
@@ -1455,12 +1484,9 @@ structSites ws plan reps (RLet fc x RBoxed value body) = do
     case retargetCall ws reps value' of
          Nothing => pure (RLet fc x RBoxed value' body')
          Just (g, rep, call) =>
-             let cased = do
-                   (wrap, cfc, alts', mDef) <- structCaseSite (retFieldOf rep) x body'
-                   pure (wrap (structCase rep cfc (RCLoc x) alts' mDef))
-             in case cased of
-                     Just body'' => pure (RLet fc x rep call body'')
-                     Nothing => case lookup g ws of
+             if standsFor x body'
+                then RLet fc x rep call <$> structBody (fromMaybe empty (lookup g plan)) rep x body'
+                else case lookup g ws of
                          Just (_, argReps, _) =>
                              if any isNative argReps
                                 then do

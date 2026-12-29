@@ -498,6 +498,8 @@ LEAK_SENSITIVE_TESTS+=" Test225KnownForces"
 
 is_in() { local x; for x in $2; do [ "$x" = "$1" ] && return 0; done; return 1; }
 
+LEAK_SENSITIVE_TESTS+=" Test218StructReturnAnywhere"
+
 ALL_TESTS="$(cd "$RC2_DIR/tests" && ls -d Test*/ 2>/dev/null | sed 's#/$##' | sort)"
 if [ "$SELECTING" -eq 1 ]; then
     selected=""
