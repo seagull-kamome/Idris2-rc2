@@ -44,16 +44,25 @@ replaceForce c thunk caps (RCmpCase fc op args pd t f) =
        else RCmpCase fc op args pd t <$> replaceForce c thunk caps f
 replaceForce _ _ _ _ = Nothing
 
-||| Folds every single-force local `delay` in `e`.
+||| The bindings a value starts with, and what they end in.
+bindings : RCExp -> (RCExp -> RCExp, RCExp)
+bindings (RLet fc v rep value body) = let (wrap, end) = bindings body in (RLet fc v rep value . wrap, end)
+bindings e = (id, e)
+
+||| Folds every single-force local `delay` in `e`, one at the end of a chain of
+||| bindings too: those run before the body either way, and every local has a
+||| number of its own.
 export
 foldSingleForce : RCExp -> RCExp
-foldSingleForce (RLet fc c rep d@(RDelay _ _ thunk caps) body) =
-    let body' = foldSingleForce body
-    in if countUsesR (RCLoc c) body' == 1
-          then case replaceForce c thunk caps body' of
-                    Just b => b
-                    Nothing => RLet fc c rep d body'
-          else RLet fc c rep d body'
+foldSingleForce (RLet fc c rep value body) =
+    let value' = foldSingleForce value
+        body' = foldSingleForce body
+    in case bindings value' of
+            (wrap, RDelay _ _ thunk caps) =>
+                if countUsesR (RCLoc c) body' == 1
+                   then maybe (RLet fc c rep value' body') wrap (replaceForce c thunk caps body')
+                   else RLet fc c rep value' body'
+            _ => RLet fc c rep value' body'
 foldSingleForce e = mapChildren foldSingleForce e
 
 export

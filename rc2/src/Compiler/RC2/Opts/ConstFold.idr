@@ -283,11 +283,14 @@ record Env where
   knownPartials : SortedMap LocalId (Name, Nat, List RCLocal)
   widened : SortedMap LocalId (PrimType, RCLocal)
   matched : SortedMap LocalId Matched
+  ||| Locals bound to a constructor or a closure built here: a value, not a
+  ||| `Lazy` cell, so a `force` of one is the local itself.
+  evaluated : SortedSet LocalId
 
 ||| `knownCons`: whether to fold known constructors at all, which costs
 ||| a `useInfo` walk up front.
 emptyEnv : (knownCons : Bool) -> RCExp -> Env
-emptyEnv knownCons body = MkEnv (if knownCons then Just (useInfo body) else Nothing) empty empty empty empty empty empty
+emptyEnv knownCons body = MkEnv (if knownCons then Just (useInfo body) else Nothing) empty empty empty empty empty empty empty
 
 insertConst : LocalId -> Subset RCLocal IsAnyConstLocal -> Env -> Env
 insertConst i c = { consts $= insert i c }
@@ -422,6 +425,16 @@ insertConArgs (i :: is) (v :: vs) env =
          Nothing  => insertConArgs is vs env
 insertConArgs _ _ env = env
 
+||| Whether a (resolved) local is known to hold a value rather than a `Lazy`
+||| cell. Constants of native type stay out: a `force` gives a Boxed value.
+isEvaluated : Env -> RCLocal -> Bool
+isEvaluated env (RCLoc i) = contains i env.evaluated
+isEvaluated _ (RCConstCon {}) = True
+isEvaluated _ (RCConstPartial {}) = True
+isEvaluated _ (RCEmptyCon {}) = True
+isEvaluated _ RCNull = True
+isEvaluated _ _ = False
+
 -- `foldConst` is self-recursive only (never mutually recursive with a
 -- sibling function) -- its two small per-alt helpers are each called
 -- from exactly one of its own case clauses, so they live as `where`
@@ -485,6 +498,12 @@ foldConst caf env (RLet fc var rep value body) =
                               then RLet fc var rep value' body'
                               else body'
                    else RLet fc var rep value' (foldConst caf env body)
+            -- Another name for the same value, such as a folded `force` leaves.
+            -- A native local's box is made once here, so that one keeps its name.
+            RV _ (RCLoc j) =>
+                if isBoxed rep && (contains j env.evaluated || maybe False (not . contains j . natives) env.uses)
+                   then foldConst caf ({ aliases $= insert var (RCLoc j) } env) body
+                   else RLet fc var rep value' (foldConst caf env body)
             RErased _ => foldNull var (Element RCErased ItIsErased2)
             RV _ RCErased => foldNull var (Element RCErased ItIsErased2)
             RV _ RCWorld => foldNull var (Element RCWorld ItIsWorld2)
@@ -506,9 +525,9 @@ foldConst caf env (RLet fc var rep value body) =
             _ => case splitLetChain value' of
                       (wrap, con@(RCon _ n _ tag args Nothing)) =>
                           if maybe True (\u => contains (RCLoc var) u.escaping) env.uses
-                             then RLet fc var rep value' (foldConst caf env body)
+                             then RLet fc var rep value' (foldConst caf (isValue env) body)
                              else let boxPos = singleNative args
-                                      body' = foldConst caf ({ knownCons $= insert var (MkKnownCon n tag args boxPos) } env) body
+                                      body' = foldConst caf ({ knownCons $= insert var (MkKnownCon n tag args boxPos) } (isValue env)) body
                                   in wrap $ if contains (RCLoc var) (ownedUsedIn (singleton (RCLoc var)) body')
                                                then RLet fc var rep (maybe con (\k => boxOf k args) boxPos) body'
                                                else body'
@@ -517,13 +536,20 @@ foldConst caf env (RLet fc var rep value body) =
                       -- the closure is never built.
                       (wrap, pa@(RUnderApp _ n missing args@(_ :: _))) =>
                           if maybe True (\u => contains (RCLoc var) u.escaping) env.uses
-                             then RLet fc var rep value' (foldConst caf env body)
-                             else let body' = foldConst caf ({ knownPartials $= insert var (n, missing, args) } env) body
+                             then RLet fc var rep value' (foldConst caf (isValue env) body)
+                             else let body' = foldConst caf ({ knownPartials $= insert var (n, missing, args) } (isValue env)) body
                                   in wrap $ if contains (RCLoc var) (ownedUsedIn (singleton (RCLoc var)) body')
                                                then RLet fc var rep pa body'
                                                else body'
                       _ => RLet fc var rep value' (foldConst caf env body)
   where
+    isValue : Env -> Env
+    isValue = { evaluated $= insert var }
+
+    isBoxed : Rep -> Bool
+    isBoxed RBoxed = True
+    isBoxed _ = False
+
     -- A value held as C `NULL` (an erased value, the world token, a
     -- nullary constructor): every reader takes the constant instead, and
     -- the `let` goes once none is left.
@@ -633,6 +659,10 @@ foldConst _ env (RExtPrim fc lazy p args postDrop) = RExtPrim fc lazy p (map (re
 foldConst _ env (RStructGet fc structVar sf postDrop) =
     RStructGet fc (resolveLocal env structVar) sf postDrop
 foldConst _ env (RDelay fc lr n caps) = RDelay fc lr n (map (resolveLocal env) caps)
+foldConst _ env (RForce fc lr v []) =
+    case resolveLocal env v of
+         RCConst c => if isJust (litRep c) || staticConst c then RPrimVal fc c else RForce fc lr (RCConst c) []
+         v' => if isEvaluated env v' then RV fc v' else RForce fc lr v' []
 foldConst _ env (RForce fc lr v postDrop) = RForce fc lr (resolveLocal env v) postDrop
 foldConst _ env (RStructSet fc structVar sf value postDrop) =
     RStructSet fc (resolveLocal env structVar) sf (resolveLocal env value) postDrop

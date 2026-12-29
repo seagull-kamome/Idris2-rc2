@@ -490,6 +490,8 @@ LEAK_SENSITIVE_TESTS="Test174OwnershipLeaks Test188DependentEveryPath Test13Nati
 # rc2/doc/fastpack-fix.md, regression test Test46FastPackUnconditional).
 declare -A KNOWN_LEAK_BYTES=( )
 
+LEAK_SENSITIVE_TESTS+=" Test225KnownForces"
+
 is_in() { local x; for x in $2; do [ "$x" = "$1" ] && return 0; done; return 1; }
 
 ALL_TESTS="$(cd "$RC2_DIR/tests" && ls -d Test*/ 2>/dev/null | sed 's#/$##' | sort)"
