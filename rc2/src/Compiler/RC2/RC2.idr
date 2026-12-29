@@ -55,6 +55,7 @@ import Compiler.RC2.Opts.ListDivert
 import Compiler.RC2.Opts.DeadFields
 import Compiler.RC2.Opts.Pending
 import Compiler.RC2.Opts.KnownPartial
+import Compiler.RC2.Opts.Powers
 import Compiler.RC2.Opts.PushApply
 import Compiler.RC2.Opts.FunDedup
 import Compiler.RC2.Opts.FwdAlias
@@ -248,6 +249,12 @@ raiseNamed : {auto c : Ref Ctxt Defs} -> List String -> Maybe NamedCExp -> List 
 raiseNamed disabled main defs =
     if stageOff NoArityRaise disabled then pure (main, defs)
     else logTime 2 "rc2: Arity raise" $ applyArityRaiseCExp main defs
+
+||| Functions that map over their own result at every step, in one walk, while `map` still has its name.
+powersNamed : {auto c : Ref Ctxt Defs} -> List String -> List (Name, FC, NamedDef) -> Core (List (Name, FC, NamedDef))
+powersNamed disabled defs =
+    if stageOff NoPowers disabled then pure defs
+    else logTime 2 "rc2: Powers of a function" $ applyPowers defs
 
 ||| rc2's inlining (`noinline` turns it off with the case-of-case
 ||| collapse), before lifting.
@@ -871,7 +878,8 @@ compileExprWhole c s _ outputDir tm outfile =
      -- rc2/doc/static-eval.md: CAFs and calls with constant arguments evaluated, before the
      -- inlining copies their values. Opt-in (`staticeval`), whole program only.
      (mainSe, namedSe) <- staticEvalStage "1" directiveList mainLz namedLz
-     (mainInl00, namedInl00) <- inlineNamed disabledStages (Just (SortedSet.fromList exportNames)) mainSe namedSe
+     namedPw <- powersNamed disabledStages namedSe
+     (mainInl00, namedInl00) <- inlineNamed disabledStages (Just (SortedSet.fromList exportNames)) mainSe namedPw
      -- Once more, for the calls the inlining gave constant arguments.
      (mainInl0, namedInl0) <- staticEvalStage "2" directiveList mainInl00 namedInl00
      -- Again after inlining, with `listfuse`: it passes a list to a loop through a `let`, which only
@@ -1166,7 +1174,8 @@ incCompile c s sourceFile = do
          coreDefs <- get Ctxt
          directiveList <- rc2Directives
          let disabledStages = nub (stageDirective NoDeadCode :: filter (`elem` directiveList) stageDirectiveNames)
-         (_, namedInl) <- inlineNamed disabledStages Nothing Nothing ndefs
+         namedPw <- powersNamed disabledStages ndefs
+         (_, namedInl) <- inlineNamed disabledStages Nothing Nothing namedPw
          exportNames <- traverse (\(n, _) => getFullName n) (exported cdata)
          roots <- moduleRoots exportNames (namedDefs cdata)
          (_, namedDead) <- if stageOff NoDeadArgs disabledStages
