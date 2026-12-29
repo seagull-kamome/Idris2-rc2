@@ -180,7 +180,7 @@ there the `case` goes and so does the constructor the caller builds only to pass
 `inBounds` is 23 after its own rewrite, over the `delegatingThreshold` of 20 (its `>=` and `<` were
 calls before), and has six callers, so Criterion B does not take it either.
 
-A call-free callee over its bound now enters the map with that bound (`Eligible.limit`), and each
+A call-free callee over its bound now enters the map with that bound (`WithConArgs`), and each
 call to it is judged where it is (`spliceKnown`). `knownConBody` follows the callee's leading
 `case`s on parameters whose argument is a constructor with a matching alternative, through the
 alternative taken, so both arguments of `within (MkCoord x y) (MkCoord w h)` count. The call is
@@ -208,6 +208,29 @@ compile time do not change. lambda-rogue's `PerfTest`, mean of five runs:
 | `generate level (depth 10)` | 1,781,988 ns | 1,715,140 ns | -3.8% |
 
 The rendering-only lines move within 1%. `Test206InlineConArg`.
+
+## Taking fields at a case
+
+In `Test221TakenFields`, `orderBy same cmp` builds a record containing
+its arguments and seven closures. A caller selecting `.cmp` needs
+neither the record nor any of those closures. A case that uses several
+methods can take the same shortcut.
+
+When the existing criteria leave a non-recursive function alone,
+`UnderCase` admits a direct constructor body whose fields are locals,
+literals, erased values or lambdas. The call must be saturated and have
+at least one argument. The literal guard below still applies. References,
+delays and calls in field positions are outside this rule. In particular
+it never copies a constant record with a shared lazy field.
+
+`conAlt` selects the matching arm. `withBindings` evaluates each
+non-atomic argument once in call order, even when the arm ignores it.
+Only fields read by the arm are copied, in a separate scope from that
+arm's binders. A selected lambda is bound once even if used twice.
+The selected fields together may cost up to 60 `treeSize` nodes,
+including lambda bodies. A larger selection leaves the call intact.
+This is a direct case on a call. It does not chase a let-bound record
+or follow chains of builders.
 
 ## The `allLiteralArgs` guard
 

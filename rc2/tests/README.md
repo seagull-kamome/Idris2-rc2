@@ -176,6 +176,7 @@ program's generated C.
 | `Test115ConstFoldClosure/ConstFoldClosure` | folding of closures, CAFs and case scrutinees | refc valgrind |
 | `Test115ConstFoldClosure/ConstFoldClosureCallthrough` | dispatch through a folded interface dictionary | refc valgrind |
 | `Test88KnownConFold` | a constructor built and only matched in one function is never built | refc valgrind check.sh |
+| `Test221TakenFields` | Read fields of an `orderBy` call directly. Check argument order and shared lazy fields against saved output. Compare the dump and output with `noinline`. | valgrind check.sh |
 | `Test87SpecConstCon` | specialization on a constant dictionary argument | refc valgrind check.sh |
 | `Test87SpecConstCon/ConstConForwarding` | the same specialization carried through pure forwarders (also a recursive one); a dictionary that is also stored stays generic | refc valgrind check.sh |
 | `Test106TransitiveSpec` | closure specialization along a chain of forwarding calls | refc valgrind check.sh |

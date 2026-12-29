@@ -496,6 +496,10 @@ declare -A KNOWN_LEAK_BYTES=( )
 
 LEAK_SENSITIVE_TESTS+=" Test225KnownForces"
 
+# rc2 shares the top-level record and forces its Delay once. RefC forces it four times.
+NO_REFC_DIFF_TESTS+=" Test221TakenFields"
+LEAK_SENSITIVE_TESTS+=" Test221TakenFields"
+
 is_in() { local x; for x in $2; do [ "$x" = "$1" ] && return 0; done; return 1; }
 
 ALL_TESTS="$(cd "$RC2_DIR/tests" && ls -d Test*/ 2>/dev/null | sed 's#/$##' | sort)"
