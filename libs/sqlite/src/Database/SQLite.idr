@@ -18,7 +18,7 @@ module Database.SQLite
 
 import public Database.SQLite.Convert
 import public Database.SQLite.Handle
-import Database.SQLite.Raw
+import Database.SQLite.Handle.Raw
 import public Database.SQLite.Types
 
 %default total
@@ -49,7 +49,7 @@ public export
 defaultOpenOptions : OpenOptions
 defaultOpenOptions = MkOpenOptions ReadWriteCreate 5000
 
--- SQLITE_OPEN_NOMUTEX: the lock of `Database.SQLite.Raw` does its work.
+-- SQLITE_OPEN_NOMUTEX: the lock of `Database.SQLite.Handle.Raw` does its work.
 openFlags : OpenMode -> Int32
 openFlags ReadOnly = 0x8001
 openFlags ReadWrite = 0x8002
@@ -97,52 +97,43 @@ sqliteVersion = liftIO versionRaw
 ||| statement.
 export
 prepare : HasIO io => Database -> (sql : String) -> io (Either SQLiteError Statement)
-prepare db sql = liftIO (prepareRaw True db sql)
+prepare db sql = liftIO (locked db (\session => prepareRaw True session sql))
 
--- Bind the parameters, run the steps and leave the statement ready for the next run,
--- whatever happened.
-running : Statement -> Params -> (Ptr Connection -> GCPtr RawStatement -> IO (Either SQLiteError a))
-       -> IO (Either SQLiteError a)
-running (MkStatement db st) ps act = locked db $ \conn => do
-  False <- busy st
-    | True => pure (Left (UsageError "the statement is used while its rows are being read"))
-  r <- do Right () <- bindParams conn st ps
-            | Left e => pure (Left e)
-          act conn st
-  reset st
-  pure r
+-- Run the statement with these parameters.
+%inline
+runWith : Statement -> Params -> ({0 s : Type} -> Running s -> IO (Either SQLiteError a)) -> IO (Either SQLiteError a)
+runWith stmt ps act = running stmt $ \st => do
+  Right () <- bindParams st ps
+    | Left e => pure (Left e)
+  act st
 
 ||| Run a prepared statement; the rows it gives, if any, are dropped.
 export covering
 executePrepared : HasIO io => Statement -> Params -> io (Either SQLiteError ())
-executePrepared stmt ps = liftIO (running stmt ps go)
+executePrepared stmt ps = liftIO (runWith stmt ps go)
   where
     covering
-    go : Ptr Connection -> GCPtr RawStatement -> IO (Either SQLiteError ())
-    go conn st = do
-      Right Row <- step conn st
-        | Right Done => pure (Right ())
+    go : {0 s : Type} -> Running s -> IO (Either SQLiteError ())
+    go st = do
+      Right (Just ()) <- nextRow st (\_ => pure (Right ()))
+        | Right Nothing => pure (Right ())
         | Left e => pure (Left e)
-      go conn st
+      go st
 
 ||| Run a prepared statement and go over its rows, one at a time. The database is
 ||| locked for other threads until the last row.
 export covering
 foldPrepared : FromRow a => Statement -> Params -> (acc -> a -> IO acc) -> acc -> IO (Either SQLiteError acc)
-foldPrepared stmt ps f z = running stmt ps $ \conn, st => do
-    count <- columnCount st
-    go conn st count z
+foldPrepared stmt ps f z = runWith stmt ps (\st => go st z)
   where
     covering
-    go : Ptr Connection -> GCPtr RawStatement -> Int32 -> acc -> IO (Either SQLiteError acc)
-    go conn st count acc = do
-      Right Row <- step conn st
-        | Right Done => pure (Right acc)
-        | Left e => pure (Left e)
-      Right row <- parseRow st count
+    go : {0 s : Type} -> Running s -> acc -> IO (Either SQLiteError acc)
+    go st acc = do
+      Right (Just row) <- nextRow st parseRow
+        | Right Nothing => pure (Right acc)
         | Left e => pure (Left e)
       next <- f acc row
-      go conn st count next
+      go st next
 
 ||| Run a prepared statement and give all its rows.
 export covering
@@ -154,8 +145,8 @@ queryPrepared stmt ps =
 -- SQL
 
 prepared : Database -> String -> (Statement -> IO (Either SQLiteError a)) -> IO (Either SQLiteError a)
-prepared db sql act = locked db $ \_ => do
-  Right stmt <- prepareRaw False db sql
+prepared db sql act = locked db $ \session => do
+  Right stmt <- prepareRaw False session sql
     | Left e => pure (Left e)
   act stmt
 
@@ -172,12 +163,7 @@ query db sql ps = liftIO (prepared db sql (\st => queryPrepared st ps))
 ||| Run one statement and give its first row, if it has any.
 export covering
 queryFirst : HasIO io => FromRow a => Database -> (sql : String) -> Params -> io (Either SQLiteError (Maybe a))
-queryFirst db sql ps = liftIO $ prepared db sql $ \stmt => running stmt ps $ \conn, st => do
-  Right Row <- step conn st
-    | Right Done => pure (Right Nothing)
-    | Left e => pure (Left e)
-  count <- columnCount st
-  map Just <$> parseRow st count
+queryFirst db sql ps = liftIO (prepared db sql (\stmt => runWith stmt ps (\st => nextRow st parseRow)))
 
 ||| Run one statement and go over its rows, one at a time, without keeping them.
 ||| The database is locked for other threads until the last row.
@@ -202,17 +188,17 @@ executeMany db sql pss = liftIO (prepared db sql (\st => go st pss))
 ||| Run a script: any number of statements, no parameters.
 export
 executeScript : HasIO io => Database -> (sql : String) -> io (Either SQLiteError ())
-executeScript db sql = liftIO (locked db (\conn => execRaw conn sql))
+executeScript db sql = liftIO (locked db (\session => execRaw session sql))
 
 ||| The rowid of the last row that this connection inserted.
 export
 lastInsertRowId : HasIO io => Database -> io (Either SQLiteError Int64)
-lastInsertRowId db = liftIO (locked db (map Right . lastInsertRowIdRaw))
+lastInsertRowId db = liftIO (locked db (\session => Right <$> lastInsertRowIdRaw session))
 
 ||| How many rows the last INSERT, UPDATE or DELETE of this connection changed.
 export
 changes : HasIO io => Database -> io (Either SQLiteError Nat)
-changes db = liftIO (locked db (map (Right . cast) . changesRaw))
+changes db = liftIO (locked db (\session => Right . cast <$> changesRaw session))
 
 -------------------------------------------------------------------------------
 -- Transactions
@@ -231,7 +217,7 @@ begin Exclusive = "BEGIN EXCLUSIVE"
 export
 transactionWith : (SQLiteError -> e) -> TransactionMode -> Database -> IO (Either e a) -> IO (Either e a)
 transactionWith wrap mode db act = withLock db $ do
-    Right outermost <- locked db (map Right . autocommit)
+    Right outermost <- locked db (\session => Right <$> autocommit session)
       | Left e => pure (Left (wrap e))
     if outermost then run (begin mode) "COMMIT" "ROLLBACK"
        else run "SAVEPOINT idris2rc2" "RELEASE idris2rc2" "ROLLBACK TO idris2rc2; RELEASE idris2rc2"

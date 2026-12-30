@@ -7,9 +7,9 @@ sourcedir  = "src"
 modules    = Database.SQLite,
              Database.SQLite.Convert,
              Database.SQLite.Handle,
-             Database.SQLite.Raw,
+             Database.SQLite.Handle.Raw,
              Database.SQLite.Types
 
 -- No C shim, so no build hooks: every C call is a `CExpr:` declaration in
--- Database.SQLite.Raw. A program that uses the package needs `sqlite3.h` and
+-- Database.SQLite.Handle.Raw. A program that uses the package needs `sqlite3.h` and
 -- `libsqlite3` when it is compiled. See `doc/sqlite.md`.

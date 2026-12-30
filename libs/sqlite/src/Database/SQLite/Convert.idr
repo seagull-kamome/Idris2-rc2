@@ -9,9 +9,9 @@ module Database.SQLite.Convert
 
 import Data.Buffer
 import Data.List
+import Data.So
 
-import Database.SQLite.Handle
-import Database.SQLite.Raw
+import Database.SQLite.Handle.Raw
 import Database.SQLite.Types
 
 %default total
@@ -147,8 +147,8 @@ namespace Params
 ||| Give the parameters of the statement their values. Every parameter has to get
 ||| one: SQLite takes NULL for the others without a word.
 export
-bindParams : Ptr Connection -> GCPtr RawStatement -> Params -> IO (Either SQLiteError ())
-bindParams conn st ps = do
+bindParams : Running s -> Params -> IO (Either SQLiteError ())
+bindParams st ps = do
     count <- parameterCount st
     case ps of
       Positional xs =>
@@ -165,7 +165,7 @@ bindParams conn st ps = do
 
     bind1 : Nat -> Either String SQLValue -> IO (Either SQLiteError ())
     bind1 i (Left why) = pure (Left (ParameterError i why))
-    bind1 i (Right v) = bindValue conn st (cast i) v
+    bind1 i (Right v) = bindValue st (cast i) v
 
     go : Nat -> List (Either String SQLValue) -> IO (Either SQLiteError ())
     go _ [] = pure (Right ())
@@ -287,60 +287,55 @@ FromSQL a => FromSQL (Maybe a) where
 export
 record RowParser a where
   constructor MkRowParser
-  run : GCPtr RawStatement -> (count, at : Int32) -> IO (Either SQLiteError (Int32, a))
+  run : {0 r : Type} -> CurrentRow r -> (at : Int32) -> IO (Either SQLiteError (Int32, a))
 
 export
 Functor RowParser where
-  map f (MkRowParser run) = MkRowParser $ \st, count, at => do
-    Right (next, x) <- run st count at
+  map f p = MkRowParser $ \row, at => do
+    Right (next, x) <- p.run row at
       | Left e => pure (Left e)
     pure (Right (next, f x))
 
 export
 Applicative RowParser where
-  pure x = MkRowParser $ \_, _, at => pure (Right (at, x))
-  MkRowParser runF <*> MkRowParser runX = MkRowParser $ \st, count, at => do
-    Right (next, f) <- runF st count at
+  pure x = MkRowParser $ \_, at => pure (Right (at, x))
+  pf <*> px = MkRowParser $ \row, at => do
+    Right (next, f) <- pf.run row at
       | Left e => pure (Left e)
-    Right (end, x) <- runX st count next
+    Right (end, x) <- px.run row next
       | Left e => pure (Left e)
     pure (Right (end, f x))
 
 export
 Monad RowParser where
-  MkRowParser run >>= f = MkRowParser $ \st, count, at => do
-    Right (next, x) <- run st count at
+  p >>= f = MkRowParser $ \row, at => do
+    Right (next, x) <- p.run row at
       | Left e => pure (Left e)
-    let MkRowParser rest = f x
-    rest st count next
+    (f x).run row next
 
 ||| The next column.
 export
 column : FromSQL a => RowParser a
-column = MkRowParser $ \st, count, at =>
-  if at >= count
-     then pure (Left (UsageError ("columns in the result: " ++ show count ++ ", the row type reads more")))
-     else do
-       Just v <- columnValue st at
-         | Nothing => pure (Left (ResultError SQLITE_NOMEM "out of memory"))
-       case fromSQL v of
-         Right x => pure (Right (at + 1, x))
-         Left why => do
-           name <- columnName st at
-           pure (Left (ColumnError (cast at) name why))
+column = MkRowParser $ \row, at => case choose (inRow row at) of
+  Right _ => pure (Left (UsageError ("columns in the result: " ++ show (width row) ++ ", the row type reads more")))
+  Left _ => do
+    Right v <- columnValue row at
+      | Left e => pure (Left e)
+    case fromSQL v of
+      Right x => pure (Right (at + 1, x))
+      Left why => pure (Left (ColumnError (cast at) !(columnName row at) why))
 
 ||| All the columns that are left.
 export
 columns : RowParser (List SQLValue)
-columns = MkRowParser $ \st, count, at => go st count (cast (count - at)) at []
+columns = MkRowParser $ \row, at => go row (cast (width row - at)) at []
   where
-    go : GCPtr RawStatement -> Int32 -> Nat -> Int32 -> List SQLValue -> IO (Either SQLiteError (Int32, List SQLValue))
-    go _ _ Z at acc = pure (Right (at, reverse acc))
-    go st count (S k) at acc = do
-      let MkRowParser run = column {a = SQLValue}
-      Right (next, v) <- run st count at
+    go : {0 r : Type} -> CurrentRow r -> Nat -> Int32 -> List SQLValue -> IO (Either SQLiteError (Int32, List SQLValue))
+    go _ Z at acc = pure (Right (at, reverse acc))
+    go row (S k) at acc = do
+      Right (next, v) <- (column {a = SQLValue}).run row at
         | Left e => pure (Left e)
-      go st count k next (v :: acc)
+      go row k next (v :: acc)
 
 ||| A type that a whole row is read as. For a record,
 ||| `fromRow = [| MkUser column column column |]`.
@@ -363,13 +358,12 @@ export
 FromRow (List SQLValue) where
   fromRow = columns
 
-||| Read the row of the last `step`. A row with more columns than the type reads is
-||| an error too: it is the sign of a query and a type that have gone apart.
+||| Read the row. One with more columns than the type reads is an error too: it is
+||| the sign of a query and a type that have gone apart.
 export
-parseRow : FromRow a => GCPtr RawStatement -> (count : Int32) -> IO (Either SQLiteError a)
-parseRow st count = do
-  let MkRowParser run = fromRow {a}
-  Right (end, x) <- run st count 0
+parseRow : FromRow a => CurrentRow r -> IO (Either SQLiteError a)
+parseRow row = do
+  Right (end, x) <- (fromRow {a}).run row 0
     | Left e => pure (Left e)
-  pure $ if end == count then Right x
-         else Left (UsageError ("columns in the result: " ++ show count ++ ", the row type reads: " ++ show end))
+  pure $ if end == width row then Right x
+         else Left (UsageError ("columns in the result: " ++ show (width row) ++ ", the row type reads: " ++ show end))

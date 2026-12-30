@@ -47,6 +47,7 @@ echo '#include <sqlite3.h>' | gcc -E -x c - > /dev/null 2>&1 \
 # name|extra -p packages (sqlite and rc2base are always passed)|what the test covers
 TESTS=(
     "TestSQLite||values, parameters, rows, errors, prepared statements, transactions, closing, files"
+    "TestSQLiteTypes||what the types refuse, checked while it is built"
     "TestSQLiteThreads||one database for all threads, one for each, a shared statement, closing while in use"
     "TestSQLiteTask|control-async|Control.Task: queries on workers, transactions of many tasks, one that is given up"
 )

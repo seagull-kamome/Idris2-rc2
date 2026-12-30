@@ -11,6 +11,7 @@ import Control.Task
 import Control.Task.Scheduler
 import Data.IORef
 import Data.List
+import System.Concurrency
 
 import Database.SQLite
 
@@ -52,13 +53,15 @@ manyTasks db = do
 
 givenUp : Database -> Task ()
 givenUp db = do
-  r <- timeoutAt !(map (+ 5) now) $ blocking $ transaction db $ do
+  started <- onReactor (makeSemaphore 0)
+  r <- race (blocking (semaphoreWait started)) $ blocking $ transaction db $ do
     Right () <- execute db "INSERT INTO t VALUES (1000)" []
       | Left e => pure (Left e)
+    semaphorePost started
     Right (Just _) <- queryFirst {a = Int} db slowly []
       | _ => pure (Left (UsageError "slowly"))
     execute db "INSERT INTO t VALUES (-1000)" []
-  onReactor (putStrLn (maybe "given up" (const "in time") r))
+  onReactor (putStrLn (either (const "given up") (const "in time") r))
   -- waits for the lock until the transaction is over
   n <- blocking (queryFirst {a = Int} db "SELECT count(*) FROM t WHERE abs(x) = 1000" [])
   onReactor (putStrLn (either show show n))

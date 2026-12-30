@@ -78,6 +78,10 @@ wrong count: error: parameters in the statement: 1, values given: 0
 add: ()
 add again: error: SQLite:2067: UNIQUE constraint failed: users.name
 add another: ()
+posts: ()
+every column: [2]
+one more: ()
+every column, again: [3]
 within its own rows: Left the statement is used while its rows are being read
 another within the rows: ["Alice", "Carol", "Dave", "Eve", "\12412\12406"]
 -- transactions

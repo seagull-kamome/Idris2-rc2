@@ -199,6 +199,12 @@ testStatements = with_ ":memory:" $ \db => do
   report "add another" !(executePrepared add ["Eve"])
   Right list <- prepare db "SELECT id FROM users"
     | Left e => printLn e
+  Right wide <- prepare db "SELECT * FROM posts"
+    | Left e => printLn e
+  report "posts" !(executeScript db "INSERT INTO posts VALUES (1, 'x')")
+  report "every column" !(map (map (map length)) (queryPrepared {a = List SQLValue} wide []))
+  report "one more" !(executeScript db "ALTER TABLE posts ADD COLUMN more INTEGER")
+  report "every column, again" !(map (map (map length)) (queryPrepared {a = List SQLValue} wide []))
   report "within its own rows" !(foldPrepared {a = Int} list [] (\_, _ => queryPrepared {a = Int} list []) (Right []))
   report "another within the rows" !(foldPrepared {a = Int} list []
     (\acc, i => do

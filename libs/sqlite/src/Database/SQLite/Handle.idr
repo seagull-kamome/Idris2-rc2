@@ -1,6 +1,7 @@
-||| The two handles a program holds, `Database` and `Statement`. A module of their
-||| own so that `Database.SQLite` can show the types without the calls of
-||| `Database.SQLite.Raw`, which alone looks inside them. How they are locked and
+||| The two handles a program holds, `Database` and `Statement`. Their constructors
+||| are private: only a module below this one sees them, and that is
+||| `Database.SQLite.Handle.Raw`. A program can't take a handle apart, nor put a
+||| statement together with a database that is not its own. How they are locked and
 ||| released: libs/sqlite/doc/sqlite.md, "Handles".
 |||
 ||| Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
@@ -21,10 +22,10 @@ data RawStatement : Type where [external]
 
 ||| A connection to a database. It is closed when nothing refers to it any more,
 ||| or by `closeDatabase`. Any thread may use it, one operation at a time.
-public export
+export
 data Database = MkDatabase (GCPtr Cell)
 
 ||| A compiled SQL statement of a `Database`. It is released when nothing refers
 ||| to it any more.
-public export
+export
 data Statement = MkStatement Database (GCPtr RawStatement)

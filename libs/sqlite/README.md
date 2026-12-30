@@ -30,7 +30,8 @@ main = do
     Right users => traverse_ (putStrLn . name) users
 ```
 
-The design, threads and `Control.Task`: [`doc/sqlite.md`](doc/sqlite.md).
+The design, what the types guarantee, threads and `Control.Task`: [`doc/sqlite.md`](doc/sqlite.md).
+What is missing: [`TODO.md`](TODO.md).
 
 ## Build & test
 

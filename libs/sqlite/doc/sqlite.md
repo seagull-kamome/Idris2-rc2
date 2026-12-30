@@ -5,8 +5,8 @@
 | `Database.SQLite` | what programs import |
 | `Database.SQLite.Types` | `ResultCode`, `SQLiteError`, `SQLValue` |
 | `Database.SQLite.Convert` | `ToSQL`, `Params`, `FromSQL`, `RowParser`, `FromRow` |
-| `Database.SQLite.Handle` | the types `Database` and `Statement` |
-| `Database.SQLite.Raw` | the calls of libsqlite3, the lock |
+| `Database.SQLite.Handle` | the types `Database` and `Statement`, their constructors private |
+| `Database.SQLite.Handle.Raw` | the calls of libsqlite3, the lock |
 
 ## Why not `idris2-sqlite3`
 
@@ -25,7 +25,7 @@ explicit calls. What would be left to share is the typed SQL language (`Expr`, `
 
 ## No C shim
 
-Every call is a `CExpr:` declaration (`rc2/doc/ffi-cexpr.md`) in `Raw`, so the
+Every call is a `CExpr:` declaration (`rc2/doc/ffi-cexpr.md`) in `Handle.Raw`, so the
 package has no Makefile and no `lib/`. The library is the system's: SQLite is
 installed nearly everywhere, and a distribution updates it. A program that wants a
 version of its own points `IDRIS2_CFLAGS` and `IDRIS2_LDFLAGS` at it.
@@ -56,6 +56,27 @@ and a statement released at a known point, without a bracket.
   taken once and not twice. It is a mutex of the cell and not the one of the
   connection (`sqlite3_db_mutex`), because that one goes with the connection, while
   another thread may be waiting for it.
+
+## What the types guarantee
+
+Checked by the compiler, so that no program that builds gets it wrong:
+
+| what | by |
+|---|---|
+| A statement runs under the lock of its own database. | The constructors of `Database` and `Statement` are private; only `prepare` makes a `Statement`. |
+| Every call of SQLite on a connection or a statement is made with the lock held, on a connection that was open when the lock was taken. | The calls want a `Session s`, a `Running s` or a `CurrentRow r`. Only `locked`, `running` and `nextRow` make one, for the action they are given: `s` and `r` are types that nothing outside the action can name, so it cannot be the action's result (as in Haskell's `ST`). |
+| Values are bound and rows read only while the statement is in use, and it is reset afterwards. | `Running s`, as above. |
+| A row is read before the next step ends it. | `CurrentRow r`, as above. |
+| Only columns that are there are read: SQLite does not define the others. | `columnValue` and `columnName` want a proof of `So (inRow row i)`. |
+| A connection that SQLite is called with is not NULL. | `NonNullPtr`. |
+| The thread that takes the lock gives it back. | The body of a `transaction` is `IO`, not any `HasIO`. |
+
+`tests/TestSQLiteTypes` holds a program for most of these that has to be refused.
+
+The number of parameters, the number of columns, a database that is closed and a
+statement that is in use are checked while the program runs and give a `UsageError`.
+[`TODO.md`](../TODO.md) says which of these types could take over, what stands in the way,
+and how an action could still smuggle a `Session` out.
 
 ## Values
 
@@ -131,7 +152,7 @@ a whole. The package does not depend on `control-async`.
 
 | | C | `Database.SQLite` |
 |---|---|---|
-| insert with a prepared statement, one transaction | 368 ms | 530 ms |
-| read every column of every row (`foldRows`) | 79 ms | 362 ms |
+| insert with a prepared statement, one transaction | 368 ms | 557 ms |
+| read every column of every row (`foldRows`) | 79 ms | 361 ms |
 
-What is missing is listed in the repository's `TODO.md`.
+What is missing is listed in [`TODO.md`](../TODO.md).
