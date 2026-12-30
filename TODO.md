@@ -150,6 +150,9 @@ this survey is a complete index.
 あるので、前回の位置も位置の表も持てない。ASCII以外の長いリテラルを`strIndex`で順に読むと、毎回先頭から
 数え直す(16バイトずつなので、以前の約1/10の時間)。表をコンパイル時に作って並べて出力すれば防げる。
 
+## `libs/sdl3`と`libs/opengl`の残り(2026-12-30)
+型で守れていないところ、まだ無い機能、確かめていない環境は、[`libs/sdl3/TODO.md`](libs/sdl3/TODO.md)と[`libs/opengl/TODO.md`](libs/opengl/TODO.md)にある。
+
 ## `libs/rc2base`'s `Data.Integer.GMP` doesn't cover every `mpz_*` function
 
 Deliberately scoped to two shapes only (see that module's own header

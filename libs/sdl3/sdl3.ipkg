@@ -1,0 +1,18 @@
+package sdl3
+
+version    = 0.1.0
+opts       = "--total"
+depends    = opengl
+sourcedir  = "src"
+modules    = System.SDL3,
+             System.SDL3.Core,
+             System.SDL3.Event,
+             System.SDL3.Scancode,
+             System.SDL3.Window
+
+-- `support/c`'s Makefile needs the SDL3 headers, `pkg-config` and a C
+-- compiler. A program that uses the package needs the SDL3 headers too: most
+-- declarations are `CExpr:` templates over SDL's own names (doc/sdl3.md).
+prebuild    = "make -C support/c"
+postinstall = "make -C support/c install"
+postclean   = "make -C support/c clean"

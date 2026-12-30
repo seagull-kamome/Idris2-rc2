@@ -1,0 +1,32 @@
+SDL 3
+title: first title
+size: 320 200
+set title: ok
+title: 日本語の題
+-- pushed events
+press: ok
+release: ok
+quit: ok
+down MkScancode 4 97 False
+up MkScancode 4 97
+quit
+nothing left: True
+nothing to wait for: True
+a is held: False
+the last scancode is held: False
+numbers that are no scancode: [MkScancode 0, MkScancode 0, MkScancode 0]
+-- another thread
+on the main thread already
+at once: ok
+title: set for a worker
+from the worker: ok
+SDL there: SDL_Init: only the main thread may start SDL
+-- more windows
+the second in the first, one window: False
+two windows: ok
+title: the first, from the second
+a withSDL of its own: ok
+still open: the first, from the second
+-- failures
+SDL_CreateWindow
+done: ok
