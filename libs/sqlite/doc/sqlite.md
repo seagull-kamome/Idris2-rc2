@@ -40,13 +40,14 @@ and a statement released at a known point, without a bracket.
 
 - **Order.** The finalizer of a statement holds the cell, so the database outlives
   its statements whatever order the program drops them in.
-- **`closeDatabase`** calls `sqlite3_close_v2` and clears the first word. Every
-  operation looks at that word first, so using a closed database or a statement of
-  one is a `UsageError` and never a use after free. If a `Statement` is still
-  referred to, SQLite keeps the connection until it goes (`close_v2`'s "zombie").
-  Finalizing the statements in `closeDatabase` with `sqlite3_next_stmt` would close
-  the file at once, but that also lists the statements that virtual tables (FTS)
-  own, which they release again.
+- **`closeDatabase`** rolls back an open transaction, calls `sqlite3_close_v2` and
+  clears the first word. Every operation looks at that word first, so using a closed
+  database or a statement of one is a `UsageError` and never a use after free. If a
+  `Statement` is still referred to, SQLite keeps the connection until it goes
+  (`close_v2`'s "zombie"); left to `close_v2`, the rollback and the locks of the
+  transaction would wait as long. Finalizing the statements in `closeDatabase` with
+  `sqlite3_next_stmt` would close the file at once, but that also lists the
+  statements that virtual tables (FTS) own, which they release again.
 - **The lock.** An operation takes the mutex, looks at the word, makes all its calls
   and copies what they return before it gives the mutex back. The pointers of
   `sqlite3_errmsg` and `sqlite3_column_text` are only good until the next call, so

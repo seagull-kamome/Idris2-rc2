@@ -116,4 +116,7 @@ write, read only: error: SQLite:8: attempt to write a readonly database
 the second: busy
 two writers: ()
 the second, later: ()
+closed in a transaction: error: the database is closed
+the second, after that: Just 3
+the statement left over: error: the database is closed
 not a database: error: SQLite:26: file is not a database

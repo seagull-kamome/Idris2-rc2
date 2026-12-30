@@ -293,6 +293,15 @@ testFiles = do
     putStrLn ("the second: " ++ either (\e => if hasCode SQLITE_BUSY e then "busy" else show e) (const "no error") r)
     pure (Right ())))
   report "the second, later" !(transactionWith id Immediate b (pure (Right ())))
+  -- a statement that is still there must not keep the lock of the transaction
+  Right st <- prepare a "SELECT 1"
+    | Left e => printLn e
+  report "closed in a transaction" !(transaction a (do
+    _ <- execute a "DELETE FROM users" []
+    closeDatabase a
+    pure (Right ())))
+  report "the second, after that" !(transactionWith id Immediate b (countUsers b))
+  report "the statement left over" !(queryPrepared {a = Int} st [])
   Right () <- writeFile path "this is not a database, but it is long enough to be looked at"
     | Left e => printLn e
   report "not a database" !(withDatabase path countUsers)

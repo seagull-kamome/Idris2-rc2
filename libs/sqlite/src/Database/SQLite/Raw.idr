@@ -44,7 +44,9 @@ prim__leave : GCPtr Cell -> PrimIO ()
 %foreign "CExpr:(sqlite3_open_v2($1, (sqlite3 **)($2), $3, NULL)),libsqlite3,sqlite3.h"
 prim__open : String -> GCPtr Cell -> Int32 -> PrimIO Int32
 
-%foreign "CExpr:({ void **c_ = $1; sqlite3_close_v2(c_[0]); c_[0] = NULL; }),libsqlite3,sqlite3.h"
+-- `sqlite3_close_v2` alone would leave the rollback, and the locks of the
+-- transaction, to the release of the last statement.
+%foreign "CExpr:({ void **c_ = $1; if (c_[0] && !sqlite3_get_autocommit(c_[0])) sqlite3_exec(c_[0], \"ROLLBACK\", NULL, NULL, NULL); sqlite3_close_v2(c_[0]); c_[0] = NULL; }),libsqlite3,sqlite3.h"
 prim__close : GCPtr Cell -> PrimIO ()
 
 %foreign "CExpr:({ sqlite3_extended_result_codes($1, 1); sqlite3_busy_timeout($1, $2); }),libsqlite3,sqlite3.h"
