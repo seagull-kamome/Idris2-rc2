@@ -77,7 +77,9 @@ run = do
       xs = map (* 3) [1 .. n]
   printLn (found 7 0 xs, found 100 0 xs, found 0 5 xs)
   printLn (map (\f => f n) (chosen 2 n []), map (\f => f n) (chosen 2 1 []), sum xs)
-  printLn (delayed 2 [], delayed 2 [9], delayed 2 (map cast xs))
+  let none = if n > 0 then [] else [1]
+      one = if n > 0 then [9] else []
+  printLn (delayed 2 none, delayed 2 one, delayed 2 (map cast xs))
   printLn (both n 2 [(1, 1)], both 2 n [(1, 1)])
   printLn (worked n, worked (n * 3))
   printLn (inner 3 xs, inner 2 xs, inner 9 xs, inner 1 [])
