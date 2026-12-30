@@ -160,6 +160,7 @@ program's generated C.
 | `Test68ClosureFastPathStackSafety` | a tail-position apply stays undispatched (bounded C stack); leaks by design, through a self-referential `IORef` | refc |
 | `Test66ClosureFastPath` | the fast path for a shared closure receiving its last argument | saved valgrind |
 | `Test92ArityRaise` | world arity raising (`doc/world-arity-raising.md`) | refc valgrind check.sh |
+| `Test129NullParams` | workers and loops omit world and erased parameters (`doc/null-params.md`) | saved check.sh |
 | `Test171ArityRaiseCases/ArityRaiseWorldParam` | a function that already takes the world and returns an IO action is not raised | refc |
 | `Test171ArityRaiseCases/ArityRaiseCancelWorld` | an `Async`-style starter hands its cancel action back without running it | refc |
 | `Test171ArityRaiseCases/ArityRaiseUnplannedTail` | a tail callee is called raised only when the callee is raised itself | refc |
@@ -199,6 +200,7 @@ program's generated C.
 | `Test174OwnershipLeaks/ExtPrimLiteral` | a native operand of an external primitive is boxed and dropped without a leak per call | refc valgrind |
 | `Test174OwnershipLeaks/ReuseOpInlineOperand` | a boxed operand read inline and then consumed by a boxed op does not leak (`doc/rop-reuse.md`) | refc valgrind |
 | `Test86CafMemoization` | a top-level `unsafePerformIO` CAF evaluated once (`doc/caf-memoization.md`) | saved valgrind |
+| `Test225KnownForces` | a known literal needs no force and a shared delay runs once (`doc/lazy-memoization.md`) | saved valgrind check.sh |
 | `Test89CafDualABI` | a memoized CAF's body still gets DualABI, FFI inlining and Sink | refc valgrind check.sh |
 
 ## FFI and C interop

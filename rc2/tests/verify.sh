@@ -467,6 +467,12 @@ NO_REFC_DIFF_TESTS="Test173DataRep Test168NumericEdge Test17ConstFold Test27FFID
 # and prints 4. RefC creates a second IORef and prints its initial 3.
 NO_REFC_DIFF_TESTS+=" Test201CafEval"
 
+# Test129NullParams needs one shared counter for tick to reach 5.
+# RefC allocates a fresh IORef on every read so tick never finishes.
+# Test225KnownForces forces each traced delay twice. rc2 memoizes it
+# and prints each trace once. RefC prints each trace twice.
+NO_REFC_DIFF_TESTS+=" Test129NullParams Test225KnownForces"
+
 # Leak-sensitive by design (reference-counting/reuse/native-shadow
 # regression tests) -- checked with valgrind by default even without
 # --valgrind-all. Test59Export's own CFInteger and CFString sections
