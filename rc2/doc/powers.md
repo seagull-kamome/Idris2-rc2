@@ -42,6 +42,24 @@ the result. This rule works with the default directives.
   could turn divergence into a crash. The empty branch never applies
   the step, and the first element requires only the seed.
 
+### Comparisons before inlining
+
+```idris
+upInt : Int -> List Nat
+upInt n = if n <= 0 then [] else 0 :: map S (upInt (n - 1))
+```
+
+Here the branch test can still call the `Ord Int` method. Powers checks
+the actual arguments, including an `Integer` literal cast to `Int`, and
+looks up the called definition as it does for a map. The call must be
+saturated. Its body must be a constant case with a default, with a
+call-free, nontrapping test and results in every arm. The call stays
+in place. Its name alone tells us nothing about its effects.
+
+This check says nothing about termination of `upInt`. The successor
+step is safe even without a termination proof. A step that can crash
+still needs that proof.
+
 ## Checking the rewrite
 
 Use `--directive dumpnamed` to see the `rc2_powers_` workers. Later passes

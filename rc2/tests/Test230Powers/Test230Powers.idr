@@ -15,6 +15,10 @@ upTo : Nat -> List Nat
 upTo Z = []
 upTo (S n) = 0 :: map S (upTo n)
 
+-- The comparison still goes through Ord Int before inlining.
+upInt : Int -> List Nat
+upInt n = if n <= 0 then [] else 0 :: map S (upInt (n - 1))
+
 -- The first element and the step read parameters that stay the same.
 from : Integer -> Integer -> Nat -> List Integer
 from a d Z = []
@@ -57,6 +61,26 @@ steps : Nat -> List Integer
 steps Z = []
 steps (S n) = 0 :: map stumbling (steps n)
 
+%inline
+fall : Integer -> Integer
+fall 7 = assert_total (prim__crash _ "the step from 7")
+fall n = n + 1
+
+-- A safe comparison does not prove that the producer terminates.
+unchecked : Int -> List Integer
+unchecked n = if n <= 0 then [] else 0 :: map fall (unchecked (n - 1))
+
+-- The comparison can have an effect in an argument or in its own body.
+loudArg : Int -> List Nat
+loudArg n = if trace "arg" n <= 0 then [] else 0 :: map S (loudArg (n - 1))
+
+stop : Int -> Bool
+stop 0 = trace "stop" True
+stop _ = False
+
+loudTest : Int -> List Nat
+loudTest n = if stop n then [] else 0 :: map S (loudTest (n - 1))
+
 -- These must stay: the first element, or the step, reads what changes.
 odd : Nat -> List Nat
 odd Z = []
@@ -98,7 +122,11 @@ main = do
   printLn (foldl (\s, i => s + finToInteger i) 0 (Data.Vect.allFins n))
   printLn (length (Data.Fin.List1.allFins n))
   printLn (foldl (+) 0 (from (cast n) 3 n))
+  printLn (sum (upInt (cast n)))
   let k = min n 12
+  printLn (unchecked (cast (min k 4)))
+  printLn (loudArg (cast (min k 2)))
+  printLn (loudTest (cast (min k 2)))
   printLn (forget (doubles k))
   printLn (weights [ x `mod` 3 | x <- upTo k ])
   printLn (texts (inRow (min k 4)))

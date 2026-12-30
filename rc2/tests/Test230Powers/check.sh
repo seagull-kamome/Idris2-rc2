@@ -22,7 +22,7 @@ if ! compile "$on" || ! compile "$off" --directive nopowers; then
 fi
 
 ready=1
-for f in Main.upTo Main.from Main.doubles Main.weights Main.inRow Main.steps \
+for f in Main.upTo Main.upInt Main.from Main.doubles Main.weights Main.inRow Main.steps \
          Data.Fin.List.allFins Data.Fin.List1.allFins Data.Vect.allFins; do
     if grep -Fq "{rc2_powers_$f:0} =" "$on.named"; then
         pass "one walk for $f"
@@ -31,7 +31,7 @@ for f in Main.upTo Main.from Main.doubles Main.weights Main.inRow Main.steps \
         ready=0
     fi
 done
-for f in odd swinging other extra seed noisy; do
+for f in odd swinging other extra seed noisy unchecked loudArg loudTest; do
     if grep -Fq "Main.$f =" "$on.named" && ! grep -Fq "rc2_powers_Main.$f:" "$on.named"; then
         pass "left Main.$f alone"
     else
@@ -64,7 +64,7 @@ fi
 # Avoid the quadratic run when testing a compiler without the pass.
 if [ "$ready" -eq 1 ]; then
     if crashes "$on" 300000 &&
-       [ "$(head -n 5 "$on.out")" = "$(printf '%s\n' 44999850000 44999850000 44999850000 300001 224999550000)" ]; then
+       [ "$(head -n 6 "$on.out")" = "$(printf '%s\n' 44999850000 44999850000 44999850000 300001 224999550000 44999850000)" ]; then
         pass "300000 elements"
     else
         fail "large input"
