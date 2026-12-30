@@ -38,3 +38,69 @@ def DroppedWithoutDefault  (fun args= ["v1:Boxed"] ret= Boxed)
         drop [v1]
         erased
   #0
+
+def NestedErased  (fun args= ["v1:Boxed", "v2:Boxed"] ret= Boxed)
+  let v3 : Boxed =
+    case v1 of
+      M.A [datacon] tag= Just 0 args= [] ->
+        drop [v1]
+        case v2 of
+          M.A [datacon] tag= Just 0 args= [] ->
+            drop [v2]
+            erased
+          _ ->
+            drop [v2]
+            erased
+      _ ->
+        drop [v1, v2]
+        erased
+  #0
+
+def ConstErased  (fun args= ["v1:Boxed"] ret= Boxed)
+  let v2 : Boxed =
+    case v1 of
+      1 ->
+        drop [v1]
+        erased
+      _ ->
+        drop [v1]
+        erased
+  #0
+
+def ForgotDrop  (fun args= ["v1:Boxed"] ret= Boxed)
+  let v2 : Boxed =
+    case v1 of
+      1 ->
+        erased
+      _ ->
+        drop [v1]
+        erased
+  #0
+
+def HeapInConstAlt  (fun args= ["v1:Boxed", "v2:Boxed"] ret= Boxed)
+  let v3 : Boxed =
+    case v1 of
+      1 ->
+        drop [v1]
+        con M.A [datacon] tag= Just 0 [v2]
+      _ ->
+        drop [v1, v2]
+        erased
+  #0
+
+def LiveInNestedCase  (fun args= ["v1:Boxed", "v2:Boxed", "v3:Boxed"] ret= Boxed)
+  let v4 : Boxed =
+    case v1 of
+      M.A [datacon] tag= Just 0 args= [] ->
+        drop [v1]
+        case v2 of
+          M.A [datacon] tag= Just 0 args= [] ->
+            drop [v2]
+            v3
+          _ ->
+            drop [v2, v3]
+            erased
+      _ ->
+        drop [v1, v2, v3]
+        erased
+  #0

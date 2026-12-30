@@ -188,7 +188,10 @@ their `Boxed` fields outright.
 ### What the walk does not track
 
 - **Native locals, immortal constants.** A local bound to a constant or
-  to `[__]` is never tracked. A `Boxed` local that is shown to hold an
+  to `[__]` is never tracked. The same holds for a constructor or
+  constant case when every arm, including any default, returns an
+  immortal value. Leading drops leave that result unchanged. The walk
+  still checks ownership in each arm. A `Boxed` local that holds an
   always-unboxed value (`Char`, `Int8`..`Bits32`: an op/cmp operand at
   such a type or a `callRep` argument at such a `Native` parameter with
   no `postDrop=` entry, or a read into a `Native` local of such a type)

@@ -465,9 +465,12 @@ immortalValue (RPrim _) = True
 immortalValue RErasedNode = True
 -- the cell is in the frame: no count, nothing to release (the fields are released by their own drops)
 immortalValue (RStackConNode _ _ _) = True
+immortalValue (RDropNode _ body) = immortalValue body
 -- a case whose every alternative, and whose default if it has one,
 -- is immortal is immortal: the arms consumed what the case read.
 immortalValue (RConCaseNode _ alts mDef) =
+    all (\a => immortalValue a.altBody) alts && maybe True immortalValue mDef
+immortalValue (RConstCaseNode _ alts mDef) =
     all (\a => immortalValue a.altBody) alts && maybe True immortalValue mDef
 immortalValue e = storeValue e
 
