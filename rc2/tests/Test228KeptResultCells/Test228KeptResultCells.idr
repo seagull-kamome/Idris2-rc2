@@ -1,5 +1,7 @@
 module Main
 
+import Data.IORef
+
 data Point = P Int Int
 
 move : Point -> Point
@@ -81,5 +83,9 @@ main = do
   printLn (walk 1000 (P 1 0))
   printLn (half 1000 (P 1 0))
   printLn (balanced 1000 (P 1 0))
-  printLn (start 1000 (P 1 0))
-  printLn (begin 1000 (P 1 0))
+  -- A literal Point lets early inlining remove the boxed setup calls.
+  -- Read it through an IORef so struct-return analysis still sees them.
+  ref <- newIORef (P 1 0)
+  seed <- readIORef ref
+  printLn (start 1000 seed)
+  printLn (begin 1000 seed)
