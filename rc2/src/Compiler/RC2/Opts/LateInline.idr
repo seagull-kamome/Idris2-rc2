@@ -66,7 +66,8 @@ cyclicNames info =
 ||| Criterion C: a callee of at most this many nodes is spliced at every call
 ||| site, as small as the call it replaces; a bigger one, up to the `tiny` size
 ||| given to `applyLateInlineWith`, only where an argument is a closure the
-||| caller built.
+||| caller built. Where it is a constructor that the callee takes apart, the
+||| other alternatives go away, so twice that size is allowed.
 tinyAlwaysSize : Nat
 tinyAlwaysSize = 2
 
@@ -104,6 +105,21 @@ passThrough : RCExp -> RCExp
 passThrough e@(RLet _ y RBoxed value (RV _ (RCLoc y'))) = if y == y' then value else e
 passThrough e = e
 
+||| The parameters of a function that a `case` of its body takes apart.
+takenApart : RCDef -> SortedSet LocalId
+takenApart (MkRCFun args _ _ body) = intersection (paramSet args) (scrutinees body)
+  where
+    scrutinees : RCExp -> SortedSet LocalId
+    scrutinees e = foldl (\s, c => union s (scrutinees c)) (case e of { RConCase _ (RCLoc x) _ _ => singleton x; _ => empty }) (children e)
+takenApart _ = empty
+
+||| A constructor without a cell of its own: one without fields, or a constant one.
+isConstCell : RCLocal -> Bool
+isConstCell RCNull = True
+isConstCell (RCEmptyCon _ _ _) = True
+isConstCell (RCConstCon {}) = True
+isConstCell _ = False
+
 record Analysis where
   constructor MkAnalysis
   ||| Callees with exactly one call site that are genuine `MkRCFun`s. A
@@ -117,6 +133,9 @@ record Analysis where
   ||| began, for the choice of which definitions to walk; the splice itself
   ||| looks at the size at that moment (`inlineInto`'s `fitsNow`).
   smallTiny : SortedSet Name
+  ||| Callees like those of `tinyOnly`, up to twice the size, that take a
+  ||| parameter apart, with these parameters.
+  apartTiny : SortedMap Name (SortedSet LocalId)
   ||| Callees before callers where the call graph orders them
   ||| (`tarjanSCCs`), so a chain of single-caller callees collapses in one
   ||| round.
@@ -179,14 +198,21 @@ analyse tiny early seed prev dirty refs defOf defs =
               (\(n, cnt) => if cnt == 1 && isFun defOf n && not (maybe False (contains n) early) then Just n else Nothing)
               (SortedMap.toList counts')
         tinyOnly : SortedSet Name = SortedSet.fromList $ mapMaybe
-              (\(n, cnt) => if isJust early && tiny > 0 && cnt > 1 && isTiny defOf n && isFun defOf n && not (maybe False (contains n) early)
+              (\(n, cnt) => if isJust early && tiny > 0 && cnt > 1 && isTiny tiny defOf n && isFun defOf n && not (maybe False (contains n) early)
                               then Just n else Nothing)
               (SortedMap.toList counts')
         smallTiny : SortedSet Name = SortedSet.fromList $ filter (\n => case lookup n defOf of
                                                                        Just (MkRCFun as _ _ b) => isJust (fits (paramSet as) tinyAlwaysSize b)
                                                                        _ => False)
                                                                 (Prelude.toList tinyOnly)
-    in (MkAnalysis eligible tinyOnly smallTiny order', MkCarried info' counts' order' (map fst defs) refs)
+        apartTiny : SortedMap Name (SortedSet LocalId) = SortedMap.fromList $ mapMaybe
+              (\(n, cnt) => if isJust early && tiny > 0 && cnt > 1 && isTiny (tiny + tiny) defOf n && isFun defOf n && not (maybe False (contains n) early)
+                              then do d <- lookup n defOf
+                                      let ps = takenApart d
+                                      guard (not (null ps))
+                                      pure (n, ps)
+                              else Nothing) (SortedMap.toList counts')
+    in (MkAnalysis eligible tinyOnly smallTiny apartTiny order', MkCarried info' counts' order' (map fst defs) refs)
   where
     -- No CAF in the early run: `insertMemoize` hasn't wrapped it yet, so
     -- splicing its body would evaluate it once per run of the caller
@@ -200,9 +226,9 @@ analyse tiny early seed prev dirty refs defOf defs =
     hasLoop (RLoop {}) = True
     hasLoop e = any hasLoop (children e)
 
-    isTiny : SortedMap Name RCDef -> Name -> Bool
-    isTiny defOf n = case lookup n defOf of
-                          Just (MkRCFun as _ _ body) => isJust (fits (paramSet as) tiny body) && not (hasLoop body)
+    isTiny : Nat -> SortedMap Name RCDef -> Name -> Bool
+    isTiny size defOf n = case lookup n defOf of
+                          Just (MkRCFun as _ _ body) => isJust (fits (paramSet as) size body) && not (hasLoop body)
                           _ => False
 
     callsIn : CalleeInfo -> Name -> List (Name, Nat)
@@ -520,8 +546,8 @@ spliceCall _ _ _ d _ = pure $ RCrash EmptyFC "[rc2] internal: LateInline target 
 ||| `RLet`/`RLoop`) is what `buildSplice` binds arguments by, not the
 ||| callee's declared param `Rep`. A callee that calls `self` back is
 ||| refused (`callsBack`).
-inlineInto : {auto v : Ref VarId Int} -> {auto sc : Ref SpliceCount Nat} -> Maybe Strict -> (tiny : Nat) -> SortedMap Name RCDef -> SortedSet Name -> SortedSet Name -> (kept : SortedSet Name) -> (self : Name) -> RCExp -> Core RCExp
-inlineInto strict tiny defOf eligible tinyOnly kept self = go empty empty []
+inlineInto : {auto v : Ref VarId Int} -> {auto sc : Ref SpliceCount Nat} -> Maybe Strict -> (tiny : Nat) -> SortedMap Name RCDef -> SortedSet Name -> SortedSet Name -> SortedMap Name (SortedSet LocalId) -> (kept : SortedSet Name) -> (self : Name) -> RCExp -> Core RCExp
+inlineInto strict tiny defOf eligible tinyOnly apartTiny kept self = go (empty, empty) empty []
   where
     -- The callee's size now, not when the round began: splicing into it earlier
     -- in the round may have grown it, and a grown body is not a tiny one.
@@ -532,14 +558,25 @@ inlineInto strict tiny defOf eligible tinyOnly kept self = go empty empty []
 
     -- A call is spliced when its callee is `eligible`, or `tinyOnly` and either
     -- of at most `tinyAlwaysSize` nodes, or of at most `tiny` given a closure the
-    -- caller built (`closures`: the locals bound to a `partial`) or a constant closure.
+    -- caller built (`closures`: the locals bound to a `partial`) or a constant closure,
+    -- or given a constructor that it takes apart (`built`: the locals bound to one).
     -- `callsBack` last: it walks the callee's whole body, and most calls are
     -- to callees that are not candidates at all.
-    splices : SortedSet LocalId -> Name -> List RCLocal -> Bool
-    splices closures n args =
-        (contains n eligible || (contains n tinyOnly && (fitsNow tinyAlwaysSize n || (any (isClosure closures) args && fitsNow tiny n))))
+    splices : (SortedSet LocalId, SortedSet LocalId) -> Name -> List RCLocal -> Bool
+    splices (closures, built) n args =
+        (contains n eligible || (contains n tinyOnly && (fitsNow tinyAlwaysSize n || (any (isClosure closures) args && fitsNow tiny n)))
+          || (takesBuilt && fitsNow (tiny + tiny) n))
           && safeToSplice n args && not (callsBack defOf self n)
       where
+        takesBuilt : Bool
+        takesBuilt = case (lookup n apartTiny, lookup n defOf) of
+            (Just ps, Just (MkRCFun formals _ _ _)) => any (\(p, a) => contains (fst p) ps && isBuilt a) (zip formals args)
+            _ => False
+          where
+            isBuilt : RCLocal -> Bool
+            isBuilt (RCLoc i) = contains i built
+            isBuilt l = isConstCell l
+
         -- A root survives pruning even after its only direct call is gone.
         -- Copying its memo would give the caller a second C static. Check the
         -- current body: it may have gained a memo earlier in this same round.
@@ -568,10 +605,21 @@ inlineInto strict tiny defOf eligible tinyOnly kept self = go empty empty []
     isPartialValue cl (RV _ (RCLoc i)) = contains i cl
     isPartialValue _ _ = False
 
+    -- Whether the value of an `RLet` is a constructor made there.
+    isBuiltValue : SortedSet LocalId -> RCExp -> Bool
+    isBuiltValue _ (RCon _ _ _ _ (_ :: _) _) = True
+    isBuiltValue cs (RLet _ _ _ _ body) = isBuiltValue cs body
+    isBuiltValue cs (RV _ (RCLoc i)) = contains i cs
+    isBuiltValue _ _ = False
+
+    -- What is known of `var` below its `let`.
+    noted : (SortedSet LocalId, SortedSet LocalId) -> LocalId -> RCExp -> (SortedSet LocalId, SortedSet LocalId)
+    noted (cl, cs) var value = (if isPartialValue cl value then insert var cl else cl, if isBuiltValue cs value then insert var cs else cs)
+
     -- `loopSlots`: the nearest enclosing `RLoop`'s params (`[]` outside a
     -- loop), kept apart from `reps` because it must reflect the loop already
     -- walked through ("Criterion B, revisited", Layer 3).
-    go : SortedSet LocalId -> SortedMap LocalId Rep -> List (LocalId, Rep) -> RCExp -> Core RCExp
+    go : (SortedSet LocalId, SortedSet LocalId) -> SortedMap LocalId Rep -> List (LocalId, Rep) -> RCExp -> Core RCExp
     go cl reps loopSlots (RAppName fc lazy n args) =
         if splices cl n args
            then case lookup n defOf of
@@ -593,12 +641,12 @@ inlineInto strict tiny defOf eligible tinyOnly kept self = go empty empty []
                               Just ty => do
                                   body' <- go cl (insert var (RNative (TPrim ty)) reps) loopSlots body
                                   pure $ RLet fc var (RNative (TPrim ty)) splicedValue (stripOwnership (SortedSet.singleton var) body')
-                              Nothing => RLet fc var RBoxed splicedValue <$> go (if isPartialValue cl splicedValue then insert var cl else cl) reps loopSlots body
+                              Nothing => RLet fc var RBoxed splicedValue <$> go (noted cl var splicedValue) reps loopSlots body
                      Nothing => RLet fc var RBoxed value <$> go cl reps loopSlots body
            else RLet fc var RBoxed value <$> go cl reps loopSlots body
     go cl reps loopSlots (RLet fc var rep value body) =
         RLet fc var rep <$> go cl reps loopSlots value
-                        <*> go (if isPartialValue cl value then insert var cl else cl) (insert var rep reps) loopSlots body
+                        <*> go (noted cl var value) (insert var rep reps) loopSlots body
     go cl reps loopSlots (RLoop {sameLen} fc loopParams initial prologueDrop body) =
         RLoop fc loopParams initial prologueDrop <$> go cl (foldl (\m, (i, r) => insert i r m) reps loopParams) loopParams body
     go cl reps loopSlots e = traverseChildren @{Applicative.CORE} (go cl reps loopSlots) e
@@ -623,8 +671,8 @@ applyLateInlineOnce strict tiny early seed roots focus prev dirty defs0 = do
     -- Shared with `goOrder`: `analyse` and the splice walk both need it.
     defOf <- logTime 3 "rc2: LI defOf" $ pure $ SortedMap.fromList defs
     (an, carried) <- logTime 3 "rc2: LI analyse" $ pure $ analyse tiny early seed prev dirty refs' defOf defs
-    case (leftMost an.eligible, leftMost an.tinyOnly) of
-         (Nothing, Nothing) => pure (False, defs, carried, empty)
+    case (leftMost an.eligible, leftMost an.tinyOnly, leftMost an.apartTiny) of
+         (Nothing, Nothing, Nothing) => pure (False, defs, carried, empty)
          _ => do
              -- Only a definition with a call `inlineInto` would splice is walked, and the
              -- walk rebuilds its whole body. `carried.info` already holds each callee set,
@@ -641,6 +689,11 @@ applyLateInlineOnce strict tiny early seed roots focus prev dirty defs0 = do
                                         Just (MkRCFun _ _ _ b) => hasClosure b
                                         Just (MkRCError b) => hasClosure b
                                         _ => False
+             let buildsCell : Name -> Bool
+                 buildsCell n = case lookup n defOf of
+                                     Just (MkRCFun _ _ _ b) => hasCell b
+                                     Just (MkRCError b) => hasCell b
+                                     _ => False
              -- A site that needs a closure argument can only have appeared in a body
              -- that changed, so the unchanged definitions are not looked at again.
              let inFocus : Name -> Bool
@@ -655,11 +708,12 @@ applyLateInlineOnce strict tiny early seed roots focus prev dirty defs0 = do
                                    back = callsBackCached n
                                in any (\c => (contains c an.eligible || contains c an.smallTiny) && not (back c)) callees
                                     || (inFocus n && any (\c => contains c an.tinyOnly && not (back c)) callees && buildsClosure n)
+                                    || (inFocus n && any (\c => isJust (lookup c an.apartTiny) && not (back c)) callees && buildsCell n)
                            Nothing => False)
              toProcess <- logTime 4 "rc2: LI select" $ pure $ filter splicesInto an.processOrder
              let kept : SortedSet Name = if isJust early then empty else SortedSet.fromList roots
              _ <- newRef SpliceCount (the Nat 0)
-             (final, changed) <- logTime 4 "rc2: LI splice \{show (length toProcess)} defs" $ goOrder kept an.eligible an.tinyOnly toProcess defOf []
+             (final, changed) <- logTime 4 "rc2: LI splice \{show (length toProcess)} defs" $ goOrder kept an.eligible an.tinyOnly an.apartTiny toProcess defOf []
              pure (not (isNil changed),
                    map (\(n, d) => (n, fromMaybe d (lookup n final))) defs, carried, SortedSet.fromList changed)
   where
@@ -676,23 +730,27 @@ applyLateInlineOnce strict tiny early seed roots focus prev dirty defs0 = do
         isConstClosure (RCConstPartial {}) = True
         isConstClosure _ = False
 
+    hasCell : RCExp -> Bool
+    hasCell (RCon _ _ _ _ (_ :: _) _) = True
+    hasCell e = any isConstCell (directReads e) || any hasCell (children e)
+
     -- `acc`: the names whose body took a splice, which the next round's `analyse`
     -- walks again.
-    goOrder : {auto sc : Ref SpliceCount Nat} -> (kept : SortedSet Name) -> SortedSet Name -> SortedSet Name -> List Name
+    goOrder : {auto sc : Ref SpliceCount Nat} -> (kept : SortedSet Name) -> SortedSet Name -> SortedSet Name -> SortedMap Name (SortedSet LocalId) -> List Name
            -> SortedMap Name RCDef -> (acc : List Name) -> Core (SortedMap Name RCDef, List Name)
-    goOrder kept eligible tinyOnly [] defOf acc = pure (defOf, acc)
-    goOrder kept eligible tinyOnly (n :: rest) defOf acc = do
+    goOrder kept eligible tinyOnly apart [] defOf acc = pure (defOf, acc)
+    goOrder kept eligible tinyOnly apart (n :: rest) defOf acc = do
         before <- get SpliceCount
         defOf' <- case lookup n defOf of
                        Just (MkRCFun args retRep isWorker body) => do
-                           body' <- inlineInto strict tiny defOf eligible tinyOnly kept n body
+                           body' <- inlineInto strict tiny defOf eligible tinyOnly apart kept n body
                            pure (insert n (MkRCFun args retRep isWorker body') defOf)
                        Just (MkRCError body) => do
-                           body' <- inlineInto strict tiny defOf eligible tinyOnly kept n body
+                           body' <- inlineInto strict tiny defOf eligible tinyOnly apart kept n body
                            pure (insert n (MkRCError body') defOf)
                        _ => pure defOf
         after <- get SpliceCount
-        goOrder kept eligible tinyOnly rest defOf' (if after > before then n :: acc else acc)
+        goOrder kept eligible tinyOnly apart rest defOf' (if after > before then n :: acc else acc)
 
 ||| Iteration cap for `applyLateInline`. Only a guard: the loop stops by
 ||| itself once a round splices nothing.

@@ -577,14 +577,20 @@ describe exactly what to expect changed between the two builds).
 `LateInline`'s early run (before `Phase 2`) splices a callee with exactly one
 call site (Criterion B on `RCExp`). It now also splices a callee that is not in
 a call cycle, has no `RLoop` and is not a CAF, with more than one call site, in
-two tiers (`--directive notinyinline` turns both off):
+three tiers (`--directive notinyinline` turns all three off):
 
 - at most `tinyAlwaysSize` (2) nodes: at every call site. The body is as
   small as the call it replaces, so nothing grows;
 - at most `tinyCalleeSize` (8) nodes: only where an argument is a closure the
   caller built (a local bound to a `partial`, possibly behind a `let` that
   only returns it, or a constant closure). That is the shape the splice pays
-  for: the callee applies the closure, and the application becomes a call.
+  for: the callee applies the closure, and the application becomes a call;
+- at most twice `tinyCalleeSize` (16) nodes when a `case` inspects a parameter
+  for which the caller supplies a known constructor. The caller can build it
+  in a `let` or pass a constant constructor. The early fold after the splice
+  can select the alternative. If the branch also returns the argument,
+  the caller keeps its binding. Field expressions still run once, including
+  those of fields the branch ignores (`Test224BuiltArguments`).
 
 A `dup` or `drop` of the callee's own parameter is not counted: `PushDown` and
 `DupMerge`, long after this pass, cancel most of them against the caller's, so

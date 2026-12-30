@@ -19,7 +19,7 @@ fi
 
 # Each of these workers has a borrowed twin (rc2/doc/borrow-params.md).
 missing=""
-for f in eq_eq_Eq_Ty allBig evens odds samePair; do
+for f in eq_eq_Eq_Ty allBig evens odds; do
     grep -qE "^def \{idris2rc2_worker_.*${f}.*_borrowed:" "$on" || missing="$missing $f"
 done
 if [ -z "$missing" ]; then
@@ -28,8 +28,25 @@ else
     fail "no borrowed twin for:$missing"
 fi
 
+# Inlining samePair at a freshly built MkP removes the call in probe.
+# Keep the call for this check and inspect that particular constructor.
+tiny="$TMP/${name}_notiny"
+if ! "$rc2" --cg rc2 --directive dumprcexpr --directive notinyinline "$here/$name.idr" -o "$tiny" \
+        > "$tiny.log" 2>&1 || ! "$tiny" | cmp -s - "$here/$name.expected"; then
+    fail "notinyinline build or output differs, see $tiny.log"
+elif ! grep -qE "^def \{idris2rc2_worker_.*samePair.*_borrowed:" "$tiny.rcexpr"; then
+    fail "no borrowed twin for samePair with notinyinline"
+elif ! awk '/^def / { probe = ($2 ~ /_worker_Main_probe[:_]/) }
+            probe && /^ *stackcon / { stack = 1 }
+            probe && /callRep .*samePair.*_borrowed:/ { lent = 1 }
+            END { exit !(stack && lent) }' "$tiny.rcexpr"; then
+    fail "probe does not lend a stack constructor to samePair"
+else
+    pass "probe lends its constructor to the borrowed twin of samePair"
+fi
+
 # A borrowed body owns nothing.
-owned="$(awk '/^def /{b = ($0 ~ /_borrowed:/ && $0 ~ /^def [^ ]*_borrowed:/)} b && /^ *(dup|drop|free|reuseOffer|releaseReuse) /' "$on")"
+owned="$(awk '/^def /{b = ($0 ~ /_borrowed:/ && $0 ~ /^def [^ ]*_borrowed:/)} b && /^ *(dup|drop|free|reuseOffer|releaseReuse) /' "$on" "$tiny.rcexpr")"
 if [ -z "$owned" ]; then
     pass "no refcount operation in a borrowed body"
 else

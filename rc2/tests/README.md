@@ -173,6 +173,7 @@ program's generated C.
 | `Test114Inline/SmallFunctionInline` | a small call-free helper spliced into its callers (`doc/inlining.md`) | refc valgrind |
 | `Test114Inline/CompareFusionThroughCall` | a comparison behind a call fuses into `RCmpCase` | refc valgrind |
 | `Test114Inline/DeadCodeInline` | a definition left with no caller is removed (`doc/dead-code-elim.md`) | refc valgrind |
+| `Test224BuiltArguments` | inline a small function at a known constructor argument, preserve field evaluation and stored values (`doc/inlining.md`) | refc valgrind check.sh |
 | `Test114Inline/InlineCalleeFirst` | Criterion A judged on the callee's rewritten body, callees first: a call chain and compare-based `<=` vanish, recursion and an over-threshold sum of small pieces stay calls (`doc/inlining.md`) | refc valgrind check.sh |
 | `Test114Inline/FunDedup` | functions with equal bodies become one (`doc/fun-dedup.md`): two equal loops, a second round; a loop with another constant stays | refc valgrind check.sh |
 | `Test114Inline/incremental` | Two exported names keep separate entry points and share one private worker. Compare the module dumps with `nofundedup`. | check.sh |

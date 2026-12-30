@@ -35,7 +35,11 @@ main = do
   args <- getArgs
   let n = length args
       nan = 0.0 / 0.0
-  printLn (eqT (A n) (A 1), eqT (A n) (A 0), eqT (B "x") (B "x"), eqT C C)
+  -- Keep calls with unknown tags so eqT still needs a worker.
+  let left = if n > 0 then A n else C
+      right = if n == 1 then A 1 else B "y"
+      other = if n == 1 then A 0 else C
+  printLn (eqT left right, eqT left other, eqT (B "x") (B "x"), eqT C C)
   printLn (ltDbl nan 1.0, ltDbl 1.0 nan, ltDbl 1.0 2.0, nan == nan, nan /= nan)
   printLn ('a' < 'b', cast {to = Int} n < 3, "ab" < "b", "b" < "ab")
   putStrLn (bound (cast n) 1)

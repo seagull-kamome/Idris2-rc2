@@ -47,11 +47,14 @@ main = do
   args <- getArgs
   let k = cast {to = Int} (length args)
   let s = "s" ++ show k
-  printLn (pick k Nothing 4 5)
-  printLn (pick k (Just 7) 4 5)
+  -- Preserve the branch in pick and pickStr when a known constructor would expose it to inlining.
+  let missing = if k > 0 then Nothing else Just k
+      present = if k > 0 then Just 7 else Nothing
+  printLn (pick k missing 4 5)
+  printLn (pick k present 4 5)
   printLn (both k Nothing)
   printLn (both k (Just 6))
-  putStrLn (pickStr s Nothing 4 5)
-  putStrLn (pickStr s (Just 7) 4 5)
+  putStrLn (pickStr s missing 4 5)
+  putStrLn (pickStr s present 4 5)
   putStrLn (force (lazyStr s Nothing))
   putStrLn (force (lazyStr s (Just 3)))
