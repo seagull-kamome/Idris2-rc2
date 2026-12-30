@@ -1,0 +1,119 @@
+-- values
+null: null, NULL
+least Int64: integer, INTEGER -9223372036854775808
+greatest Int64: integer, INTEGER 9223372036854775807
+real: real, REAL 0.1
+infinity: real, REAL inf
+NaN: null, NULL
+text: text, TEXT "\26085\26412\35486 \128008"
+empty text: text, TEXT ""
+text with NUL: text, TEXT "a\NULb"
+blob: blob, BLOB [0, 1, 0, 255]
+empty blob: blob, BLOB []
+length of a long text: Just (100000, True)
+text that is not UTF-8: Just "A\65533B"
+-- rows
+users: ()
+records: [#1 Alice Just 30 admin, #2 ぼぶ Nothing, #3 Carol Just 41]
+tuples: [("Alice", (Just 30, 0.5)), ("\12412\12406", (Nothing, 1.0)), ("Carol", (Just 41, 1.5))]
+one column: ["Carol"]
+no row: []
+first: Just "Carol"
+first of none: Nothing
+["INTEGER 2", "TEXT \"\\12412\\12406\"", "NULL", "INTEGER 0"]
+fold: 5000050000
+rowid: 3
+update: ()
+changes: 3
+RETURNING: [(4, "Dave")]
+-- parameters
+by name: [(2, "x1")]
+by place: [(2, "x1")]
+a name too many: error: the statement has no parameter named ":m"
+a name missing: error: no value was given for the parameter :n
+a name without its sign: error: the statement has no parameter named "s"
+too few: error: parameters in the statement: 2, values given: 1
+too many: error: parameters in the statement: 2, values given: 3
+none wanted: error: parameters in the statement: 0, values given: 1
+a list: [(1, 2)]
+too large: error: parameter 2: 9223372036854775808 does not fit in 64 bits
+too large Bits64: error: parameter 1: 18446744073709551615 does not fit in 64 bits
+-- errors
+users: ()
+syntax: error: SQLite:1: near "SELEKT": syntax error
+no table: error: SQLite:1: no such table: nowhere
+script: error: SQLite:1: no such table: nowhere
+the script stopped there: ["t"]
+two statements: error: the SQL has more than one statement
+none of them ran: Just 3
+a second one that is wrong: error: the SQL has more than one statement
+a comment after it: Just 1
+no statement: error: the SQL has no statement
+NUL in SQL: error: the SQL has a NUL character in it
+NUL in a script: error: the SQL has a NUL character in it
+unique: error: SQLite:2067: UNIQUE constraint failed: users.name
+as expected
+as expected
+SQLite:2067: UNIQUE constraint failed: users.name
+as expected
+as expected
+as expected
+foreign keys on: ()
+as expected
+wrong type: error: column 1 (name): expected INTEGER, found TEXT
+NULL: error: column 1 (age): expected INTEGER, found NULL
+out of range: error: column 0 (256): 256 does not fit in Bits8
+negative Nat: error: column 0 (-1): -1 does not fit in Nat
+not a Bool: error: column 0 (2): expected 0 or 1, found 2
+too few columns: error: columns in the result: 1, the row type reads more
+too many columns: error: columns in the result: 2, the row type reads: 1
+an error in the middle: error: SQLite:1: integer overflow
+still works: Just 3
+-- prepared statements
+users: ()
+1: ["Alice"]
+3: ["Carol"]
+wrong count: error: parameters in the statement: 1, values given: 0
+2, after an error: ["\12412\12406"]
+add: ()
+add again: error: SQLite:2067: UNIQUE constraint failed: users.name
+add another: ()
+within its own rows: Left the statement is used while its rows are being read
+another within the rows: ["Alice", "Carol", "Dave", "Eve", "\12412\12406"]
+-- transactions
+users: ()
+commit: ()
+count: Just 4
+inside: Just 5
+rollback: error: SQLite:2067: UNIQUE constraint failed: users.name
+count: Just 4
+inner: error: SQLite:2067: UNIQUE constraint failed: users.name
+inner that works: ()
+nested: ()
+names: ["Alice", "\12412\12406", "Carol", "Dave", "Eve", "Grace"]
+Left "changed my mind"
+count: Just 6
+commit that fails: error: SQLite:787: FOREIGN KEY constraint failed
+nothing is left open: ()
+-- closing
+users: ()
+query: error: the database is closed
+script: error: the database is closed
+prepare: error: the database is closed
+statement: error: the database is closed
+transaction: error: the database is closed
+rowid: error: the database is closed
+statement alone: ["Alice"]
+closed within a fold: 3
+-- files
+version 3: True
+missing, read only: error: SQLite:14: unable to open database file
+missing, read and write: error: SQLite:14: unable to open database file
+NUL in the path: error: the path of the database has a NUL character in it
+made: ()
+read again: Just 3
+write, read only: error: SQLite:8: attempt to write a readonly database
+the second: busy
+two writers: ()
+the second, later: ()
+not a database: error: SQLite:26: file is not a database

@@ -804,6 +804,16 @@ doc/manual/
 - `cgi`は`SIGKILL`を受けても止まらない子(D状態)を専用のスレッドで回収する。回収を待つ接続が
   あるわけではないが、そのスレッドは子が戻るまで残る。
 
+## `libs/sqlite`(`Database.SQLite`)の残り
+
+設計は`libs/sqlite/doc/sqlite.md`。
+
+- `sqlite3_interrupt`が無いので、`Control.Task`のタスクをやめても、始まった問い合わせは最後まで走る。
+- Idrisで書いた関数・照合順序・フック(Cからのコールバックが要る)。
+- BLOBの部分的な読み書き、バックアップAPI、接続のプール。
+- 型付きのSQL(`idris2-sqlite3`の`Expr`/`Cmd`のようなもの)と、`FromRow`の自動導出。
+- 行の読み取りはCの約4.6倍(100万行3列で362ms対79ms)。`callgrind`では、`RowParser`のクロージャの呼び出しとセルの確保・解放が目立つ。
+
 ## HTTPクライアントの一本化の残り
 
 `Network.Async.HTTP.Client.Curl`(`libs/web/doc/async-http-client.md`)ができ、
