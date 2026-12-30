@@ -80,8 +80,10 @@ divertForeign n d@(MkRCForeign ccs fargs ret) =
   where
     inputAlias : List CFType -> CFType -> Maybe String
     inputAlias [CFWorld] (CFIORes CFString) = case parseForeign ccs of
-        Right (Just (MkForeignSpec "C" (FSymbol "idris2_getStr") ["libidris2_support", "idris_support.h"])) =>
-            Just "idris2rc2_getStrFixed"
+        Right (Just (MkForeignSpec tag (FSymbol "idris2_getStr") ("libidris2_support" :: headers))) =>
+            if (tag == "C" || tag == "RefC" || tag == "C__collect_safe") &&
+                (null headers || headers == ["idris_support.h"])
+               then Just "idris2rc2_getStrFixed" else Nothing
         _ => Nothing
     inputAlias _ _ = Nothing
 divertForeign _ d = d

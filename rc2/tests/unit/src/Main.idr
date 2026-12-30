@@ -217,6 +217,10 @@ main = do
           _ => "original"
       ioString = CFIORes CFString
   putStrLn $ selected [spec] [CFWorld] ioString
+  putStrLn $ selected ["RefC:idris2_getStr,libother"] [CFWorld] ioString
+  putStrLn $ selected ["C__collect_safe:idris2_getStr,libidris2_support,other.h"] [CFWorld] ioString
+  putStrLn $ selected ["C:idris2_getStr"] [CFWorld] ioString
+  putStrLn $ selected [spec, "RefC:readOther,libidris2_support"] [CFWorld] ioString
   putStrLn $ selected [spec, "RC2:readOther"] [CFWorld] ioString
   putStrLn $ selected ["C:idris2_getStr,libother,idris_support.h"] [CFWorld] ioString
   putStrLn $ selected ["C:idris2_getStr,libidris2_support,other.h"] [CFWorld] ioString
