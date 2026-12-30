@@ -19,7 +19,7 @@ import Database.SQLite
 
 -- Slow enough to be seen by a timer of a few milliseconds.
 slowly : String
-slowly = "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 3000000) SELECT max(i) FROM n"
+slowly = "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1000000) SELECT max(i) FROM n"
 
 ticking : IORef Nat -> Task ()
 ticking ticks = do
@@ -54,14 +54,16 @@ manyTasks db = do
 givenUp : Database -> Task ()
 givenUp db = do
   started <- onReactor (makeSemaphore 0)
+  gone <- onReactor (makeSemaphore 0)
+  -- the transaction can't end before it has been given up
   r <- race (blocking (semaphoreWait started)) $ blocking $ transaction db $ do
     Right () <- execute db "INSERT INTO t VALUES (1000)" []
       | Left e => pure (Left e)
     semaphorePost started
-    Right (Just _) <- queryFirst {a = Int} db slowly []
-      | _ => pure (Left (UsageError "slowly"))
+    semaphoreWait gone
     execute db "INSERT INTO t VALUES (-1000)" []
   onReactor (putStrLn (either (const "given up") (const "in time") r))
+  onReactor (semaphorePost gone)
   -- waits for the lock until the transaction is over
   n <- blocking (queryFirst {a = Int} db "SELECT count(*) FROM t WHERE abs(x) = 1000" [])
   onReactor (putStrLn (either show show n))
