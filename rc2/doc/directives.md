@@ -226,6 +226,10 @@ build. This also applies to a module's `.rcexpr` under `--inc rc2`.
   (the object to the executable, or the library of `staticlib`/`sharedlib`).
   `tools/c-split` reads it to write a Makefile for the parts it splits the
   `.c` into.
+- **`ironly`** -- writes the same final `.rcexpr` as `dumprcexpr` and
+  stops before generating C. For whole-program builds such as the
+  `rcexpr-lint` self-check. Incompatible with incremental compilation,
+  execution, `staticlib`, `sharedlib` and `writecc`.
 - **`nocc`** -- writes the `.c` (and the `.h`/`.link` of a library, and the
   `.cmd` of `writecc`) and stops there: the C compiler does not run
   (whole-program compiles only). For a build that compiles the C another

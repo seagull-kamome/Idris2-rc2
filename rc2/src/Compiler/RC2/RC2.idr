@@ -875,6 +875,9 @@ compileExprWhole c s _ outputDir tm outfile =
      let sharedLib = "sharedlib" `elem` directiveList
      when (staticLib && sharedLib) $
          throw $ GenericMsg EmptyFC "[rc2] --directive staticlib and --directive sharedlib cannot be used together"
+     let irOnly = "ironly" `elem` directiveList
+     when (irOnly && (staticLib || sharedLib || ("writecc" `elem` directiveList))) $
+         throw $ GenericMsg EmptyFC "[rc2] ironly cannot produce a library or writecc commands"
      let library = staticLib || sharedLib
      let noMain = ("nomain" `elem` directiveList) || library
      cdata <- getCompileDataWith ["RC2", "RefC", "C"] False Cases tm
@@ -951,8 +954,9 @@ compileExprWhole c s _ outputDir tm outfile =
      -- the exact directive set active for this compile, so a dump
      -- found later says which optimization stages ran without
      -- re-running the build to find out.
-     when ("dumprcexpr" `elem` directiveList) $
-         writeDump (outputDir </> outfile ++ ".rcexpr")
+     let irFile = outputDir </> outfile ++ ".rcexpr"
+     when (irOnly || ("dumprcexpr" `elem` directiveList)) $
+         writeDump irFile
              ("-- " ++ directiveText directiveList ++ "\n" ++
               prettyProgram (collectLazyCAFs (namedDefs cdata)) defs)
      when ("dumppending" `elem` directiveList) $
@@ -967,6 +971,10 @@ compileExprWhole c s _ outputDir tm outfile =
      -- rc2/doc/lambda-lifting.md.
      when ("dumplifts" `elem` directiveList) $
          writeDump (outputDir </> outfile ++ ".lifts") (dumpLifts liftInfos)
+
+     -- The lint self-check needs the final IR, before any work for C.
+     False <- pure irOnly
+       | True => pure (Just irFile)
 
      -- `dumpcc`: print the C compile/link command(s) to stdout; `writecc`:
      -- write them to a `.cmd` file next to the `.c`; `nocc`: run neither
@@ -1156,7 +1164,9 @@ compileExpr c s tmpDir outputDir tm outfile = do
         directiveList <- rc2Directives
         let library = ("staticlib" `elem` directiveList) || ("sharedlib" `elem` directiveList)
         if not library && not (wholeProgram sesh) && ((Other "rc2") `elem` incrementalCGs sesh)
-           then compileExprInc c s tmpDir outputDir tm outfile
+           then if "ironly" `elem` directiveList
+                   then throw $ GenericMsg EmptyFC "[rc2] ironly requires a whole-program build"
+                   else compileExprInc c s tmpDir outputDir tm outfile
            else compileExprWhole c s tmpDir outputDir tm outfile
 
 ||| `Compiler.Common.Codegen`'s own `incCompileFile` hook -- called
@@ -1174,6 +1184,8 @@ incCompile : Ref Ctxt Defs -> Ref Syn SyntaxInfo ->
 incCompile c s sourceFile = recordFailure $ do
     cdata <- getIncCompileData False Cases
     ds <- rc2Directives
+    when ("ironly" `elem` ds) $
+        throw $ GenericMsg EmptyFC "[rc2] ironly requires a whole-program build"
     -- CSE reads the bodies from the context. Fold its returned trees, including new helpers.
     shared <- incrementalCse !(currentNS <$> get Ctxt) (map (\(n, _, _) => n) (namedDefs cdata))
     let ndefs = snd (targetPrimsFolded ds Nothing shared)
@@ -1222,8 +1234,11 @@ incCompile c s sourceFile = recordFailure $ do
 export
 executeExpr : Ref Ctxt Defs -> Ref Syn SyntaxInfo ->
               (execDir : String) -> ClosedTerm -> Core ()
-executeExpr c s tmpDir tm = do
+executeExpr c s tmpDir tm = recordFailure $ do
   do let outfile = "_tmp_rc2"
+     ds <- rc2Directives
+     when ("ironly" `elem` ds) $
+         throw $ GenericMsg EmptyFC "[rc2] ironly cannot execute a program"
      Just _ <- compileExpr c s tmpDir tmpDir tm outfile
        | Nothing => do coreLift_ $ putStrLn "Error: failed to compile"
      coreLift_ $ system (tmpDir </> outfile)

@@ -516,8 +516,9 @@ checking both the exit code and the exact report text (the fixture's
 | `flowclean.rcexpr` | `--flow`: the program of `flowunbox`, its parameter boxed -- no conflict |
 
 The test suite only lints small programs. `selfcheck.sh` lints the whole
-compiler, rc2-norepl, as the rc2 in `rc2/build/exec` generates it (run it
-from a shell that has sourced `env.sh`, with rc2 built and installed):
+compiler, rc2-norepl, as the rc2 in `rc2/build/exec` generates it. It uses
+`--directive ironly` to stop at the final RCExp dump and skip C generation.
+With rc2 installed and `env.sh` sourced, run
 
 ```sh
 tools/rcexpr-lint/selfcheck.sh
