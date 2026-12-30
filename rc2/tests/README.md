@@ -15,8 +15,9 @@ them; its header comment says how to run one by hand.
 4. **valgrind**: the leak-sensitive tests again, failing on any memory
    error or on any leak (`KNOWN_LEAK_BYTES` is empty).
 5. **tsan**: the threaded tests under ThreadSanitizer (`tsan.sh`).
-6. **cell pool, String primitives and libraries** (`pool/run.sh`, `strings/run.sh`, `library/run.sh`).
-7. **unit tests** (`unit/`): the compiler package on `RCExp` built by hand, for shapes of a
+6. **Expected output regeneration** (`test-regen.sh`), using stand-in compilers in a temporary tree.
+7. **cell pool, String primitives and libraries** (`pool/run.sh`, `strings/run.sh`, `library/run.sh`).
+8. **unit tests** (`unit/`): the compiler package on `RCExp` built by hand, for shapes of a
    `case` that no program of the suite produces (`mkConCase`/`mkConstCase`, `DualABI.structCase`
    and `structSites`), built against the **installed** `rc2` and compared with `unit/unit.expected`.
    `verify.sh --skip-build` does not install: after a change to the compiler, run
@@ -24,14 +25,24 @@ them; its header comment says how to run one by hand.
 
 To run some tests only: `./verify.sh --only 193`, `--only 'Test13*'` or
 `--group leak` (repeatable; see the header of `verify.sh`). The selected run
-skips refc-suite, tsan, the cell pool, the String model, the library checks and the unit tests.
+skips refc-suite, tsan, the regeneration check, the cell pool, the String model,
+the library checks and the unit tests.
 
 A smoke test's output is checked one of two ways:
 
 | mark | expected output |
 |---|---|
-| refc | whatever real `idris2 --cg refc` prints for the same program; `TestN.expected` is a saved copy for `--no-refc` runs |
+| refc | `TestN.expected`, regenerated from `idris2 --cg refc` with `--regen-expected` |
 | saved | `TestN.expected` only, verified by hand once. For programs real RefC can't build or prints differently for a known reason (`NO_REFC_DIFF_TESTS`, each with its reason in `verify.sh`) |
+
+To update one reference, run `./verify.sh --skip-build --regen-expected --only 90`
+with the test number you need. The runner replaces that test's file only
+after both programs succeed and their stdout matches byte for byte, including
+trailing newlines. Empty output is valid. Ordinary runs include rc2's stderr
+in the comparison, so regeneration rejects unexpected rc2 diagnostics.
+Inspect `build/TestN_{rc2,refc}.{out,err}` and `build/TestN.diff` on failure.
+A failure leaves the old file intact and does not prevent other tests from
+updating theirs.
 
 Other marks in the tables below:
 

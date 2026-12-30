@@ -98,10 +98,9 @@
 #                       stage, not a script bug; report it as a normal
 #                       FAIL rather than special-casing it.
 #   --regen-expected   Rebuild each smoke test with real `idris2 --cg
-#                       refc` too, and overwrite its own
-#                       rc2/tests/TestN/TestN.expected with that run's
-#                       output, before diffing rc2's own output against
-#                       it as usual. Slower (every smoke test gets
+#                       refc` too. Save its stdout only if both runs
+#                       succeed and agree byte for byte. Run logs and
+#                       diffs stay in build/. Slower (every test gets
 #                       built twice, once per backend) -- normal runs
 #                       skip real refc entirely and just diff against
 #                       whatever's already saved. Run this after
@@ -546,9 +545,21 @@ if [ "$SELECTING" -eq 1 ]; then
     ALL_TESTS="$(echo $selected | tr ' ' '\n')"
     echo "Selected $(echo "$ALL_TESTS" | wc -l) test(s): $(echo $ALL_TESTS)"
 fi
+
+# Stage the verified output beside its destination so even a failed
+# copy or an interruption cannot leave a partial .expected file.
+save_expected() (
+    local src=$1 dest=$2 tmp
+    if [ -f "$dest" ] && cmp -s "$src" "$dest"; then return 0; fi
+    tmp=$(mktemp "$dest.XXXXXX") || return 1
+    trap 'rm -f -- "$tmp"' EXIT
+    cp --preserve=mode "$src" "$tmp" && mv -fT "$tmp" "$dest"
+)
+
 TIMED_OUT_TESTS=""
 
 for name in $ALL_TESTS; do
+    fail_before=$fail
     compile_t0="$(date +%s.%N)"
     # A companion C file ($name.c) supplies the actual C-side
     # implementation a %foreign declaration needs (e.g. a struct
@@ -578,8 +589,9 @@ for name in $ALL_TESTS; do
     env "${companion_env[@]}" "$IDRIS2RC2" --cg rc2 -p contrib -p network -p linear -p rc2base \
         --directive dumprcexpr "${directive_flags[@]}" "$RC2_DIR/tests/$name/$name.idr" -o "$TMP/${name}_rc2" \
         > "$TMP/${name}_compile.log" 2>&1
+    compile_status=$?
     compile_time="$(elapsed "$compile_t0" "$(date +%s.%N)")"
-    if [ ! -x "$TMP/${name}_rc2" ]; then
+    if [ "$compile_status" -ne 0 ] || [ ! -x "$TMP/${name}_rc2" ]; then
         report_fail "$name" "rc2 compile error (compile ${compile_time}s), see $TMP/${name}_compile.log"
         continue
     fi
@@ -607,8 +619,17 @@ for name in $ALL_TESTS; do
         fi
     fi
 
+    regen=0
+    if [ "$REGEN_EXPECTED" -eq 1 ] && ! is_in "$name" "$NO_REFC_DIFF_TESTS"; then
+        regen=1
+    fi
     run_t0="$(date +%s.%N)"
-    actual="$(timeout --kill-after=5 "$TEST_TIMEOUT" "$TMP/${name}_rc2" 2>&1)"
+    if [ "$regen" -eq 1 ]; then
+        timeout --kill-after=5 "$TEST_TIMEOUT" "$TMP/${name}_rc2" \
+            > "$TMP/${name}_rc2.out" 2> "$TMP/${name}_rc2.err"
+    else
+        actual="$(timeout --kill-after=5 "$TEST_TIMEOUT" "$TMP/${name}_rc2" 2>&1)"
+    fi
     run_status=$?
     run_time="$(elapsed "$run_t0" "$(date +%s.%N)")"
     # 124: `timeout` stopped it; 137: it had to be killed as well.
@@ -618,7 +639,39 @@ for name in $ALL_TESTS; do
         continue
     fi
 
-    if is_in "$name" "$NO_REFC_DIFF_TESTS"; then
+    if [ "$regen" -eq 1 ]; then
+        if [ "$run_status" -ne 0 ]; then
+            report_fail "$name" "rc2 exited $run_status, see $TMP/${name}_rc2.err"
+            continue
+        fi
+        # Ordinary runs also compare rc2's stderr with the saved output.
+        if [ -s "$TMP/${name}_rc2.err" ]; then
+            report_fail "$name" "unexpected rc2 stderr, see $TMP/${name}_rc2.err"
+            continue
+        fi
+        # A failed check.sh or lint already disqualifies this test.
+        [ "$fail" -eq "$fail_before" ] || continue
+        if ! env "${companion_env[@]}" idris2 --cg refc -p network -p linear -p rc2base \
+                "$RC2_DIR/tests/$name/$name.idr" -o "$TMP/${name}_refc" \
+                > "$TMP/${name}_refc_compile.log" 2>&1 || [ ! -x "$TMP/${name}_refc" ]; then
+            report_fail "$name" "refc compile error, see $TMP/${name}_refc_compile.log"
+            continue
+        fi
+        timeout --kill-after=5 "$TEST_TIMEOUT" "$TMP/${name}_refc" \
+            > "$TMP/${name}_refc.out" 2> "$TMP/${name}_refc.err"
+        refc_status=$?
+        if [ "$refc_status" -eq 124 ] || [ "$refc_status" -eq 137 ]; then
+            report_fail "$name" "refc timed out after ${TEST_TIMEOUT}s, see $TMP/${name}_refc.err"
+        elif [ "$refc_status" -ne 0 ]; then
+            report_fail "$name" "refc exited $refc_status, see $TMP/${name}_refc.err"
+        elif ! diff -u "$TMP/${name}_refc.out" "$TMP/${name}_rc2.out" > "$TMP/${name}.diff"; then
+            report_fail "$name" "output mismatch, see $TMP/${name}.diff"
+        elif ! save_expected "$TMP/${name}_refc.out" "$RC2_DIR/tests/$name/$name.expected"; then
+            report_fail "$name" "could not save $name.expected"
+        else
+            report_pass "$name ($(timing_note "$compile_time" "$run_time"))"
+        fi
+    elif is_in "$name" "$NO_REFC_DIFF_TESTS"; then
         if [ -f "$RC2_DIR/tests/$name/$name.expected" ]; then
             expected="$(cat "$RC2_DIR/tests/$name/$name.expected")"
             if [ "$actual" = "$expected" ]; then
@@ -631,16 +684,6 @@ for name in $ALL_TESTS; do
         fi
     else
         expected_file="$RC2_DIR/tests/$name/$name.expected"
-        if [ "$REGEN_EXPECTED" -eq 1 ]; then
-            env "${companion_env[@]}" idris2 --cg refc -p network -p linear -p rc2base \
-                "$RC2_DIR/tests/$name/$name.idr" -o "$TMP/${name}_refc" \
-                > "$TMP/${name}_refc_compile.log" 2>&1
-            if [ ! -x "$TMP/${name}_refc" ]; then
-                report_fail "$name" "refc compile error, see $TMP/${name}_refc_compile.log"
-                continue
-            fi
-            timeout --kill-after=5 "$TEST_TIMEOUT" "$TMP/${name}_refc" > "$expected_file" 2>&1
-        fi
         if [ ! -f "$expected_file" ]; then
             report_fail "$name" "no saved .expected -- run with --regen-expected first"
             continue
@@ -750,6 +793,13 @@ if [ "$DO_TSAN" -eq 1 ]; then
 fi
 
 if [ "$SELECTING" -eq 0 ]; then
+echo
+if bash "$SCRIPT_DIR/test-regen.sh" > "$TMP/test-regen.log" 2>&1; then
+    report_pass "verify.sh --regen-expected"
+else
+    report_fail "verify.sh --regen-expected" "see $TMP/test-regen.log"
+fi
+
 echo
 echo "=== cell pool stress (pool/run.sh) ==="
 while IFS= read -r line; do
