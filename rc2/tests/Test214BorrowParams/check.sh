@@ -28,6 +28,17 @@ else
     fail "no borrowed twin for:$missing"
 fi
 
+# main compares t with itself and keeps it for later calls. The two
+# references lent to (==) should both cancel against their postDrops.
+self=$(grep -E 'callRep .*_eq_eq_Eq_Ty_borrowed:.* \[(v[0-9]+), \1\]$' "$on")
+if [ -z "$self" ]; then
+    fail "missing borrowed comparison of a value with itself"
+elif grep -qE 'postDrop= \[(v[0-9]+), \1\] \[\1, \1\]$' <<<"$self"; then
+    fail "two drops left on a borrowed comparison of a value with itself"
+else
+    pass "no redundant pair of drops on a borrowed comparison of a value with itself"
+fi
+
 # Inlining samePair at a freshly built MkP removes the call in probe.
 # Keep the call for this check and inspect that particular constructor.
 tiny="$TMP/${name}_notiny"

@@ -9,19 +9,13 @@
 ||| one alt and no default is no branch, and its alt is in the region)
 ||| into one RDup with a higher `extra`, trading N atomic increments (each
 ||| paying its own conditional-branch-plus-atomic-add cost) for a single
-||| batched one via idris2rc2_dup_n. Runs after DeadCode and PushDown, and
-||| before LeafTail and Compiler.RC2.Opts.DeadVars, since later passes
-||| (Compiler.RC2.Opts.Loop's wrapInvariantDups/dupInvariantBoxed,
-||| Compiler.RC2.Opts.ConAltNative's wrapNDups) are themselves what NEWLY
-||| introduces most of the individual-adjacent-RDup shapes this pass
-||| targets -- running earlier would miss everything those later passes
-||| go on to construct.
+||| batched one via idris2rc2_dup_n.
 |||
-||| Running after those also makes this the right place for the
-||| complementary peephole, `cancelDupDrop`: an `RDup` whose own local is
-||| released again by an `RDrop` in the same refcount-only run, with
-||| nothing in between that could observe the count. (`toRCDefs` sweeps it
-||| once more after DeadVars, which can make such a pair adjacent.)
+||| Cancel adjacent pairs after PushDown, before LeafTail. Leave each
+||| remaining dup at its use until BorrowParams has added postDrops and
+||| DeadVars has erased dead lets. Then cancel again and merge what is
+||| left. Merging earlier can move a dup away from the call that borrows
+||| its local (doc/borrow-params.md).
 |||
 ||| Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
 ||| Licensed under the BSD 3-Clause License.
@@ -324,11 +318,8 @@ mutual
                        in snd (rewriteRegion ns (collectDupCounts e') empty e')
 
 ||| `cancelDupDrop` alone over one whole definition, with no re-merge.
-||| Run once more after `Compiler.RC2.Opts.DeadVars`: erasing a dead `RLet`
-||| can leave a `dup` and a `drop` of the same local adjacent that
-||| weren't when this module's own pass ran, and nothing afterwards
-||| would notice. `rc2/tests/Test79DupMerge`'s own verify.sh check
-||| relies on no such pair surviving.
+||| The early sweep before LeafTail. The later `applyDupMerge` runs
+||| the same cancellation before combining dups in each region.
 export
 applyCancelDupDrop : RCDef -> RCDef
 applyCancelDupDrop (MkRCFun args retRep isWorker body) = MkRCFun args retRep isWorker (cancelDupDrop (nativeBound args body) body)

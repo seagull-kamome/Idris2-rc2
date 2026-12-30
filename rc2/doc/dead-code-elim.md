@@ -46,7 +46,8 @@ Compiler.RC2.Opts.InlineCExp
   -> Compiler.RC2.Opts.DualABI          (worker/wrapper synthesis, call-site rewrite)
   -> Compiler.RC2.Opts.Reuse            (re-check of dead offers)
   -> Compiler.RC2.Opts.DeadCode         (this module)
-  -> Compiler.RC2.Opts.PushDown -> DupMerge -> LeafTail -> DeadVars -> FunDedup
+  -> Compiler.RC2.Opts.PushDown -> DupMerge (cancel only) -> LeafTail
+  -> BorrowParams -> DeadVars -> DupMerge -> FunDedup
   -> Compiler.RC2.Emit             (purely mechanical RCExp -> C)
 ```
 

@@ -58,8 +58,10 @@ calls the twin and drops its arguments, for its Boxed entry (closures) and for t
 code elimination removes it when nothing calls it. A worker that nothing calls directly gets no twin.
 
 A call to a twin lists in its `postDrop` the arguments it owned. A caller that keeps an argument had a
-`dup` in front of the call, and the sweep after Dead variables (`DupMerge.applyCancelDupDrop`) cancels
-the two.
+`dup` in front of the call. Keep that `dup` there until `BorrowParams` has added the `postDrop`.
+For example, in `t == u` followed by `t == t` with later uses of `t`, merging all increments at
+the first call would leave two drops at the second. Run only cancellation before `LeafTail`.
+After `DeadVars`, `DupMerge` cancels adjacent pairs again before merging the remaining increments.
 
 ## Where it runs
 

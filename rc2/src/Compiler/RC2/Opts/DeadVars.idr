@@ -27,7 +27,7 @@
 ||| `freeLocalsR`-over-the-final-body check below doesn't care *why* a
 ||| field ended up unreferenced, only whether it is.
 |||
-||| Runs after `Compiler.RC2.Opts.DupMerge` and `Compiler.RC2.Opts.LeafTail`: every pass that renames or freshens a
+||| Runs after BorrowParams and before merging dups. Every pass that renames or freshens a
 ||| variable id (`Compiler.RC2.Opts.Loop`/`MutualLoop`/`LateInline`/
 ||| `SpecClosure`/`DualABI`) has already had its turn by then, so a `0`
 ||| placed here is never at risk of being renamed into a genuine id

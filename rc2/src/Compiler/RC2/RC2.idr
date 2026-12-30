@@ -21,9 +21,9 @@
 |||    return (`DualABI`, `NullParams`), reuse re-check (`Reuse`)
 ||| 9. Forwarder aliases (`FwdAlias`), dead-code elimination (`DeadCode`),
 |||    dup/drop push-down (`PushDown`),
-|||    dup merging (`DupMerge`), leaf tail calls (`LeafTail`), borrowed
+|||    dup/drop cancellation, leaf tail calls (`LeafTail`), borrowed
 |||    parameters (`BorrowParams`), dead variable erasure (`DeadVars`),
-|||    function dedup (`FunDedup`, whole program only)
+|||    cancellation and merging (`DupMerge`), function dedup (`FunDedup`, whole program only)
 ||| 10. C generation (`Emit`) and C compiler invocation (`CC`)
 |||
 ||| Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
@@ -490,11 +490,13 @@ toRCDefs strict0 directives incremental roots thunks preFolded = do
     -- rc2/doc/pushdown.md: a dup/drop run in front of a case moves into the arms.
     pushedDown <- unlessOff [NoPushDown] directives pruned $
         logTime 2 "rc2: Dup/drop push-down" $ pure (map (\(n, d) => (n, applyPushDown d)) pruned)
-    dupMerged <- unlessOff [NoDupMerge] directives pushedDown $
-        logTime 2 "rc2: Dup merge" $ pure (map (\(n, d) => (n, applyDupMerge d)) pushedDown)
+    -- Keep individual dups next to calls until BorrowParams has added
+    -- their postDrops. Cancel adjacent pairs before LeafTail as before.
+    earlyCancelled <- unlessOff [NoDupMerge] directives pushedDown $
+        logTime 2 "rc2: Dup/drop cancel" $ pure (map (\(n, d) => (n, applyCancelDupDrop d)) pushedDown)
     -- rc2/doc/leaf-tail-calls.md: before Dead variable erasure, which reserves id 0.
-    leafTailed <- unlessOff [NoLeafTail] directives dupMerged $
-        logTime 2 "rc2: Leaf tail calls" $ applyLeafTail dupMerged
+    leafTailed <- unlessOff [NoLeafTail] directives earlyCancelled $
+        logTime 2 "rc2: Leaf tail calls" $ applyLeafTail earlyCancelled
     -- rc2/doc/borrow-params.md: after every pass that decides a reuse or adds a
     -- direct call, and before the cancellation sweep below, which removes the
     -- `dup` of a caller that keeps what it lends.
@@ -502,15 +504,11 @@ toRCDefs strict0 directives incremental roots thunks preFolded = do
         logTime 2 "rc2: Borrowed parameters" $ pure (applyBorrowParams leafTailed)
     erased <- unlessOff [NoDeadVars] directives borrowed $
         logTime 2 "rc2: Dead variable erasure" $ pure (map (\(n, d) => (n, applyDeadVars (not (stageOff NoConstAlias directives)) d)) borrowed)
-    -- Erasing a dead `RLet` can leave a `dup` and a `drop` of the same
-    -- local adjacent that weren't when Dup merge ran, so its own
-    -- cancellation peephole gets one more sweep here -- no re-merge,
-    -- and gated by the same directive. Then every run is put in its
-    -- canonical form for Emit's batching, and a dup that opens every arm
-    -- of a case moves in front of it (rc2/doc/pushdown.md).
+    -- Cancel drops exposed by BorrowParams and DeadVars before merging
+    -- the remaining dups. Normalize runs for batching in Emit.
     cancelled <- unlessOff [NoDupMerge] directives erased $
-        logTime 2 "rc2: Dup/drop cancel (post dead-vars)" $
-                           pure (map (\(n, d) => (n, applyNormalizeRuns (applyCancelDupDrop d))) erased)
+        logTime 2 "rc2: Dup merge" $
+                           pure (map (\(n, d) => (n, applyNormalizeRuns (applyDupMerge d))) erased)
     -- rc2/doc/dead-fields.md, "Constant constructors": only a whole
     -- program sees every reader of a field.
     unreadDropped <- if (stageOff NoConstFields directives) || incremental

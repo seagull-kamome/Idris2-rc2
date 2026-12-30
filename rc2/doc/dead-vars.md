@@ -94,7 +94,7 @@ own top-level parameters and `RConAlt` fields included -- now starts
 at `1` instead of `0` specifically to guarantee this globally, with no
 scan required.
 
-## Why last, strictly after `Compiler.RC2.Opts.DupMerge`
+## Why after passes that rename locals
 
 Renaming preserves "is this id referenced anywhere" as a structural
 property: if id `x` doesn't appear in `freeLocalsR body`, then after a
@@ -107,7 +107,8 @@ Every pass that renames or freshens a variable id anywhere
 `Compiler.RC2.Opts.LateInline`'s splicing, `Compiler.RC2.Opts.SpecClosure`'s
 cloning, `Compiler.RC2.Opts.DualABI`'s worker/wrapper split) runs strictly
 before this pass, so `0` is placed once, by this pass alone, and never
-touched again before `Compiler.RC2.Emit` consumes it. Disable with
+touched again before `Compiler.RC2.Emit` consumes it. Merging dups afterwards
+only combines uses of a live local. Disable with
 `--directive nodeadvars`.
 
 ## What `Emit.idr` does with it
