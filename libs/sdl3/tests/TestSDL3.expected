@@ -13,6 +13,7 @@ quit
 nothing left: True
 nothing to wait for: True
 a is held: False
+scancodes that do not exist: [False, False, False]
 -- another thread
 on the main thread already
 at once: ok

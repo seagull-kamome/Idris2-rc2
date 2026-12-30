@@ -28,6 +28,9 @@ const SDL_Event *idris2rc2_sdl3_waitEvent(int32_t timeoutMS);
 bool idris2rc2_sdl3_pushEvent(uint32_t type);
 bool idris2rc2_sdl3_pushKey(bool down, int32_t scancode, uint32_t key);
 
+// Whether the key is held down; false for a scancode outside SDL's table.
+bool idris2rc2_sdl3_isKeyDown(int32_t scancode);
+
 // Runs `action : PrimIO ()` on the main thread, the next time it handles
 // events (at once when called there). `wait` blocks until it has run.
 bool idris2rc2_sdl3_runOnMain(IDRIS2RC2_Closure *action, bool wait);

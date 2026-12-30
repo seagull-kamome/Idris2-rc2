@@ -66,6 +66,12 @@ bool idris2rc2_sdl3_pushKey(bool down, int32_t scancode, uint32_t key) {
   return SDL_PushEvent(&event);
 }
 
+bool idris2rc2_sdl3_isKeyDown(int32_t scancode) {
+  int count = 0;
+  const bool *down = SDL_GetKeyboardState(&count);
+  return scancode >= 0 && scancode < count && down[scancode];
+}
+
 // applyClosure consumes the closure and wants the erased world token, as in
 // idris2rc2_threadTrampoline.
 static void SDLCALL idris2rc2_sdl3_applyAction(void *action) {

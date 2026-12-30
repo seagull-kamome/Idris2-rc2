@@ -27,7 +27,7 @@ prim__push : Bits32 -> PrimIO Bits8
 %foreign "CExpr:(idris2rc2_sdl3_pushKey($1, $2, $3)),libidris2rc2_sdl3;libSDL3,idris2rc2_sdl3_util.h"
 prim__pushKey : Bits8 -> Int32 -> Bits32 -> PrimIO Bits8
 
-%foreign "CExpr:(SDL_GetKeyboardState(NULL)[$1]),libSDL3,SDL3/SDL.h"
+%foreign "CExpr:(idris2rc2_sdl3_isKeyDown($1)),libidris2rc2_sdl3;libSDL3,idris2rc2_sdl3_util.h"
 prim__isDown : Int32 -> PrimIO Bits8
 
 %foreign "CExpr:(((SDL_Event *)$1)->type),libSDL3,SDL3/SDL.h"
@@ -209,7 +209,8 @@ export
 pushKey : (down : Bool) -> Scancode -> (key : Bits32) -> IO (Either SDLError ())
 pushKey down s key = checked "SDL_PushEvent" (prim__pushKey (if down then 1 else 0) s.code key)
 
-||| Whether the key is held down, as of the last event handled.
+||| Whether the key is held down, as of the last event handled. `False` for a
+||| scancode SDL does not have.
 export
 isKeyDown : Scancode -> IO Bool
 isKeyDown s = (/= 0) <$> primIO (prim__isDown s.code)

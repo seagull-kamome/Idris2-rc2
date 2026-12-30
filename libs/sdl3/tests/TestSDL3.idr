@@ -39,6 +39,7 @@ test w = do
   putStrLn "nothing left: \{show (isNothing' !pollEvent)}"
   putStrLn "nothing to wait for: \{show (isNothing' !(waitEvent 1))}"
   putStrLn "a is held: \{show !(isKeyDown Scancode.keyA)}"
+  putStrLn "scancodes that do not exist: \{show !(traverse (isKeyDown . MkScancode) [-1, 512, 2147483647])}"
 
   putStrLn "-- another thread"
   report "at once" !(runOnMain True (putStrLn "on the main thread already"))
