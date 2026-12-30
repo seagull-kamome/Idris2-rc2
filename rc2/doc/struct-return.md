@@ -373,10 +373,11 @@ longer allocate a closure each.
    rewritten when its body `standsFor` the struct: it only takes the result
    apart by `case` or gives it up, wherever that is -- the `case` need not
    follow the call, nor be the next expression after it (2026-12-27,
-   "Calls whose case is not the next expression" below). A site is left
-   alone when the struct is read any other way, when the `case` has a
-   default that mentions it, or when an alt has no known tag, more fields
-   than `maxRetFields` (8, see "Wider constructors") or a field blanked to
+   "Calls whose case is not the next expression" below). A default inherits
+   what is known about the constructor on entry to the `case` and may
+   drop the result. A site is left alone when the struct is read any
+   other way, or when an alt has no known tag, more fields than
+   `maxRetFields` (8, see "Wider constructors") or a field blanked to
    `0`. A `drop` of the cell whose constructor is not known becomes a
    `case` that drops the fields ("RC at a struct scrutinee"). An alt with
    more fields than this callee's struct is wide, up to 8, is no reason: it is left
@@ -445,12 +446,24 @@ A constructor tail with `reuse=` can return its input cell. Packing
 the fields into a struct releases that cell, so a caller that keeps
 the boxed result has to build another one. For such a function
 `prunePlan` accepts a case site as a reason to keep the worker if a
-recursive call unpacks the result or if at least half the references
-unpack it or forward it in a planned tail call. This counts static
-references, including partial applications and constant closures.
-A retained tail caller still needs a compatible worker. In
-Test228KeptResultCells, `move` keeps the cell with one case in three
-calls and `shift` still returns a struct with one in two.
+recursive call unpacks the result or if at least half the weighted
+references unpack it or forward it in a planned tail call. Partial
+applications and constant closures count as boxed uses. A retained
+tail caller still needs a compatible worker.
+
+A site on the way to `RLoopContinue` or a direct self-call counts
+eight times. Work after a non-tail self-call also runs once per level.
+A separate exit arm counts once. The weight applies at most once per
+site, and a loop continuation only affects work inside that loop.
+This estimates repetition from control flow. It cannot tell which
+of two paths back to the loop runs more often.
+
+In `Test228KeptResultCells` the boxed calls in `walk` and `half`
+repeat, and only the exit unpacks the point. Both functions can
+reuse the cell. In `balanced` both calls repeat, so one unpack in
+two still justifies a struct. In `hotLoop` and on both sides of the
+self-call in `recur`, one repeated unpack outweighs three boxed
+calls made during setup.
 
 ## Tests
 

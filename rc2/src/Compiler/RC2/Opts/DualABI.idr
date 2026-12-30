@@ -1427,13 +1427,64 @@ structBody shapes rep v = go Nothing
            else traverseChildren @{Applicative.CORE} (go owned) e
     go owned e = traverseChildren @{Applicative.CORE} (go owned) e
 
-||| Every function called at a site `structSites` would rewrite: the
-||| result only taken apart (`standsFor`).
-casedCallees : List Name -> RCExp -> List Name
-casedCallees acc e@(RLet _ x RBoxed value body) =
-    let here = finalCallee value >>= \g => toMaybe (standsFor x body) g
-    in foldl casedCallees (maybe acc (:: acc) here) (children e)
-casedCallees acc e = foldl casedCallees acc (children e)
+||| A case site can justify a struct worker. A tail call from a planned
+||| function can use one too, but cannot justify it on its own.
+data ResultUse = Unpack | Forward | KeepBox
+
+||| At a let, the continuation decides whether the value is repeated,
+||| and a self-call in the value makes the continuation repeat too.
+||| Delay the count until both are known. A nested loop never multiplies
+||| the weight a second time.
+record ResultSites where
+    constructor Sites
+    callsSelf : Bool
+    continues : Bool
+    collect : Bool -> List (Name, ResultUse, Integer) -> List (Name, ResultUse, Integer)
+
+resultSites : (Name -> Bool) -> ResultUse -> RCExp -> List (Name, ResultUse, Integer)
+resultSites isSelf use body = (scan use body).collect False []
+  where
+    -- A closure still reaches the wrapper, including one in a constant.
+    closures : RCNameFold (List Name)
+    closures = { onConstClosure := \n => [n] } noRCNames
+
+    site : ResultUse -> RCExp -> Maybe (Name, ResultUse)
+    site use (RAppName _ Nothing n _) = Just (n, use)
+    site _ (RAppName _ _ n _) = Just (n, KeepBox)
+    site use (RAppNameRep _ n _ _ _ _) = Just (n, use)
+    site _ (RUnderApp _ n _ _) = Just (n, KeepBox)
+    site _ (RDelay _ _ n _) = Just (n, KeepBox)
+    site _ _ = Nothing
+
+    scan : ResultUse -> RCExp -> ResultSites
+    scan use (RLet _ x rep value rest) =
+        let unpack = case rep of
+                          RBoxed => isJust (finalCallee value) && standsFor x rest
+                          _ => False
+            v = scan (if unpack then Unpack else KeepBox) value
+            k = scan use rest
+        in Sites (v.callsSelf || k.callsSelf) (v.continues || k.continues) $
+             \hot, acc => v.collect (hot || k.callsSelf || k.continues) $
+                           k.collect (hot || v.callsSelf) acc
+    scan use e =
+        let below = map (scan use) (children e)
+            self = case e of
+                        RAppName _ Nothing n _ => isSelf n
+                        RAppNameRep _ n _ _ _ _ => isSelf n
+                        _ => False
+            recursive = self || any callsSelf below
+            again = case e of
+                         RLoopContinue {} => True
+                         RLoop {} => False
+                         _ => any continues below
+            refs = concatMap (foldRCNamesL closures . snd) (nodeRefs e)
+        in Sites recursive again $ \hot, acc =>
+            let weight : Integer := if hot || recursive || again then 8 else 1
+                rest = foldr (\s, xs => s.collect hot xs) acc below
+                kept = foldr (\n, xs => (n, KeepBox, weight) :: xs) rest refs
+            in case site use e of
+                    Nothing => kept
+                    Just (n, how) => (n, how, weight) :: kept
 
 ||| `plan` cut down to the functions some caller gains from: one called
 ||| at a site `structSites` rewrites, or one tail-called by a function
@@ -1446,35 +1497,54 @@ casedCallees acc e = foldl casedCallees acc (children e)
 ||| One that builds its result in a cell of its argument (`reuse=`) loses that
 ||| cell with the struct: its worker frees it, and the wrapper allocates another
 ||| for callers that keep the result. Let a case site justify the worker only
-||| if a recursive call unpacks the result or at least half the references
+||| if a recursive call unpacks the result or at least half the weighted references
 ||| unpack it or pass it on in a planned tail call. A retained tail caller
 ||| can still require this worker.
 prunePlan : List (Name, RCDef) -> SortedMap Name (SortedMap Int ConShape) -> SortedMap Name (SortedMap Int ConShape)
 prunePlan defs plan =
-    let bodies : List RCExp := mapMaybe bodyOf defs
-        casedCalls : List Name := foldl casedCallees [] bodies
-        rebuilds : SortedSet Name := fromList (mapMaybe rebuilding defs)
-        recursive : SortedSet Name := fromList (mapMaybe (\(n, d) => case d of
-                                                                          MkRCFun _ _ _ body => if contains n rebuilds && elem n (casedCallees [] body) then Just n else Nothing
-                                                                          _ => Nothing) defs)
+    let rebuilds : SortedSet Name := fromList (mapMaybe rebuilding defs)
         tailCallees : SortedMap Name (List Name) :=
             fromList (mapMaybe (\(n, d) => case d of
                                              MkRCFun _ _ _ body => if isJust (lookup n plan) then Just (n, callees (retTails body)) else Nothing
                                              _ => Nothing) defs)
         tailCallers : SortedMap Name (List Name) := foldl addCallers empty (SortedMap.toList tailCallees)
-        gains : SortedMap Name Nat := tally (map length tailCallers) casedCalls
-        mentions : SortedMap Name Nat := if null rebuilds then empty else foldl (\m, (_, d) => tally m (foldRCNamesD every d)) empty defs
-        worth : Name -> Bool
-        worth n = not (contains n rebuilds) || contains n recursive || fromMaybe 0 (lookup n mentions) <= 2 * fromMaybe 0 (lookup n gains)
-        cased : SortedSet Name := fromList (filter worth casedCalls)
+        (cases, scores) = foldl (countDef (workerTable defs) rebuilds) (empty, empty) defs
+        cased : SortedSet Name := fromList (mapMaybe (worth scores) (SortedMap.toList cases))
         kept = go cased tailCallees tailCallers (fromList (keys plan))
     in fromList (filter (\(n, _) => contains n kept) (SortedMap.toList plan))
   where
-    every : RCNameFold (List Name)
-    every = { onAppName := \n, _ => [n], onAppNameRep := \n => [n], onUnderApp := \n => [n], onConstClosure := \n => [n] } noRCNames
+    -- A positive vote for each unpack or forward and a negative one for
+    -- each box. A tie keeps the worker, as does a recursive unpack.
+    worth : SortedMap Name Integer -> (Name, Bool) -> Maybe Name
+    worth scores (n, recursive) = toMaybe (recursive || fromMaybe 0 (lookup n scores) >= 0) n
 
-    tally : SortedMap Name Nat -> List Name -> SortedMap Name Nat
-    tally = foldl (\m, n => insert n (S (fromMaybe 0 (lookup n m))) m)
+    countDef : WorkerTable -> SortedSet Name -> (SortedMap Name Bool, SortedMap Name Integer) -> (Name, RCDef)
+            -> (SortedMap Name Bool, SortedMap Name Integer)
+    countDef workers rebuilds acc (caller, d) =
+        let sites = case d of
+                         MkRCFun _ _ isWorker body =>
+                             resultSites (selfCall isWorker) (if isJust (lookup caller plan) then Forward else KeepBox) body
+                         MkRCError body => resultSites (== caller) KeepBox body
+                         _ => []
+        in foldl count acc sites
+      where
+        -- Stage 3a has moved the body into a worker, but Stage 4 has
+        -- yet to redirect its recursive calls away from the wrapper.
+        selfCall : Bool -> Name -> Bool
+        selfCall isWorker n = n == caller || (isWorker && map workerName (lookup n workers) == Just caller)
+
+        count : (SortedMap Name Bool, SortedMap Name Integer) -> (Name, ResultUse, Integer)
+             -> (SortedMap Name Bool, SortedMap Name Integer)
+        count (cases, scores) (n, use, w) =
+            let cases' = case use of
+                              Unpack => insert n (caller == n || fromMaybe False (lookup n cases)) cases
+                              _ => cases
+                vote : Integer := case use of
+                                       KeepBox => negate w
+                                       _ => w
+            in if contains n rebuilds
+                  then (cases', insert n (vote + fromMaybe 0 (lookup n scores)) scores)
+                  else (cases', scores)
 
     -- A planned function with a tail built in a cell it was given.
     rebuilding : (Name, RCDef) -> Maybe Name
@@ -1488,11 +1558,6 @@ prunePlan defs plan =
 
     addCallers : SortedMap Name (List Name) -> (Name, List Name) -> SortedMap Name (List Name)
     addCallers m (g, fs) = foldl (\m2, f => insert f (g :: fromMaybe [] (lookup f m2)) m2) m fs
-
-    bodyOf : (Name, RCDef) -> Maybe RCExp
-    bodyOf (_, MkRCFun _ _ _ body) = Just body
-    bodyOf (_, MkRCError body) = Just body
-    bodyOf _ = Nothing
 
     go : SortedSet Name -> SortedMap Name (List Name) -> SortedMap Name (List Name) -> SortedSet Name -> SortedSet Name
     go cased tailCallees tailCallers kept =
