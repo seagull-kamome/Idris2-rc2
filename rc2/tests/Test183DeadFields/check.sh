@@ -22,6 +22,14 @@ if ! ( cd "$tests" && "$rc2" --cg rc2 --directive dumpnamed "$name/$name.idr" -o
 fi
 loops="$(awk '/^\{rc2_dropf_[0-9]+:0\} = / { n=$1; if (index($0, "Prelude.Types.Yes Just 0 [___]") && index(substr($0, length(n) + 1), n " [")) c++ } END { print c+0 }' "$on.named")"
 if [ "$loops" -ge 1 ]; then pass "a copy of myLTE makes no proof and calls itself"; else fail "no copy of myLTE without its proof in $on.named"; fi
+# Each split method keeps its own addition and erases the other field.
+for n in 1 1000; do
+    if grep -Eq "^\\{rc2_dropf_[0-9]+:0\\} = .*\\(\\+Integer \\[[^]]*, $n:BI\\]\\), ___\\]" "$on.named"; then
+        pass "split copy adds $n and erases the second field"
+    else
+        fail "missing split copy adding $n in $on.named"
+    fi
+done
 # the same program without the directive (the pass is off by default)
 src="$TMP/${name}_off_src"
 rm -rf "$src"; mkdir -p "$src"

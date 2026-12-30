@@ -60,13 +60,17 @@ sizeOf (NmConstCase _ sc alts def) =
     1 + sizeOf sc + sum (map (\(MkNConstAlt _ b) => sizeOf b) alts) + maybe 0 sizeOf def
 sizeOf _ = 1
 
+||| Where a call takes its callee's body: at every saturated call, at one whose
+||| constructor arguments bring the body within a bound (`knownConBody`), or
+||| only where a `case` takes apart the constructor it builds (`takeFields`).
+data Site = EveryCall | WithConArgs Nat | UnderCase
+
 record Eligible where
   constructor MkEligible
   params : List Name
   body : NamedCExp
-  ||| `Nothing`: every saturated call is inlined. `Just t`: only a call whose
-  ||| constructor arguments bring the body within `t` (`knownConBody`).
-  limit : Maybe Nat
+  ||| Which calls take the body.
+  site : Site
 
 -- The bound for a body that became call-free only through its own
 -- Criterion A rewrite; `inlining.md`, "Eligibility: Criterion A".
@@ -170,17 +174,21 @@ copy _ e = pure e
 
 -- A non-atomic argument is bound by a `let` first, so it is evaluated
 -- once, before the body, as the call evaluated it.
-spliceBound : {auto f : Ref Fresh Int} -> FC -> List (Name, NamedCExp) -> NamedCExp -> Core NamedCExp
-spliceBound fc binds b = go binds empty
+withBindings : {auto f : Ref Fresh Int} -> FC -> List (Name, NamedCExp)
+            -> (SortedMap Name NamedCExp -> Core NamedCExp) -> Core NamedCExp
+withBindings fc binds done = go binds empty
   where
     go : List (Name, NamedCExp) -> SortedMap Name NamedCExp -> Core NamedCExp
-    go [] env = copy env b
+    go [] env = done env
     go ((p, a) :: rest) env =
         if atomic a
            then go rest (insert p a env)
            else do
              x <- fresh "rc2inlArg"
              NmLet fc x a <$> go rest (insert p (NmLocal fc x) env)
+
+spliceBound : {auto f : Ref Fresh Int} -> FC -> List (Name, NamedCExp) -> NamedCExp -> Core NamedCExp
+spliceBound fc binds b = withBindings fc binds (\env => copy env b)
 
 splice : {auto f : Ref Fresh Int} -> FC -> Eligible -> List NamedCExp -> Core NamedCExp
 splice fc e args = spliceBound fc (zip e.params args) e.body
@@ -218,6 +226,49 @@ spliceKnown fc t e args =
           else Nothing
 
 -------------------------------------------------------------------------------
+-- Unlike `sizeOf` above, for any tree: a lambda counts its body, which
+-- a copy duplicates.
+treeSize : NamedCExp -> Nat
+treeSize (NmLam _ _ b) = 1 + treeSize b
+treeSize (NmLet _ _ v b) = 1 + treeSize v + treeSize b
+treeSize (NmApp _ g args) = 1 + treeSize g + sum (map treeSize args)
+treeSize (NmCon _ _ _ _ args) = 1 + sum (map treeSize args)
+treeSize (NmOp _ _ args) = 1 + sum (toList (map treeSize args))
+treeSize (NmExtPrim _ _ args) = 1 + sum (map treeSize args)
+treeSize (NmForce _ _ t) = 1 + treeSize t
+treeSize (NmDelay _ _ t) = 1 + treeSize t
+treeSize (NmConCase _ sc alts def) =
+    1 + treeSize sc + sum (map (\(MkNConAlt _ _ _ _ b) => treeSize b) alts) + maybe 0 treeSize def
+treeSize (NmConstCase _ sc alts def) =
+    1 + treeSize sc + sum (map (\(MkNConstAlt _ b) => treeSize b) alts) + maybe 0 treeSize def
+treeSize _ = 1
+
+-- A field may be discarded only if evaluating it does no work beyond
+-- making a closure. In particular a reference may force a constant.
+builder : NamedCExp -> Bool
+builder (NmCon _ _ _ _ fields) = all value fields
+  where
+    value : NamedCExp -> Bool
+    value (NmLam _ _ _) = True
+    value e = atomic e
+builder _ = False
+
+-- Bind all actual arguments in call order, then copy only the fields
+-- the chosen arm uses. The callee and the arm have separate scopes.
+takeFields : {auto f : Ref Fresh Int} -> SortedMap Name Eligible -> FC
+          -> NamedCExp -> List NamedConAlt -> Maybe NamedCExp -> Maybe (Core NamedCExp)
+takeFields elig fc (NmApp _ (NmRef _ n) args@(_ :: _)) alts def = do
+    MkEligible ps (NmCon _ k _ _ fs) UnderCase <- lookup n elig | _ => Nothing
+    True <- pure (length ps == length args && not (allLiteralArgs args)) | _ => Nothing
+    (xs, b) <- conAlt k (length fs) alts def
+    let used = filter (\(x, _) => uses x b > 0) (zip xs fs)
+    True <- pure (sum (map (treeSize . snd) used) <= 60) | _ => Nothing
+    pure $ withBindings fc (zip ps args) $ \env => do
+        fields <- traverse (copy env . snd) used
+        spliceBound fc (zip (map fst used) fields) b
+takeFields _ _ _ _ _ = Nothing
+
+-------------------------------------------------------------------------------
 -- The rewrite
 
 mutual
@@ -235,10 +286,11 @@ mutual
   inline elig (NmExtPrim fc p args) = NmExtPrim fc p <$> traverse (inline elig) args
   inline elig (NmForce fc lr t) = NmForce fc lr <$> inline elig t
   inline elig (NmDelay fc lr t) = NmDelay fc lr <$> inline elig t
-  inline elig (NmConCase fc sc alts def) =
-      pure $ NmConCase fc !(inline elig sc)
-                !(traverse (\(MkNConAlt n ci t as b) => MkNConAlt n ci t as <$> inline elig b) alts)
-                !(traverseOpt (inline elig) def)
+  inline elig (NmConCase fc sc alts def) = do
+      sc' <- inline elig sc
+      alts' <- traverse (\(MkNConAlt n ci t as b) => MkNConAlt n ci t as <$> inline elig b) alts
+      def' <- traverseOpt (inline elig) def
+      fromMaybe (pure (NmConCase fc sc' alts' def')) (takeFields elig fc sc' alts' def')
   inline elig (NmConstCase fc sc alts def) =
       pure $ NmConstCase fc !(inline elig sc)
                 !(traverse (\(MkNConstAlt c b) => MkNConstAlt c <$> inline elig b) alts)
@@ -250,9 +302,10 @@ mutual
   callTo : {auto f : Ref Fresh Int} -> SortedMap Name Eligible -> FC -> Name -> List NamedCExp -> NamedCExp -> Core NamedCExp
   callTo elig fc n args orig = case lookup n elig of
       Just e => if length (params e) == length args && not (allLiteralArgs args)
-                   then case limit e of
-                             Nothing => splice fc e args
-                             Just t => fromMaybe (pure orig) (spliceKnown fc t e args)
+                   then case site e of
+                             EveryCall => splice fc e args
+                             UnderCase => pure orig
+                             WithConArgs t => fromMaybe (pure orig) (spliceKnown fc t e args)
                    else pure orig
       Nothing => pure orig
 
@@ -316,23 +369,6 @@ singleCallerCallees defOf callees sccs =
 -- when `alts` move under an inner branch's binders, since those are
 -- distinct from every name in scope. Design, the size budget and its
 -- bookkeeping: `rc2/doc/inlining.md`, "Case-of-case collapse".
-
--- Unlike `sizeOf` above, for any tree: a lambda counts its body, which
--- a copy duplicates.
-treeSize : NamedCExp -> Nat
-treeSize (NmLam _ _ b) = 1 + treeSize b
-treeSize (NmLet _ _ v b) = 1 + treeSize v + treeSize b
-treeSize (NmApp _ g args) = 1 + treeSize g + sum (map treeSize args)
-treeSize (NmCon _ _ _ _ args) = 1 + sum (map treeSize args)
-treeSize (NmOp _ _ args) = 1 + sum (toList (map treeSize args))
-treeSize (NmExtPrim _ _ args) = 1 + sum (map treeSize args)
-treeSize (NmForce _ _ t) = 1 + treeSize t
-treeSize (NmDelay _ _ t) = 1 + treeSize t
-treeSize (NmConCase _ sc alts def) =
-    1 + treeSize sc + sum (map (\(MkNConAlt _ _ _ _ b) => treeSize b) alts) + maybe 0 treeSize def
-treeSize (NmConstCase _ sc alts def) =
-    1 + treeSize sc + sum (map (\(MkNConstAlt _ b) => treeSize b) alts) + maybe 0 treeSize def
-treeSize _ = 1
 
 conAltsSize : List NamedConAlt -> Nat
 conAltsSize = foldl (\acc, (MkNConAlt _ _ _ _ b) => acc + treeSize b) 0
@@ -520,9 +556,11 @@ inlineCExp limit constFold keep main defs = do
             d' <- rewriteDef elig d
             let elig' = case d' of
                              MkNmFun args b => if smallCallFree (origBody d) b || contains n single || smallWithCalls limit cyclic n args b
-                                                  then insert n (MkEligible args b Nothing) elig
+                                                  then insert n (MkEligible args b EveryCall) elig
                                                   else if isCallFree b
-                                                          then insert n (MkEligible args b (Just (callFreeThreshold (origBody d)))) elig
-                                                          else elig
+                                                          then insert n (MkEligible args b (WithConArgs (callFreeThreshold (origBody d)))) elig
+                                                          else if not (null args) && builder b && not (contains n cyclic)
+                                                                  then insert n (MkEligible args b UnderCase) elig
+                                                                  else elig
                              _ => elig
             rewriteAll limit cyclic defOf single elig' (insert n d' done) ns

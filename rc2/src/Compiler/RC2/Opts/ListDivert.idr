@@ -10,6 +10,7 @@
 ||| Licensed under the BSD 3-Clause License.
 module Compiler.RC2.Opts.ListDivert
 
+import Compiler.RC2.RCExp
 import Compiler.RC2.Util
 import Compiler.RC2.WorkerName
 
@@ -115,7 +116,7 @@ Walkers = SortedMap Name Walker
 
 ||| The copy of the walker `f` that a chain of these stages feeds.
 thruName : Name -> List Kind -> Name
-thruName f ks = MN ("rc2_thru_" ++ show f ++ "_" ++ pack (map kindCode ks)) 0
+thruName f ks = MN ("rc2_thru_" ++ dumpName f ++ "_" ++ pack (map kindCode ks)) 0
 
 ||| A definition the program needs.
 data Wanted = WDiv Diverted | WFuse (List Kind) Bool | WConsume Consumer (List Kind)

@@ -26,6 +26,13 @@ of `f` that does not make the fields its `case` does not read:
   most 500 per program. Only of a function of at least one parameter: a CAF is never copied, so its
   memoized value stays one, which the copies share.
 
+`Test183DeadFields` reads the first field returned by two implementations of
+`split`. Both methods print as `Main.split`. The copy key uses `dumpName`
+for the function and each constructor so that it includes the underlying
+names of interface methods.
+Each implementation therefore gets its own recursive copy even when the
+callers read exactly the same fields.
+
 ## What is never left out
 
 A field is erased only when computing it can do nothing but produce its value: a local, a

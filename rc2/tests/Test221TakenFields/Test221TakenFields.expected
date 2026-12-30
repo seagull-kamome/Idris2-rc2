@@ -1,0 +1,13 @@
+first argument
+second argument
+first argument
+second argument
+first argument
+second argument
+(GT, (LT, EQ))
+(False, (False, False))
+(True, False)
+60
+6
+computed
+(500502, (2002000, 2502500))

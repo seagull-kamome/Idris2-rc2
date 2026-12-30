@@ -728,7 +728,7 @@ data RefKind
 ||| no clause is a catch-all, so a node kind added to `RCExp` is a compile error here until it says where its
 ||| locals are. The order within a node is the order `directReads` has always returned them in. A few walks
 ||| are still written by hand and have to be told about a new node separately: `ownedUsedGo` (it does not look
-||| inside `RJoin`/`RJump`, which only exist after the pass that uses it), `foldRCNamesR`, `Sink.genuinelyUsedR`,
+||| inside `RJoin`/`RJump`, which only exist after the pass that uses it), `foldRCNamesR`,
 ||| `Loop.dupInvariantBoxed`/`markInvariantNative`, `ConAltNative.reannotateFieldOwnership`.
 |||
 ||| Adding a kind of node to `RCExp`: say where its locals are here, whether it carries a `postDrop` in

@@ -201,3 +201,10 @@ original
 original
 original
 original
+-- genuinelyUsedR: reads under the node kinds the walk used to skip
+a join's body reads it: used
+a jump argument reads it: used
+a retpack field reads it: used
+a stackcon field reads it: used
+an ffi inline argument reads it: used
+a memoize body stays skipped, as removeVarDrop does: not used

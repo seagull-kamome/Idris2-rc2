@@ -49,6 +49,7 @@ fine-grained per-function/per-node control.
 
 | Directive | Disables |
 |---|---|
+| `nopowers` | `Compiler.RC2.Opts.Powers` builds successive elements in one walk for definitions like `upTo (S k) = 0 :: map S (upTo k)`. Runs before inlining for whole programs and individual modules. See [powers.md](powers.md). |
 | `noinline` | `Compiler.RC2.Opts.InlineCExp`'s whole-program inlining, before lambda lifting, both criteria: small call-free callees at every call site, and loop-free callees at their only call site, and the case-of-case collapse after it (`doc/inlining.md`). |
 | `noinlinecalls` | Criterion A' of `Compiler.RC2.Opts.InlineCExp` alone: a small body *with* saturated calls to named functions (at most 6 nodes, no lambda, delay, force or foreign call, outside any call cycle) is spliced at every call site (`doc/inlining.md`, "Criterion A'"). |
 | `noconstfields` | `Compiler.RC2.Opts.ConstFields`: keeps the closures in fields of constant constructors that no `case` alt binds, and the functions they name (`doc/dead-fields.md`, "Constant constructors"). |

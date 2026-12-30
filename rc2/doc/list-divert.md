@@ -110,6 +110,11 @@ it into one loop that allocates only the result.
   as the rest of the list is read only by that one call: a function that reads `rest` twice would
   run the stages twice, and is left alone. Not one of the functions this pass adds.
 
+  The generated name uses `dumpName f` to identify the walker.
+  In `Test181ListWalker` two implementations of `walk` display as `Main.walk`.
+  Both take a single `map` stage, so the stage suffix alone cannot distinguish
+  their copies.
+
   The call the rest goes to need not be of the function itself: it may be of another walker, at
   that walker's list (`intersperse sep (x :: xs) = x :: mergeReplicate sep xs`, or two functions that
   pass the rest to each other). The walkers are the least set closed under that, and a chain fed

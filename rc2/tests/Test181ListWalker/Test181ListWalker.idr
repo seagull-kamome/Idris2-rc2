@@ -34,6 +34,21 @@ evens (x :: xs) = x :: odds xs
 odds [] = []
 odds (x :: xs) = (x * 2) :: evens xs
 
+-- The two methods display as Main.walk and take the same map stage.
+interface Walk a where
+  walk : List Int -> a -> Int
+
+data A = MkA Int
+data B = MkB Int
+
+Walk A where
+  walk [] (MkA n) = n
+  walk (x :: xs) (MkA n) = walk xs (MkA (n + x))
+
+Walk B where
+  walk [] (MkB n) = n
+  walk (x :: xs) (MkB n) = walk xs (MkB (n + x * 10))
+
 main : IO ()
 main = do
   let xs : List Int = [1, 2, 3, 4, 5, 6, 7, 8]
@@ -49,3 +64,5 @@ main = do
   -- zipWith, as rc2_zipWith, is a walker of its first list
   printLn (zipWith (+) (map (* 2) xs) [10, 20, 30])
   printLn (zip (filter (> 2) xs) [10, 20, 30])
+  printLn (walk (map (+ 1) xs) (MkA 0))
+  printLn (walk (map (+ 1) xs) (MkB 0))

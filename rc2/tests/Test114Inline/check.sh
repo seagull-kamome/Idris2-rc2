@@ -56,6 +56,36 @@ else
     fail "FunDedup: sumA/sumB defs $sums (want 1), wrapA/wrapB defs $wraps (want <=1), lastOne's *4 ops $lasts (want >=1) in $dump"
 fi
 
+# Two public names for x + 3 must survive, even when they share one
+# private worker. Build both modules afresh for each directive setting.
+checkModule() (
+    set -eu
+    here="$(cd "$(dirname "$0")" && pwd)"
+    rc2="$here/../../build/exec/idris2-rc2"
+    want=$1
+    shift
+    cd "$(mktemp -d "$TMP/fundedup.XXXXXX")"
+    cp "$here"/incremental/*.idr .
+    "$rc2" --cg rc2 --no-prelude --inc rc2 --directive dumprcexpr "$@" --check Client.idr
+    cd build/ttc/*
+    test -s Provider.o && test -s Client.o || exit 1
+    for f in first second other; do
+        grep -q "^def Provider\\.$f " Provider.rcexpr
+        grep -q "call Provider\\.$f " Client.rcexpr
+    done
+    test "$(grep -cE '^ *op \+Int \[.*#3\]' Provider.rcexpr)" = "$want"
+    test "$(grep -cE '^ *op \+Int \[.*#4\]' Provider.rcexpr)" = 1
+)
+checkModule 1 > "$TMP/fundedup.log" 2>&1
+on=$?
+checkModule 2 --directive nofundedup > "$TMP/nofundedup.log" 2>&1
+off=$?
+if [ "$on" = 0 ] && [ "$off" = 0 ]; then
+    pass "FunDedup: separate module entry points, one shared +3 worker and a distinct +4"
+else
+    fail "incremental FunDedup: see $TMP/fundedup.log and $TMP/nofundedup.log"
+fi
+
 # ConstFields (rc2/doc/dead-fields.md, "Constant constructors"): the `Ord Key`
 # dictionary reaches Data.SortedMap as one constant whose `max`/`min` fields
 # no alt binds, so their closures become `[erased]` and the functions (the

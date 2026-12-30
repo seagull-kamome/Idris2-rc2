@@ -9,6 +9,7 @@
 ||| Licensed under the BSD 3-Clause License.
 module Compiler.RC2.Opts.Sink
 
+import Compiler.RC2.Opts.LazyFold
 import Compiler.RC2.RCExp
 import Compiler.RC2.Util
 
@@ -29,9 +30,11 @@ import Data.Vect
 
 ||| Every `RCLocal` genuinely read anywhere in `e` -- like
 ||| `freeLocalsR`, but an `RDrop`/`RFree`/`RReleaseReuse` target is not
-||| a "use" (see the section note above). Covers `RLoop`/
-||| `RLoopContinue` since this pass runs after `Compiler.RC2.Opts.Loop` --
-||| see doc/branch-sinking.md's "Pipeline position".
+||| a "use" (see the section note above). Covers `RLoop`/`RLoopContinue`
+||| since this pass runs after `Compiler.RC2.Opts.Loop`, and every node kind
+||| through the generic clause below -- see doc/branch-sinking.md's
+||| "Pipeline position".
+export
 genuinelyUsedR : RCExp -> SortedSet RCLocal
 genuinelyUsedR (RV _ v) = singleton v
 genuinelyUsedR (RAppName _ _ _ args) = fromList args
@@ -68,7 +71,26 @@ genuinelyUsedR (RReuseOffer _ sc dupOnShared dropOnUnique body) =
     union (insert (RCLoc sc) (fromList (map RCLoc dupOnShared) `union` fromList (map RCLoc dropOnUnique))) (genuinelyUsedR body)
 genuinelyUsedR (RLoop _ _ initial _ body) = union (fromList initial) (genuinelyUsedR body)
 genuinelyUsedR (RLoopContinue _ args postDrop) = union (fromList args) (fromList (map RCLoc postDrop))
-genuinelyUsedR _ = empty
+-- Never looks inside an `RMemoize`, like `removeVarDrop` below.
+genuinelyUsedR (RMemoize _ _ _ _) = empty
+-- Every other node: its own positions through `nodeRefs` -- the single
+-- source the `RCExp.idr` note names -- minus the kinds this walk does not
+-- count (`PostDrop`/`ReuseFrom` repeat a position the node names
+-- elsewhere; `DropOf`/`FreeOf`/`ReleaseOf` release rather than read),
+-- plus every child. A node kind added later is covered without being
+-- taught here: a kind the walk skips reads nothing, and a read the walk
+-- misses would strip a `drop` the tree still needs.
+genuinelyUsedR e = foldl union empty (map genuinelyUsedR (children e))
+                    `union`
+                    fromList (mapMaybe counts (nodeRefs e))
+  where
+    counts : (RefKind, RCLocal) -> Maybe RCLocal
+    counts (PostDrop, l) = Nothing
+    counts (ReuseFrom, l) = Nothing
+    counts (DropOf, l) = Nothing
+    counts (FreeOf, l) = Nothing
+    counts (ReleaseOf, l) = Nothing
+    counts (_, l) = Just l
 
 ||| Strips every occurrence of `var` from any `RDrop`'s own `vars` list
 ||| anywhere in `e` (removing the whole node if that empties it) --
@@ -426,3 +448,59 @@ applySink defs =
                                 MkRCFun args retRep isWorker body => MkRCFun args retRep isWorker (sink body)
                                 MkRCError body => MkRCError (sink body)
                                 _ => d)) defs
+
+------------------------------------------------------------------------
+-- Before ownership.
+
+||| Builds a cell and does nothing else: no effect, no failure, and its operands
+||| are only stored.
+buildsOnly : RCExp -> Bool
+buildsOnly (RCon _ _ _ _ (_ :: _) Nothing) = True
+buildsOnly (RUnderApp _ _ _ (_ :: _)) = True
+buildsOnly (RDelay _ _ _ _) = True
+buildsOnly _ = False
+
+||| Sink only the final cell. Its leading bindings can have effects.
+sinkBuilt : RCExp -> RCExp
+sinkBuilt (RLet fc var RBoxed value body) =
+    let value' = sinkBuilt value
+        body' = sinkBuilt body
+        (wrap, cell) = bindings value'
+        kept = RLet fc var RBoxed value' body'
+    in if not (buildsOnly cell)
+           then kept
+           else maybe kept wrap (into cell body')
+  where
+    reads : RCExp -> Bool
+    reads = mentionsLocal (RCLoc var)
+
+    mutual
+      ||| The arm with the cell made as late as it can be.
+      place : RCExp -> RCExp -> RCExp
+      place value arm = if reads arm then fromMaybe (RLet fc var RBoxed value arm) (into value arm) else arm
+
+      ||| `Nothing` when the cell stays before `e`.
+      into : RCExp -> RCExp -> Maybe RCExp
+      into value (RLet fc' y rep v rest) = if reads v then Nothing else RLet fc' y rep v <$> into value rest
+      into value (RCmpCase fc' op args postDrop t f) =
+          if elem (RCLoc var) (toList args) || reads t == reads f then Nothing
+             else Just (RCmpCase fc' op args postDrop (place value t) (place value f))
+      into value (RConCase fc' sc alts mDef) =
+          if sc == RCLoc var || not (some (map (\(MkRConAlt _ _ _ _ b) => b) alts) mDef) then Nothing
+             else Just (mkConCase fc' sc (map (\(MkRConAlt n ci tag as b) => MkRConAlt n ci tag as (place value b)) alts)
+                                  (map (place value) mDef))
+      into value (RConstCase fc' sc alts mDef) =
+          if sc == RCLoc var || not (some (map (\(MkRConstAlt _ b) => b) alts) mDef) then Nothing
+             else Just (mkConstCase fc' sc (map (\(MkRConstAlt cs b) => MkRConstAlt cs (place value b)) alts)
+                                    (map (place value) mDef))
+      into _ _ = Nothing
+
+      ||| Some branch reads the cell and some other one does not.
+      some : List RCExp -> Maybe RCExp -> Bool
+      some bodies mDef = let used = map reads (bodies ++ toList mDef) in any id used && not (all id used)
+sinkBuilt e = mapChildren sinkBuilt e
+
+export
+sinkBuiltDef : RCDef -> RCDef
+sinkBuiltDef (MkRCFun args retRep isWorker body) = MkRCFun args retRep isWorker (sinkBuilt body)
+sinkBuiltDef d = d

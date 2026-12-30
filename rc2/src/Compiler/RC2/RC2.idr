@@ -55,6 +55,7 @@ import Compiler.RC2.Opts.ListDivert
 import Compiler.RC2.Opts.DeadFields
 import Compiler.RC2.Opts.Pending
 import Compiler.RC2.Opts.KnownPartial
+import Compiler.RC2.Opts.Powers
 import Compiler.RC2.Opts.PushApply
 import Compiler.RC2.Opts.FunDedup
 import Compiler.RC2.Opts.FwdAlias
@@ -249,6 +250,12 @@ raiseNamed disabled main defs =
     if stageOff NoArityRaise disabled then pure (main, defs)
     else logTime 2 "rc2: Arity raise" $ applyArityRaiseCExp main defs
 
+||| Functions that map over their own result at every step, in one walk, while `map` still has its name.
+powersNamed : {auto c : Ref Ctxt Defs} -> List String -> List (Name, FC, NamedDef) -> Core (List (Name, FC, NamedDef))
+powersNamed disabled defs =
+    if stageOff NoPowers disabled then pure defs
+    else logTime 2 "rc2: Powers of a function" $ applyPowers defs
+
 ||| rc2's inlining (`noinline` turns it off with the case-of-case
 ||| collapse), before lifting.
 inlineNamed : {auto c : Ref Ctxt Defs} -> List String -> Maybe (SortedSet Name) -> Maybe NamedCExp -> List (Name, FC, NamedDef) -> Core (Maybe NamedCExp, List (Name, FC, NamedDef))
@@ -325,8 +332,8 @@ earlyInlineRounds strict directives roots defs0 = do
 ||| `DeadArgs.moduleRoots`.
 |||
 ||| `incremental`: the module is compiled on its own (rc2/doc/incremental-
-||| compile.md), seeing only its own definitions, so the whole-program
-||| `FunDedup` is skipped. (The one definition kind that cannot be
+||| compile.md). Unread constant fields and shared subtrees are
+||| whole-program passes. (The one definition kind that cannot be
 ||| compiled on its own, a `getField`/`setField` whose struct and field
 ||| names are not literals, is dropped earlier, by `normalizeProgram`.)
 toRCDefs : {auto c : Ref Ctxt Defs} -> {auto v : Ref VarId Int} -> Maybe Strict -> List String -> (incremental : Bool) -> (roots : List Name)
@@ -381,8 +388,11 @@ toRCDefs strict0 directives incremental roots thunks preFolded = do
     cmpMerged <- unlessOff [NoCmpMerge] directives earlyInlined $
         logTime 2 "rc2: Merge nested comparisons" $ pure $ map (\(n, d) => (n, mergeCmpDef d)) earlyInlined
     lazyFolded <- logTime 2 "rc2: Lazy fold" $ pure $ map (\(n, d) => (n, foldSingleForceDef d)) cmpMerged
-    reraised <- unlessOff [NoArityRaise] directives lazyFolded $
-        logTime 2 "rc2: Arity raise (after early inline)" $ applyArityRaise lazyFolded
+    -- Count forces before splitting a delay across mutually exclusive arms.
+    builtLate <- unlessOff [NoSink] directives lazyFolded $
+        logTime 2 "rc2: Sink cells" $ pure $ map (\(n, d) => (n, sinkBuiltDef d)) lazyFolded
+    reraised <- unlessOff [NoArityRaise] directives builtLate $
+        logTime 2 "rc2: Arity raise (after early inline)" $ applyArityRaise builtLate
     (trmced, trmcHoles) <- unlessOff [NoTrmc] directives (reraised, []) $ logTime 2 "rc2: TRMC" $ applyTrmc reraised
     (wrapped, wrapHoles) <- unlessOff [NoTrmc, NoTrmcWrap] directives (trmced, []) $ logTime 2 "rc2: TRMC through wrappers" $ applyTrmcWrap trmced
     (ctxed, ctxHoles) <- unlessOff [NoCtx] directives (wrapped, []) $ logTime 2 "rc2: Closure contexts" $ applyClosureCtx wrapped
@@ -449,7 +459,12 @@ toRCDefs strict0 directives incremental roots thunks preFolded = do
            let declaredParams := maybe SortedMap.empty (\s => (the Strict s).params) strictML
            let nullParams := if stageOff NoNullParams directives then SortedMap.empty
                                 else nullParamTableFor declaredParams roots sunk
-           withNative <- logTime 3 "rc2: DualABI (workers)" $ applyDualABI strictML (not (stageOff NoBoolRet directives)) nullParams sunk
+           -- doc/dual-abi.md, "Bool return": a function may return a local that
+           -- each arm of a branch gives a native value. The rewrite below makes
+           -- such a local native, but the workers are planned before it.
+           typed <- unlessOff [NoBoolRet] directives sunk $
+               logTime 3 "rc2: DualABI (typed branches)" $ pure $ applyCallSiteRewrite False empty sunk
+           withNative <- logTime 3 "rc2: DualABI (workers)" $ applyDualABI strictML (not (stageOff NoBoolRet directives)) nullParams typed
            -- doc/struct-return.md
            withWorkers <- unlessOff [NoStructReturn] directives withNative $
                logTime 3 "rc2: DualABI (struct return)" $ applyStructReturn (not (stageOff NoMutualStruct directives)) withNative
@@ -496,16 +511,14 @@ toRCDefs strict0 directives incremental roots thunks preFolded = do
     cancelled <- unlessOff [NoDupMerge] directives erased $
         logTime 2 "rc2: Dup/drop cancel (post dead-vars)" $
                            pure (map (\(n, d) => (n, applyNormalizeRuns (applyCancelDupDrop d))) erased)
-    -- rc2/doc/fun-dedup.md: functions with equal bodies become one. Not in
-    -- incremental mode, where a module only sees its own definitions.
-    -- rc2/doc/dead-fields.md, "Constant constructors": closures in fields
-    -- no alt binds go, and so do the functions only they named. Whole
-    -- program only, like the dedup below.
+    -- rc2/doc/dead-fields.md, "Constant constructors": only a whole
+    -- program sees every reader of a field.
     unreadDropped <- if (stageOff NoConstFields directives) || incremental
                         then pure cancelled
                         else logTime 2 "rc2: Unread constant fields" $
                                pure (pruneDeadDefs roots (applyConstFields cancelled))
-    deduped <- if (stageOff NoFunDedup directives) || incremental
+    -- In a module, moduleRoots protects names needed by other modules.
+    deduped <- if stageOff NoFunDedup directives
                   then pure unreadDropped
                   else logTime 2 "rc2: Function dedup" $ pure (dedupFuns roots unreadDropped)
     stacked <- if stageOff NoStackCon directives
@@ -871,7 +884,8 @@ compileExprWhole c s _ outputDir tm outfile =
      -- rc2/doc/static-eval.md: CAFs and calls with constant arguments evaluated, before the
      -- inlining copies their values. Opt-in (`staticeval`), whole program only.
      (mainSe, namedSe) <- staticEvalStage "1" directiveList mainLz namedLz
-     (mainInl00, namedInl00) <- inlineNamed disabledStages (Just (SortedSet.fromList exportNames)) mainSe namedSe
+     namedPw <- powersNamed disabledStages namedSe
+     (mainInl00, namedInl00) <- inlineNamed disabledStages (Just (SortedSet.fromList exportNames)) mainSe namedPw
      -- Once more, for the calls the inlining gave constant arguments.
      (mainInl0, namedInl0) <- staticEvalStage "2" directiveList mainInl00 namedInl00
      -- Again after inlining, with `listfuse`: it passes a list to a loop through a `let`, which only
@@ -1144,9 +1158,9 @@ compileExpr c s tmpDir outputDir tm outfile = do
 ||| module itself introduced (`getIncCompileData`'s own `toIR` scope).
 ||| See rc2/doc/incremental-compile.md for the full design: why
 ||| ConstFold/MutualLoop/Loop/DualABI need no change to run correctly
-||| against this narrower def list, why DeadCode must always be
-||| skipped here (`"nodeadcode"`, forced regardless of any user
-||| `--directive` setting), and how a module defining `main` gets the
+||| against this narrower def list, how `moduleRoots` protects
+||| names needed by importers when a pass prunes definitions, and
+||| how a module defining `main` gets the
 ||| function that runs it instead of a C `main()`.
 incCompile : Ref Ctxt Defs -> Ref Syn SyntaxInfo ->
              (sourceFile : String) -> Core (Maybe (String, List String))
@@ -1166,7 +1180,8 @@ incCompile c s sourceFile = do
          coreDefs <- get Ctxt
          directiveList <- rc2Directives
          let disabledStages = nub (stageDirective NoDeadCode :: filter (`elem` directiveList) stageDirectiveNames)
-         (_, namedInl) <- inlineNamed disabledStages Nothing Nothing ndefs
+         namedPw <- powersNamed disabledStages ndefs
+         (_, namedInl) <- inlineNamed disabledStages Nothing Nothing namedPw
          exportNames <- traverse (\(n, _) => getFullName n) (exported cdata)
          roots <- moduleRoots exportNames (namedDefs cdata)
          (_, namedDead) <- if stageOff NoDeadArgs disabledStages

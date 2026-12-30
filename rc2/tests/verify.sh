@@ -488,13 +488,21 @@ LEAK_SENSITIVE_TESTS="Test174OwnershipLeaks Test188DependentEveryPath Test13Nati
 
 LEAK_SENSITIVE_TESTS+=" Test220SinkEffects Test226SinkCalls"
 
+# Sinking a cell into a branch must preserve its ownership on every path.
+LEAK_SENSITIVE_TESTS+=" Test217LateCells"
+
 # Pre-existing leaks still tolerated, as "definitely lost" bytes per
 # test; anything else non-zero is a new failure. Empty: every leak once
 # listed here is fixed (the fastPack/fastConcat ones: see
 # rc2/doc/fastpack-fix.md, regression test Test46FastPackUnconditional).
 declare -A KNOWN_LEAK_BYTES=( )
+LEAK_SENSITIVE_TESTS+=" Test230Powers"
 
 LEAK_SENSITIVE_TESTS+=" Test225KnownForces"
+
+# rc2 shares the top-level record and forces its Delay once. RefC forces it four times.
+NO_REFC_DIFF_TESTS+=" Test221TakenFields"
+LEAK_SENSITIVE_TESTS+=" Test221TakenFields"
 
 is_in() { local x; for x in $2; do [ "$x" = "$1" ] && return 0; done; return 1; }
 

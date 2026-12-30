@@ -1563,6 +1563,21 @@ caller boxed, unboxed and dropped the result. `boolReturnPlan`
 
 Switch: `--directive noboolret` (also off under `nodualabi`).
 
+### Branch results before worker selection
+
+In `Test229TypedBranches`, `order` inspects `let r = compare x y` and
+returns `r` if the heads differ. Inlining leaves a branch that produces
+a `Bits8` in every arm. The return plan needs the representation of
+`r` when it visits that exit.
+
+With Bool returns enabled, `applyCallSiteRewrite False empty` runs
+before `applyDualABI`. There are no workers to call yet. This uses
+`branchValueNativeType` and `nativePromotionFor` to promote eligible
+branches, including the local read by the case in `order`. A native
+read must still agree with the type of the branch. This traversal
+can promote other native types too. The usual rewrite after worker
+selection handles calls, FFI workers and typed case scrutinees.
+
 ### The rule
 
 A function is in the plan when all of the following hold:

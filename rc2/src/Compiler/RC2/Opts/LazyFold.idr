@@ -45,6 +45,7 @@ replaceForce c thunk caps (RCmpCase fc op args pd t f) =
 replaceForce _ _ _ _ = Nothing
 
 ||| The bindings a value starts with, and what they end in.
+export
 bindings : RCExp -> (RCExp -> RCExp, RCExp)
 bindings (RLet fc v rep value body) = let (wrap, end) = bindings body in (RLet fc v rep value . wrap, end)
 bindings e = (id, e)
