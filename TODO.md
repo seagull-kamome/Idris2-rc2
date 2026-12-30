@@ -150,6 +150,11 @@ this survey is a complete index.
 あるので、前回の位置も位置の表も持てない。ASCII以外の長いリテラルを`strIndex`で順に読むと、毎回先頭から
 数え直す(16バイトずつなので、以前の約1/10の時間)。表をコンパイル時に作って並べて出力すれば防げる。
 
+## `libs/sdl3`と`libs/opengl`の残り(2026-12-30)
+- SDL: 音(コールバックではなく`SDL_PutAudioStreamData`で送る)、ゲームパッド、2D描画、SDL_image・SDL_ttf・SDL_mixer。
+- OpenGL: テクスチャ、フレームバッファ、ユニフォームバッファの手書きの層(今は`Graphics.GL.Raw`で書く)。
+- 実物のGPU、SDL 3.4系、Wayland、macOSでは動かしていない。CIにも入れていない。
+
 ## `libs/rc2base`'s `Data.Integer.GMP` doesn't cover every `mpz_*` function
 
 Deliberately scoped to two shapes only (see that module's own header

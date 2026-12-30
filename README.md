@@ -14,7 +14,7 @@ rc2 is developed without modifying the upstream Idris 2 codebase. It lives in it
 
 - [Key Highlights](#key-highlights)
 - [Quick Start](#quick-start) ([Environment](#1-environment-setup) / [Build & Install](#2-building-and-installing-rc2) / [Companion Library](#3-installing-the-support-library-rc2base) / [Compiling Programs](#4-compiling-and-running-programs) / [Self-Hosting](#5-building-the-compiler-with-rc2-itself-self-hosting-no-chez-scheme) / [Profiling](#profiling-build-performance---timing))
-- [Ecosystem and Developer Tools](#ecosystem-and-developer-tools) ([rc2base](#libsrc2base-native-c-abi-toolkit) / [control-async](#libscontrol-async-tasks-and-non-blocking-sockets) / [web](#libsweb-http-client-and-servers) / [text-re2](#libstext-re2-google-re2-regex-bindings) / [notcurses & termui](#other-bindings-notcurses-termui) / [rcexpr-lint](#toolsrcexpr-lint-ir-static-checker) / [rcexpr-diff](#toolsrcexpr-diff-ir-diff-tool) / [c-split](#toolsc-split-c-file-splitter) / [idris2-browser](#toolsidris2-browser-package-browser))
+- [Ecosystem and Developer Tools](#ecosystem-and-developer-tools) ([rc2base](#libsrc2base-native-c-abi-toolkit) / [control-async](#libscontrol-async-tasks-and-non-blocking-sockets) / [web](#libsweb-http-client-and-servers) / [text-re2](#libstext-re2-google-re2-regex-bindings) / [notcurses, sdl3, opengl & termui](#other-bindings-notcurses-sdl3-opengl-termui) / [rcexpr-lint](#toolsrcexpr-lint-ir-static-checker) / [rcexpr-diff](#toolsrcexpr-diff-ir-diff-tool) / [c-split](#toolsc-split-c-file-splitter) / [idris2-browser](#toolsidris2-browser-package-browser))
 - [Architecture and Optimization Pipeline](#architecture-and-optimization-pipeline) ([Repository Layout](#repository-layout) / [Compiler Structure](#compiler-structure-rc2) / [Pipeline Order](#pipeline-order) / [Optimization Passes](#ten-key-optimizations))
 - [Deliberate Differences from Upstream RefC](#deliberate-differences-from-upstream-refc) ([Char](#1-full-unicode-scalar-values-for-char) / [String](#2-codepoint-semantics-and-nul-safe-string) / [pthread](#3-real-multithreaded-concurrency-pthread) / [%export](#4-native-c-abi-export-export) / [Lifecycle](#5-process-lifecycle-and-locale-independent-formatting) / [CAF & Lazy Memoization](#6-caf-and-lazy--inf-memoization))
 - [%cg rc2 Directives](#cg-rc2-directives)
@@ -184,9 +184,11 @@ libs/text-re2/
 
 Bindings to Google's [RE2](https://github.com/re2) regex engine, offering linear-time matching guarantees. Separated from `rc2base` to keep `rc2base` strictly dependent on standard C toolchains (`gcc` / `ar`); RE2 requires a C++ compiler (`g++`) and dozens of Abseil flags (`pkg-config --libs re2`) linked into a dedicated shared library (`libidris2rc2re2.so`). For typical use cases, `Text.Regex.POSIX` in `rc2base` provides zero-dependency regex matching. See [`libs/text-re2/README.md`](libs/text-re2/README.md) for details.
 
-### Other Bindings (notcurses, termui)
+### Other Bindings (notcurses, sdl3, opengl, termui)
 
 - **`libs/notcurses/`**: rc2-specific bindings for building rich terminal UIs with notcurses (`System.Notcurses`). See [`libs/notcurses/README.md`](libs/notcurses/README.md).
+- **`libs/sdl3/`**: rc2-specific bindings to SDL3: windows, input events and OpenGL contexts (`System.SDL3`). See [`libs/sdl3/README.md`](libs/sdl3/README.md).
+- **`libs/opengl/`**: rc2-specific bindings to the core profile of OpenGL 3.3 to 4.6 (`Graphics.GL`), usable with any library that makes a context. See [`libs/opengl/README.md`](libs/opengl/README.md).
 - **`libs/termui/`**: Ink-style terminal UI library: layout EDSL, flexbox-like layout engine and differential screen updates over plain ANSI (`TermUI.*`, work in progress). See [`libs/termui/README.md`](libs/termui/README.md).
 
 ### `tools/rcexpr-lint/`: IR Static Checker
@@ -243,6 +245,8 @@ A terminal browser for the Idris 2 packages installed in an environment: the pac
 ├── libs/web/        HTTP client and servers (needs rc2base, control-async)
 ├── libs/text-re2/   Google RE2 regex bindings
 ├── libs/notcurses/  notcurses bindings (System.Notcurses)
+├── libs/sdl3/       SDL3 bindings (System.SDL3)
+├── libs/opengl/     OpenGL bindings (Graphics.GL)
 ├── libs/termui/     terminal UI library (TermUI.*)
 ├── tools/           IR verification and diff tools, C file splitter, package browser (rcexpr-lint, rcexpr-diff, c-split, idris2-browser)
 └── rc2/             Core compiler backend

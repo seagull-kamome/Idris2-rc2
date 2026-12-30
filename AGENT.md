@@ -69,7 +69,8 @@ history, not there.
   building/running rc2 or plain `idris2`. Also puts the self-built
   `install/bin` first on `PATH`, so plain `idris2` resolves to it.
 - `libs/` — libraries for programs compiled with rc2, one package each:
-  `rc2base`, `control-async`, `web`, `notcurses`, `text-re2`, `termui`.
+  `rc2base`, `control-async`, `web`, `notcurses`, `text-re2`, `termui`, `sdl3`,
+  `opengl`.
 - `tools/` — standalone tools: `rcexpr-lint` (reference-count checker
   over an IR dump), `rcexpr-diff` (compares two IR dumps), `c-split`
   (splits a generated C file), `idris2-browser` (a terminal browser

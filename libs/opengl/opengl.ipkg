@@ -1,0 +1,41 @@
+package opengl
+
+version    = 0.1.0
+opts       = "--total"
+depends    = rc2base
+sourcedir  = "src"
+modules    = Graphics.GL,
+             Graphics.GL.Float32,
+             Graphics.GL.Raw.Core33,
+             Graphics.GL.Raw.Core40,
+             Graphics.GL.Raw.Core41,
+             Graphics.GL.Raw.Core42,
+             Graphics.GL.Raw.Core43,
+             Graphics.GL.Raw.Core44,
+             Graphics.GL.Raw.Core45,
+             Graphics.GL.Raw.Core46,
+             Graphics.GL.Raw.V1_0,
+             Graphics.GL.Raw.V1_1,
+             Graphics.GL.Raw.V1_2,
+             Graphics.GL.Raw.V1_3,
+             Graphics.GL.Raw.V1_4,
+             Graphics.GL.Raw.V1_5,
+             Graphics.GL.Raw.V2_0,
+             Graphics.GL.Raw.V2_1,
+             Graphics.GL.Raw.V3_0,
+             Graphics.GL.Raw.V3_1,
+             Graphics.GL.Raw.V3_2,
+             Graphics.GL.Raw.V3_3,
+             Graphics.GL.Raw.V4_0,
+             Graphics.GL.Raw.V4_1,
+             Graphics.GL.Raw.V4_2,
+             Graphics.GL.Raw.V4_3,
+             Graphics.GL.Raw.V4_4,
+             Graphics.GL.Raw.V4_5,
+             Graphics.GL.Raw.V4_6
+
+-- `support/c` is plain C with no dependency: neither this package nor a
+-- program that uses it needs a GL header or library (doc/opengl.md).
+prebuild    = "make -C support/c"
+postinstall = "make -C support/c install"
+postclean   = "make -C support/c clean"

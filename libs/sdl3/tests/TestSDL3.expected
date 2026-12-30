@@ -1,0 +1,24 @@
+SDL 3
+title: first title
+size: 320 200
+set title: ok
+title: 日本語の題
+-- pushed events
+press: ok
+release: ok
+quit: ok
+down MkScancode 4 97 False
+up MkScancode 4 97
+quit
+nothing left: True
+nothing to wait for: True
+a is held: False
+-- another thread
+on the main thread already
+at once: ok
+title: set by a worker
+from a worker: ok
+polling there gives nothing: True, pollEvent: SDL_PollEvent: only the main thread may call this
+-- failures
+SDL_CreateWindow
+done: ok

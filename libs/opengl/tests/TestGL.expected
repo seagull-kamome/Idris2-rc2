@@ -1,0 +1,7 @@
+loaded
+a bad shader has a log: True
+inside: [255, 51, 0, 255]
+outside: [0, 0, 255, 255]
+errors: []
+a wrong call is an error: True
+done
