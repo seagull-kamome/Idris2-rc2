@@ -929,6 +929,17 @@ workerTable defs = fromList (mapMaybe workerEntry defs)
         Just (n, (MkWorkerInfo workerName argReps retRep OrdinaryWorker))
     workerEntry _ = Nothing
 
+||| `reps` with the fields of one alternative of a `case` on `sc`. A field a
+||| struct scrutinee carries natively is a native local in its alt, owning
+||| nothing: without it in `reps`, `postDropFor` would take it for a Boxed
+||| argument and drop it after the call (doc/struct-return.md, "Native fields").
+withFields : SortedMap LocalId Rep -> (sc : RCLocal) -> (tag : Maybe Int) -> List LocalId -> SortedMap LocalId Rep
+withFields reps sc tag args = case (localRepIn reps sc, tag) of
+    (RRet _ l, Just t) =>
+        foldl (\m, (k, a) => maybe m (\ty => insert a (RNative (TPrim ty)) m) (retFieldType l t k))
+              reps (withIndex args)
+    _ => reps
+
 ||| Which of `args` need an explicit drop once embedded in its own
 ||| statement: positions the worker reads *natively* whose source, per
 ||| `reps`, is still `RBoxed` -- `RAppNameRep`'s `postDrop` field exists
@@ -1120,20 +1131,9 @@ applyCallSiteRewriteBody workers reps mLoopParams inTail (RLet fc var rep value 
 applyCallSiteRewriteBody workers reps mLoopParams inTail (RConCase {ne} fc sc alts mDef) =
     RConCase {ne = nonEmptyMap ne} fc sc (map rewriteConAlt alts) (map (applyCallSiteRewriteBody workers reps mLoopParams inTail) mDef)
   where
-    -- A field a struct scrutinee carries natively is a native local in
-    -- its alt, owning nothing: without it in `reps`, `postDropFor`
-    -- would take it for a Boxed argument and drop it after the call
-    -- (doc/struct-return.md, "Native fields").
-    fieldReps : Maybe Int -> List LocalId -> SortedMap LocalId Rep
-    fieldReps tag args = case (localRepIn reps sc, tag) of
-        (RRet _ l, Just t) =>
-            foldl (\m, (k, a) => maybe m (\ty => insert a (RNative (TPrim ty)) m) (retFieldType l t k))
-                  reps (withIndex args)
-        _ => reps
-
     rewriteConAlt : RConAlt -> RConAlt
     rewriteConAlt (MkRConAlt name ci tag args body) =
-        MkRConAlt name ci tag args (applyCallSiteRewriteBody workers (fieldReps tag args) mLoopParams inTail body)
+        MkRConAlt name ci tag args (applyCallSiteRewriteBody workers (withFields reps sc tag args) mLoopParams inTail body)
 applyCallSiteRewriteBody workers reps mLoopParams inTail (RLoop {sameLen} fc loopParams initial prologueDrop body) =
     RLoop fc loopParams initial prologueDrop (applyCallSiteRewriteBody workers (foldl (\m, (i, r) => insert i r m) reps loopParams) (Just loopParams) inTail body)
 -- A memoized CAF body's own tail is not the function's: its value is
@@ -1258,6 +1258,10 @@ packTails _ _ e@(RMemoize _ _ _ _) = e
 -- The ownership wrappers and the arms of a case pass the tail on; the
 -- rest (RLoopContinue, RCrash; anything else never reaches a tail of a
 -- function `structReturnPlan` accepted) has no child.
+packTails ws reps (RConCase {ne} fc sc alts mDef) =
+    RConCase {ne = nonEmptyMap ne} fc sc
+      (map (\(MkRConAlt n ci tag as b) => MkRConAlt n ci tag as (packTails ws (withFields reps sc tag as) b)) alts)
+      (packTails ws reps <$> mDef)
 packTails ws reps e = mapChildren (packTails ws reps) e
 
 ||| The cell a struct `r` stands for: one alt per tag, each rebuilding

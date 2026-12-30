@@ -44,3 +44,19 @@ if [ "$merged$splitA$splitB" = "211" ]; then
 else
     fail "merged workers=$merged splitA=$splitA splitB=$splitB in $dump"
 fi
+
+# On a tail call to advance, only One's boxed field needs a drop.
+if awk '
+  /^def / { worker = /^def \{idris2rc2_worker_Main_rounds:/ && /ret= Ret2:1=Int,Int /; arm = "" }
+  worker && /Main\.One .*args= / { arm = "one"; field = $(NF-1) }
+  worker && /Main\.Two .*args= / { arm = "two" }
+  worker && /callRep \{idris2rc2_worker_Main_advance:/ {
+    if (arm == "one" && index($0, "postDrop= " field " ")) boxed++
+    if (arm == "two" && /postDrop= \[\]/) native++
+  }
+  END { exit !(boxed == 1 && native == 1) }
+' "$dump"; then
+    pass "rounds drops the boxed field of One and neither native field of Two"
+else
+    fail "wrong tail-call drops or missing struct calls in rounds in $dump"
+fi

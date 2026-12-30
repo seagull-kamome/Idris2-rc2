@@ -487,6 +487,12 @@ and one width (`retLayouts`), meeting to Boxed on any disagreement.
 - The wrapper and a cell built in place box it through their ordinary
   `RCon`.
 
+Both `applyCallSiteRewriteBody` and `packTails` extend the local
+representations for each case alternative before computing `postDrop`.
+In `Test90StructReturn`, `rounds` passes fields of either constructor to
+the same native parameters of `advance`. Only the boxed field of `One`
+needs a drop. The two native fields of `Two` own no references.
+
 On idris2-lsp almost nothing qualifies: of 3,679 packs, 5 have a native
 local and 73 an integer literal as their field; `Core` returns terms and
 names. Numeric chains are what gain: `tests/bench/BenchStructReturnNative.idr`

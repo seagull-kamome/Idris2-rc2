@@ -137,6 +137,26 @@ sumAcc n = case runA n 0 0 of MkAcc a b => a * 3 + b
 diffAcc : Int -> Int
 diffAcc n = case runB n 1 1 of MkAcc a b => a - b
 
+-- One holds a boxed Int. Two holds two native Ints. Both arms of
+-- rounds pass their fields to the same worker's native parameters.
+data Result = One Int | Two Int Int
+
+advance : Int -> Int -> Int -> Result
+advance n x y =
+  if n > 1 then Two (x + y) (x - y)
+  else if x > 10 then Two x y else One (x * y)
+
+rounds : Int -> Int -> Result
+rounds n x =
+  if n <= 0 then One x
+  else case rounds (n - 1) x of
+         One a => advance n a (a + 1)
+         Two a b => advance n a b
+
+valueOf : Result -> Int
+valueOf (One x) = x
+valueOf (Two x y) = x + y
+
 main : IO ()
 main = do
   printLn (step 3 10)
@@ -156,3 +176,4 @@ main = do
   printLn (hasEven [1, 3, 4], hasEven [2], hasEven [1, 3])
   printLn (splitA [1, 2, 3, 4, 5, 6, 7], splitB [1, 2, 3])
   printLn (map sumAcc [0, 1, 7, 100], map diffAcc [0, 1, 6, 100000])
+  printLn (valueOf (rounds 3 3), valueOf (rounds 1 12))
