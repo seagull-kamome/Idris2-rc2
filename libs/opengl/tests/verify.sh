@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# Builds libs/opengl, installs it into the shared install/ prefix, builds
-# TestGL with rc2 and runs it on SDL's `offscreen` video driver, which makes
-# an OpenGL context through EGL with no display. TestGL draws and reads the
-# pixels back; its output must equal TestGL.expected.
+# Builds libs/opengl, and libs/sdl3 for a window to draw in, installs both into
+# the shared install/ prefix, checks that the misuse in Rejected.idr does not
+# compile, builds TestGL with rc2 and runs it on SDL's `offscreen` video driver,
+# which makes an OpenGL context through EGL with no display. TestGL draws and
+# reads the pixels back; its output must equal TestGL.expected.
 #
 # Usage: ./verify.sh [--no-valgrind]
 #
 #   SDL_VIDEO_DRIVER      another driver, e.g. x11 (default: offscreen)
 #   LIBGL_ALWAYS_SOFTWARE 0 to test the real GPU (default: 1, Mesa's llvmpipe)
 #
-# Needs libs/sdl3 installed (../../sdl3/tests/verify.sh does it) and an OpenGL
-# 3.3 driver, besides what that script needs.
+# Needs an OpenGL 4.1 driver, besides what ../../sdl3/tests/verify.sh needs.
 set -euo pipefail
 
 tests="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -26,12 +26,17 @@ source "$repo/env.sh"
 
 make -C "$package/support/c" clean
 (cd "$package" && idris2 --install opengl.ipkg)
+(cd "$repo/libs/sdl3" && idris2 --install sdl3.ipkg)
 
 cd "$tests"
+rm -f build/ttc/*/Rejected.tt*
+idris2 -p rc2base -p opengl -p sdl3 --check Rejected.idr || fail "Rejected.idr"
+echo "PASS  Rejected"
+
 export IDRIS2_CFLAGS="$(pkg-config --cflags sdl3) ${IDRIS2_CFLAGS:-}"
 export IDRIS2_LDFLAGS="$(pkg-config --libs-only-L sdl3) ${IDRIS2_LDFLAGS:-}"
-"$idris2rc2" --cg rc2 -p rc2base -p sdl3 -p opengl -o TestGL TestGL.idr
-(cd ../examples && "$idris2rc2" --cg rc2 -p rc2base -p sdl3 -p opengl -o Triangle Triangle.idr)
+"$idris2rc2" --cg rc2 -p rc2base -p opengl -p sdl3 -o TestGL TestGL.idr
+(cd ../examples && "$idris2rc2" --cg rc2 -p rc2base -p opengl -p sdl3 -o Triangle Triangle.idr)
 echo "PASS  Triangle builds"
 
 export SDL_VIDEO_DRIVER="${SDL_VIDEO_DRIVER:-offscreen}"
@@ -43,7 +48,7 @@ echo "PASS  TestGL"
 if build/exec/TestGL before > /dev/null 2> build/TestGL.before; then
     fail "calling OpenGL before load did not stop the program"
 fi
-grep -q "opengl: glClear: called before Graphics.GL.load" build/TestGL.before \
+grep -q "opengl: glClear: called before Graphics.GL.Context.load" build/TestGL.before \
     || fail "calling OpenGL before load: no message"
 echo "PASS  TestGL before load"
 

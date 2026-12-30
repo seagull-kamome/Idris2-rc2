@@ -8,6 +8,7 @@ text, mouse), OpenGL contexts, and running an action on the main thread.
 Not covered: audio, gamepads and joysticks, SDL's 2D renderer and its GPU API,
 clipboard, displays, cursors, dialogs, SDL_image, SDL_ttf and SDL_mixer. An
 event of a kind that is not decoded arrives as `Other` with its type.
+`TODO.md` has what comes next.
 
 ## SDL3, not SDL2
 
@@ -57,23 +58,61 @@ thread may poll.
 
 ## Lifetimes
 
-`Window` and `GLContext` are plain pointers that the program destroys, usually
-through `withWindow` and `withGLWindow`. They are not `GCPtr`s: a finalizer runs
-on whichever thread drops the last reference and at a time the source does not
-show, while a window must be destroyed on the main thread, after its context
-and before `quit`.
+`SDL windows a` is a program that runs on the main thread, with SDL started and
+windows of the kinds `windows` open, innermost first:
 
-Nothing stops a program from using a window after `destroyWindow`. A `with`
-function cleans up when its body returns, not when the program exits or
-crashes inside it; the system takes the resources back then.
+```idris
+withSDL      : SDL [] (Either SDLError a) -> IO (Either SDLError a)
+withWindow   : ... -> SDL (Plain :: windows) (Either SDLError a) -> SDL windows (Either SDLError a)
+withGLWindow : (config : GLConfig) -> ... -> SDL (OpenGL config.version :: windows) (Either SDLError a)
+                                          -> SDL windows (Either SDLError a)
+swapWindow   : SDL (OpenGL v :: windows) (Either SDLError ())
+```
+
+A program never holds a window. A call works on the innermost one, and `outer`
+runs a program on those around it. What cannot be named cannot be kept, so the
+types rule out, with nothing to check at run time:
+
+- a call on a window that is not open yet, or not any more;
+- a window destroyed twice, never, or after SDL has stopped, and a context
+  destroyed after its window;
+- drawing or `swapWindow` in a window without a context, a context made in a
+  window without the flag for it, and a program for a newer OpenGL than the
+  window's;
+- any of these, and polling for events, on another thread: `fork` takes an
+  `IO`, and only `withSDL` makes one out of an `SDL`.
+
+`tests/Rejected.idr` has each as a program that must not compile.
+
+`Scancode` carries an erased proof that it is an index into SDL's table of
+keys, so `isKeyDown` needs no check. A number from elsewhere becomes one with
+`toScancode`.
+
+The price is that windows close in the reverse order of opening. The
+alternative was a window as a linear value, `(1 w : Window) -> L1 IO ...`, in
+the style of `Control.Linear.Network`. It allows any order, and it does reject
+the first two mistakes above. It was built and given up for three reasons: a
+linear value may be moved into a `fork`ed thread; every call has to hand the
+window back, through each branch and each error; and a program that imports
+`Control.Linear.LIO` for its `>>=` also gets its `fromInteger`, after which
+`for_ [1, 2, 3]` no longer compiles.
+
+A `with` function cleans up when its program returns, not when the process
+exits or crashes inside it; the system takes the resources back then.
+
+A `withSDL` inside another (through `liftIO`) leaves the outer one's windows
+alone: SDL counts the starts, and only the last stop ends it.
+
+`withWindowPtr` lends the `SDL_Window *` for calls that are not covered. Nothing
+stops a program from keeping that pointer.
 
 ## Threads
 
-Windows, events and contexts belong to the main thread, the one that called
-`init`. `init`, `pollEvent` and `waitEvent` check that and fail elsewhere with
-an error. A `fork`ed thread sends its work over with `runOnMain`, which hands an
-`IO ()` to `SDL_RunOnMainThread`; `pushQuit` and `pushKey` may be called from
-any thread.
+A `fork`ed thread sends its work over with `runOnMain`, which hands an `IO ()`
+to `SDL_RunOnMainThread`. That action has no window either, so it leaves word
+for the main thread's program: an `IORef` that the event loop reads, say.
+`pushQuit` and `pushKey` may be called from any thread. `withSDL` on a thread
+that is not the main one is an error.
 
 SDL keeps some memory for each thread that uses it, its last error above all,
 and frees it by itself only for the threads it started. A `fork`ed thread that

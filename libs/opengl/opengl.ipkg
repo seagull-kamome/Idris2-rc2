@@ -5,15 +5,10 @@ opts       = "--total"
 depends    = rc2base
 sourcedir  = "src"
 modules    = Graphics.GL,
+             Graphics.GL.Buffer,
+             Graphics.GL.Context,
              Graphics.GL.Float32,
-             Graphics.GL.Raw.Core33,
-             Graphics.GL.Raw.Core40,
-             Graphics.GL.Raw.Core41,
-             Graphics.GL.Raw.Core42,
-             Graphics.GL.Raw.Core43,
-             Graphics.GL.Raw.Core44,
-             Graphics.GL.Raw.Core45,
-             Graphics.GL.Raw.Core46,
+             Graphics.GL.Raw,
              Graphics.GL.Raw.V1_0,
              Graphics.GL.Raw.V1_1,
              Graphics.GL.Raw.V1_2,

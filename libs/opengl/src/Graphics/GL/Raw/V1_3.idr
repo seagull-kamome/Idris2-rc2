@@ -7,6 +7,8 @@
 ||| Licensed under the BSD 3-Clause License.
 module Graphics.GL.Raw.V1_3
 
+import public Graphics.GL.Context
+
 %default total
 
 public export %inline
@@ -249,61 +251,61 @@ GL_CLAMP_TO_BORDER = 0x812D
 prim__glActiveTexture : Bits32 -> PrimIO ()
 
 export %inline
-glActiveTexture : HasIO io => (texture : Bits32) -> io ()
+glActiveTexture : (texture : Bits32) -> GL ctx ()
 glActiveTexture a1 = primIO (prim__glActiveTexture a1)
 
 %foreign "CExpr:(idris2rc2_gl_SampleCoverage($1, $2)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glSampleCoverage : Double -> Bits8 -> PrimIO ()
 
 export %inline
-glSampleCoverage : HasIO io => (value : Double) -> (invert : Bits8) -> io ()
+glSampleCoverage : (value : Double) -> (invert : Bits8) -> GL ctx ()
 glSampleCoverage a1 a2 = primIO (prim__glSampleCoverage a1 a2)
 
 %foreign "CExpr:(idris2rc2_gl_CompressedTexImage3D($1, $2, $3, $4, $5, $6, $7, $8, $9)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glCompressedTexImage3D : Bits32 -> Int32 -> Bits32 -> Int32 -> Int32 -> Int32 -> Int32 -> Int32 -> AnyPtr -> PrimIO ()
 
 export %inline
-glCompressedTexImage3D : HasIO io => (target : Bits32) -> (level : Int32) -> (internalformat : Bits32) -> (width : Int32) -> (height : Int32) -> (depth : Int32) -> (border : Int32) -> (imageSize : Int32) -> (data' : AnyPtr) -> io ()
+glCompressedTexImage3D : (target : Bits32) -> (level : Int32) -> (internalformat : Bits32) -> (width : Int32) -> (height : Int32) -> (depth : Int32) -> (border : Int32) -> (imageSize : Int32) -> (data' : AnyPtr) -> GL ctx ()
 glCompressedTexImage3D a1 a2 a3 a4 a5 a6 a7 a8 a9 = primIO (prim__glCompressedTexImage3D a1 a2 a3 a4 a5 a6 a7 a8 a9)
 
 %foreign "CExpr:(idris2rc2_gl_CompressedTexImage2D($1, $2, $3, $4, $5, $6, $7, $8)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glCompressedTexImage2D : Bits32 -> Int32 -> Bits32 -> Int32 -> Int32 -> Int32 -> Int32 -> AnyPtr -> PrimIO ()
 
 export %inline
-glCompressedTexImage2D : HasIO io => (target : Bits32) -> (level : Int32) -> (internalformat : Bits32) -> (width : Int32) -> (height : Int32) -> (border : Int32) -> (imageSize : Int32) -> (data' : AnyPtr) -> io ()
+glCompressedTexImage2D : (target : Bits32) -> (level : Int32) -> (internalformat : Bits32) -> (width : Int32) -> (height : Int32) -> (border : Int32) -> (imageSize : Int32) -> (data' : AnyPtr) -> GL ctx ()
 glCompressedTexImage2D a1 a2 a3 a4 a5 a6 a7 a8 = primIO (prim__glCompressedTexImage2D a1 a2 a3 a4 a5 a6 a7 a8)
 
 %foreign "CExpr:(idris2rc2_gl_CompressedTexImage1D($1, $2, $3, $4, $5, $6, $7)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glCompressedTexImage1D : Bits32 -> Int32 -> Bits32 -> Int32 -> Int32 -> Int32 -> AnyPtr -> PrimIO ()
 
 export %inline
-glCompressedTexImage1D : HasIO io => (target : Bits32) -> (level : Int32) -> (internalformat : Bits32) -> (width : Int32) -> (border : Int32) -> (imageSize : Int32) -> (data' : AnyPtr) -> io ()
+glCompressedTexImage1D : (target : Bits32) -> (level : Int32) -> (internalformat : Bits32) -> (width : Int32) -> (border : Int32) -> (imageSize : Int32) -> (data' : AnyPtr) -> GL ctx ()
 glCompressedTexImage1D a1 a2 a3 a4 a5 a6 a7 = primIO (prim__glCompressedTexImage1D a1 a2 a3 a4 a5 a6 a7)
 
 %foreign "CExpr:(idris2rc2_gl_CompressedTexSubImage3D($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glCompressedTexSubImage3D : Bits32 -> Int32 -> Int32 -> Int32 -> Int32 -> Int32 -> Int32 -> Int32 -> Bits32 -> Int32 -> AnyPtr -> PrimIO ()
 
 export %inline
-glCompressedTexSubImage3D : HasIO io => (target : Bits32) -> (level : Int32) -> (xoffset : Int32) -> (yoffset : Int32) -> (zoffset : Int32) -> (width : Int32) -> (height : Int32) -> (depth : Int32) -> (format : Bits32) -> (imageSize : Int32) -> (data' : AnyPtr) -> io ()
+glCompressedTexSubImage3D : (target : Bits32) -> (level : Int32) -> (xoffset : Int32) -> (yoffset : Int32) -> (zoffset : Int32) -> (width : Int32) -> (height : Int32) -> (depth : Int32) -> (format : Bits32) -> (imageSize : Int32) -> (data' : AnyPtr) -> GL ctx ()
 glCompressedTexSubImage3D a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 = primIO (prim__glCompressedTexSubImage3D a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11)
 
 %foreign "CExpr:(idris2rc2_gl_CompressedTexSubImage2D($1, $2, $3, $4, $5, $6, $7, $8, $9)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glCompressedTexSubImage2D : Bits32 -> Int32 -> Int32 -> Int32 -> Int32 -> Int32 -> Bits32 -> Int32 -> AnyPtr -> PrimIO ()
 
 export %inline
-glCompressedTexSubImage2D : HasIO io => (target : Bits32) -> (level : Int32) -> (xoffset : Int32) -> (yoffset : Int32) -> (width : Int32) -> (height : Int32) -> (format : Bits32) -> (imageSize : Int32) -> (data' : AnyPtr) -> io ()
+glCompressedTexSubImage2D : (target : Bits32) -> (level : Int32) -> (xoffset : Int32) -> (yoffset : Int32) -> (width : Int32) -> (height : Int32) -> (format : Bits32) -> (imageSize : Int32) -> (data' : AnyPtr) -> GL ctx ()
 glCompressedTexSubImage2D a1 a2 a3 a4 a5 a6 a7 a8 a9 = primIO (prim__glCompressedTexSubImage2D a1 a2 a3 a4 a5 a6 a7 a8 a9)
 
 %foreign "CExpr:(idris2rc2_gl_CompressedTexSubImage1D($1, $2, $3, $4, $5, $6, $7)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glCompressedTexSubImage1D : Bits32 -> Int32 -> Int32 -> Int32 -> Bits32 -> Int32 -> AnyPtr -> PrimIO ()
 
 export %inline
-glCompressedTexSubImage1D : HasIO io => (target : Bits32) -> (level : Int32) -> (xoffset : Int32) -> (width : Int32) -> (format : Bits32) -> (imageSize : Int32) -> (data' : AnyPtr) -> io ()
+glCompressedTexSubImage1D : (target : Bits32) -> (level : Int32) -> (xoffset : Int32) -> (width : Int32) -> (format : Bits32) -> (imageSize : Int32) -> (data' : AnyPtr) -> GL ctx ()
 glCompressedTexSubImage1D a1 a2 a3 a4 a5 a6 a7 = primIO (prim__glCompressedTexSubImage1D a1 a2 a3 a4 a5 a6 a7)
 
 %foreign "CExpr:(idris2rc2_gl_GetCompressedTexImage($1, $2, $3)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glGetCompressedTexImage : Bits32 -> Int32 -> AnyPtr -> PrimIO ()
 
 export %inline
-glGetCompressedTexImage : HasIO io => (target : Bits32) -> (level : Int32) -> (img : AnyPtr) -> io ()
+glGetCompressedTexImage : (target : Bits32) -> (level : Int32) -> (img : AnyPtr) -> GL ctx ()
 glGetCompressedTexImage a1 a2 a3 = primIO (prim__glGetCompressedTexImage a1 a2 a3)

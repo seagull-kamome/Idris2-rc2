@@ -7,6 +7,8 @@
 ||| Licensed under the BSD 3-Clause License.
 module Graphics.GL.Raw.V3_1
 
+import public Graphics.GL.Context
+
 %default total
 
 public export %inline
@@ -257,82 +259,82 @@ GL_INVALID_INDEX = 0xFFFFFFFF
 prim__glDrawArraysInstanced : Bits32 -> Int32 -> Int32 -> Int32 -> PrimIO ()
 
 export %inline
-glDrawArraysInstanced : HasIO io => (mode : Bits32) -> (first : Int32) -> (count : Int32) -> (instancecount : Int32) -> io ()
+glDrawArraysInstanced : (mode : Bits32) -> (first : Int32) -> (count : Int32) -> (instancecount : Int32) -> GL ctx ()
 glDrawArraysInstanced a1 a2 a3 a4 = primIO (prim__glDrawArraysInstanced a1 a2 a3 a4)
 
 %foreign "CExpr:(idris2rc2_gl_DrawElementsInstanced($1, $2, $3, $4, $5)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glDrawElementsInstanced : Bits32 -> Int32 -> Bits32 -> AnyPtr -> Int32 -> PrimIO ()
 
 export %inline
-glDrawElementsInstanced : HasIO io => (mode : Bits32) -> (count : Int32) -> (type : Bits32) -> (indices : AnyPtr) -> (instancecount : Int32) -> io ()
+glDrawElementsInstanced : (mode : Bits32) -> (count : Int32) -> (type : Bits32) -> (indices : AnyPtr) -> (instancecount : Int32) -> GL ctx ()
 glDrawElementsInstanced a1 a2 a3 a4 a5 = primIO (prim__glDrawElementsInstanced a1 a2 a3 a4 a5)
 
 %foreign "CExpr:(idris2rc2_gl_TexBuffer($1, $2, $3)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glTexBuffer : Bits32 -> Bits32 -> Bits32 -> PrimIO ()
 
 export %inline
-glTexBuffer : HasIO io => (target : Bits32) -> (internalformat : Bits32) -> (buffer : Bits32) -> io ()
+glTexBuffer : (target : Bits32) -> (internalformat : Bits32) -> (buffer : Bits32) -> GL ctx ()
 glTexBuffer a1 a2 a3 = primIO (prim__glTexBuffer a1 a2 a3)
 
 %foreign "CExpr:(idris2rc2_gl_PrimitiveRestartIndex($1)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glPrimitiveRestartIndex : Bits32 -> PrimIO ()
 
 export %inline
-glPrimitiveRestartIndex : HasIO io => (index : Bits32) -> io ()
+glPrimitiveRestartIndex : (index : Bits32) -> GL ctx ()
 glPrimitiveRestartIndex a1 = primIO (prim__glPrimitiveRestartIndex a1)
 
 %foreign "CExpr:(idris2rc2_gl_CopyBufferSubData($1, $2, $3, $4, $5)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glCopyBufferSubData : Bits32 -> Bits32 -> Int -> Int -> Int -> PrimIO ()
 
 export %inline
-glCopyBufferSubData : HasIO io => (readTarget : Bits32) -> (writeTarget : Bits32) -> (readOffset : Int) -> (writeOffset : Int) -> (size : Int) -> io ()
+glCopyBufferSubData : (readTarget : Bits32) -> (writeTarget : Bits32) -> (readOffset : Int) -> (writeOffset : Int) -> (size : Int) -> GL ctx ()
 glCopyBufferSubData a1 a2 a3 a4 a5 = primIO (prim__glCopyBufferSubData a1 a2 a3 a4 a5)
 
 %foreign "CExpr:(idris2rc2_gl_GetUniformIndices($1, $2, $3, $4)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glGetUniformIndices : Bits32 -> Int32 -> AnyPtr -> AnyPtr -> PrimIO ()
 
 export %inline
-glGetUniformIndices : HasIO io => (program : Bits32) -> (uniformCount : Int32) -> (uniformNames : AnyPtr) -> (uniformIndices : AnyPtr) -> io ()
+glGetUniformIndices : (program : Bits32) -> (uniformCount : Int32) -> (uniformNames : AnyPtr) -> (uniformIndices : AnyPtr) -> GL ctx ()
 glGetUniformIndices a1 a2 a3 a4 = primIO (prim__glGetUniformIndices a1 a2 a3 a4)
 
 %foreign "CExpr:(idris2rc2_gl_GetActiveUniformsiv($1, $2, $3, $4, $5)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glGetActiveUniformsiv : Bits32 -> Int32 -> AnyPtr -> Bits32 -> AnyPtr -> PrimIO ()
 
 export %inline
-glGetActiveUniformsiv : HasIO io => (program : Bits32) -> (uniformCount : Int32) -> (uniformIndices : AnyPtr) -> (pname : Bits32) -> (params : AnyPtr) -> io ()
+glGetActiveUniformsiv : (program : Bits32) -> (uniformCount : Int32) -> (uniformIndices : AnyPtr) -> (pname : Bits32) -> (params : AnyPtr) -> GL ctx ()
 glGetActiveUniformsiv a1 a2 a3 a4 a5 = primIO (prim__glGetActiveUniformsiv a1 a2 a3 a4 a5)
 
 %foreign "CExpr:(idris2rc2_gl_GetActiveUniformName($1, $2, $3, $4, $5)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glGetActiveUniformName : Bits32 -> Bits32 -> Int32 -> AnyPtr -> AnyPtr -> PrimIO ()
 
 export %inline
-glGetActiveUniformName : HasIO io => (program : Bits32) -> (uniformIndex : Bits32) -> (bufSize : Int32) -> (length : AnyPtr) -> (uniformName : AnyPtr) -> io ()
+glGetActiveUniformName : (program : Bits32) -> (uniformIndex : Bits32) -> (bufSize : Int32) -> (length : AnyPtr) -> (uniformName : AnyPtr) -> GL ctx ()
 glGetActiveUniformName a1 a2 a3 a4 a5 = primIO (prim__glGetActiveUniformName a1 a2 a3 a4 a5)
 
 %foreign "CExpr:(idris2rc2_gl_GetUniformBlockIndex($1, $2)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glGetUniformBlockIndex : Bits32 -> String -> PrimIO Bits32
 
 export %inline
-glGetUniformBlockIndex : HasIO io => (program : Bits32) -> (uniformBlockName : String) -> io Bits32
+glGetUniformBlockIndex : (program : Bits32) -> (uniformBlockName : String) -> GL ctx Bits32
 glGetUniformBlockIndex a1 a2 = primIO (prim__glGetUniformBlockIndex a1 a2)
 
 %foreign "CExpr:(idris2rc2_gl_GetActiveUniformBlockiv($1, $2, $3, $4)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glGetActiveUniformBlockiv : Bits32 -> Bits32 -> Bits32 -> AnyPtr -> PrimIO ()
 
 export %inline
-glGetActiveUniformBlockiv : HasIO io => (program : Bits32) -> (uniformBlockIndex : Bits32) -> (pname : Bits32) -> (params : AnyPtr) -> io ()
+glGetActiveUniformBlockiv : (program : Bits32) -> (uniformBlockIndex : Bits32) -> (pname : Bits32) -> (params : AnyPtr) -> GL ctx ()
 glGetActiveUniformBlockiv a1 a2 a3 a4 = primIO (prim__glGetActiveUniformBlockiv a1 a2 a3 a4)
 
 %foreign "CExpr:(idris2rc2_gl_GetActiveUniformBlockName($1, $2, $3, $4, $5)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glGetActiveUniformBlockName : Bits32 -> Bits32 -> Int32 -> AnyPtr -> AnyPtr -> PrimIO ()
 
 export %inline
-glGetActiveUniformBlockName : HasIO io => (program : Bits32) -> (uniformBlockIndex : Bits32) -> (bufSize : Int32) -> (length : AnyPtr) -> (uniformBlockName : AnyPtr) -> io ()
+glGetActiveUniformBlockName : (program : Bits32) -> (uniformBlockIndex : Bits32) -> (bufSize : Int32) -> (length : AnyPtr) -> (uniformBlockName : AnyPtr) -> GL ctx ()
 glGetActiveUniformBlockName a1 a2 a3 a4 a5 = primIO (prim__glGetActiveUniformBlockName a1 a2 a3 a4 a5)
 
 %foreign "CExpr:(idris2rc2_gl_UniformBlockBinding($1, $2, $3)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glUniformBlockBinding : Bits32 -> Bits32 -> Bits32 -> PrimIO ()
 
 export %inline
-glUniformBlockBinding : HasIO io => (program : Bits32) -> (uniformBlockIndex : Bits32) -> (uniformBlockBinding : Bits32) -> io ()
+glUniformBlockBinding : (program : Bits32) -> (uniformBlockIndex : Bits32) -> (uniformBlockBinding : Bits32) -> GL ctx ()
 glUniformBlockBinding a1 a2 a3 = primIO (prim__glUniformBlockBinding a1 a2 a3)

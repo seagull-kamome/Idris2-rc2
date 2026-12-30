@@ -7,6 +7,8 @@
 ||| Licensed under the BSD 3-Clause License.
 module Graphics.GL.Raw.V4_4
 
+import public Graphics.GL.Context
+
 %default total
 
 public export %inline
@@ -89,61 +91,61 @@ GL_MIRROR_CLAMP_TO_EDGE = 0x8743
 prim__glBufferStorage : Bits32 -> Int -> AnyPtr -> Bits32 -> PrimIO ()
 
 export %inline
-glBufferStorage : HasIO io => (target : Bits32) -> (size : Int) -> (data' : AnyPtr) -> (flags : Bits32) -> io ()
+glBufferStorage : {auto 0 has : So (ctx `atLeast` V4_4)} -> (target : Bits32) -> (size : Int) -> (data' : AnyPtr) -> (flags : Bits32) -> GL ctx ()
 glBufferStorage a1 a2 a3 a4 = primIO (prim__glBufferStorage a1 a2 a3 a4)
 
 %foreign "CExpr:(idris2rc2_gl_ClearTexImage($1, $2, $3, $4, $5)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glClearTexImage : Bits32 -> Int32 -> Bits32 -> Bits32 -> AnyPtr -> PrimIO ()
 
 export %inline
-glClearTexImage : HasIO io => (texture : Bits32) -> (level : Int32) -> (format : Bits32) -> (type : Bits32) -> (data' : AnyPtr) -> io ()
+glClearTexImage : {auto 0 has : So (ctx `atLeast` V4_4)} -> (texture : Bits32) -> (level : Int32) -> (format : Bits32) -> (type : Bits32) -> (data' : AnyPtr) -> GL ctx ()
 glClearTexImage a1 a2 a3 a4 a5 = primIO (prim__glClearTexImage a1 a2 a3 a4 a5)
 
 %foreign "CExpr:(idris2rc2_gl_ClearTexSubImage($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glClearTexSubImage : Bits32 -> Int32 -> Int32 -> Int32 -> Int32 -> Int32 -> Int32 -> Int32 -> Bits32 -> Bits32 -> AnyPtr -> PrimIO ()
 
 export %inline
-glClearTexSubImage : HasIO io => (texture : Bits32) -> (level : Int32) -> (xoffset : Int32) -> (yoffset : Int32) -> (zoffset : Int32) -> (width : Int32) -> (height : Int32) -> (depth : Int32) -> (format : Bits32) -> (type : Bits32) -> (data' : AnyPtr) -> io ()
+glClearTexSubImage : {auto 0 has : So (ctx `atLeast` V4_4)} -> (texture : Bits32) -> (level : Int32) -> (xoffset : Int32) -> (yoffset : Int32) -> (zoffset : Int32) -> (width : Int32) -> (height : Int32) -> (depth : Int32) -> (format : Bits32) -> (type : Bits32) -> (data' : AnyPtr) -> GL ctx ()
 glClearTexSubImage a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 = primIO (prim__glClearTexSubImage a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11)
 
 %foreign "CExpr:(idris2rc2_gl_BindBuffersBase($1, $2, $3, $4)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glBindBuffersBase : Bits32 -> Bits32 -> Int32 -> AnyPtr -> PrimIO ()
 
 export %inline
-glBindBuffersBase : HasIO io => (target : Bits32) -> (first : Bits32) -> (count : Int32) -> (buffers : AnyPtr) -> io ()
+glBindBuffersBase : {auto 0 has : So (ctx `atLeast` V4_4)} -> (target : Bits32) -> (first : Bits32) -> (count : Int32) -> (buffers : AnyPtr) -> GL ctx ()
 glBindBuffersBase a1 a2 a3 a4 = primIO (prim__glBindBuffersBase a1 a2 a3 a4)
 
 %foreign "CExpr:(idris2rc2_gl_BindBuffersRange($1, $2, $3, $4, $5, $6)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glBindBuffersRange : Bits32 -> Bits32 -> Int32 -> AnyPtr -> AnyPtr -> AnyPtr -> PrimIO ()
 
 export %inline
-glBindBuffersRange : HasIO io => (target : Bits32) -> (first : Bits32) -> (count : Int32) -> (buffers : AnyPtr) -> (offsets : AnyPtr) -> (sizes : AnyPtr) -> io ()
+glBindBuffersRange : {auto 0 has : So (ctx `atLeast` V4_4)} -> (target : Bits32) -> (first : Bits32) -> (count : Int32) -> (buffers : AnyPtr) -> (offsets : AnyPtr) -> (sizes : AnyPtr) -> GL ctx ()
 glBindBuffersRange a1 a2 a3 a4 a5 a6 = primIO (prim__glBindBuffersRange a1 a2 a3 a4 a5 a6)
 
 %foreign "CExpr:(idris2rc2_gl_BindTextures($1, $2, $3)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glBindTextures : Bits32 -> Int32 -> AnyPtr -> PrimIO ()
 
 export %inline
-glBindTextures : HasIO io => (first : Bits32) -> (count : Int32) -> (textures : AnyPtr) -> io ()
+glBindTextures : {auto 0 has : So (ctx `atLeast` V4_4)} -> (first : Bits32) -> (count : Int32) -> (textures : AnyPtr) -> GL ctx ()
 glBindTextures a1 a2 a3 = primIO (prim__glBindTextures a1 a2 a3)
 
 %foreign "CExpr:(idris2rc2_gl_BindSamplers($1, $2, $3)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glBindSamplers : Bits32 -> Int32 -> AnyPtr -> PrimIO ()
 
 export %inline
-glBindSamplers : HasIO io => (first : Bits32) -> (count : Int32) -> (samplers : AnyPtr) -> io ()
+glBindSamplers : {auto 0 has : So (ctx `atLeast` V4_4)} -> (first : Bits32) -> (count : Int32) -> (samplers : AnyPtr) -> GL ctx ()
 glBindSamplers a1 a2 a3 = primIO (prim__glBindSamplers a1 a2 a3)
 
 %foreign "CExpr:(idris2rc2_gl_BindImageTextures($1, $2, $3)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glBindImageTextures : Bits32 -> Int32 -> AnyPtr -> PrimIO ()
 
 export %inline
-glBindImageTextures : HasIO io => (first : Bits32) -> (count : Int32) -> (textures : AnyPtr) -> io ()
+glBindImageTextures : {auto 0 has : So (ctx `atLeast` V4_4)} -> (first : Bits32) -> (count : Int32) -> (textures : AnyPtr) -> GL ctx ()
 glBindImageTextures a1 a2 a3 = primIO (prim__glBindImageTextures a1 a2 a3)
 
 %foreign "CExpr:(idris2rc2_gl_BindVertexBuffers($1, $2, $3, $4, $5)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glBindVertexBuffers : Bits32 -> Int32 -> AnyPtr -> AnyPtr -> AnyPtr -> PrimIO ()
 
 export %inline
-glBindVertexBuffers : HasIO io => (first : Bits32) -> (count : Int32) -> (buffers : AnyPtr) -> (offsets : AnyPtr) -> (strides : AnyPtr) -> io ()
+glBindVertexBuffers : {auto 0 has : So (ctx `atLeast` V4_4)} -> (first : Bits32) -> (count : Int32) -> (buffers : AnyPtr) -> (offsets : AnyPtr) -> (strides : AnyPtr) -> GL ctx ()
 glBindVertexBuffers a1 a2 a3 a4 a5 = primIO (prim__glBindVertexBuffers a1 a2 a3 a4 a5)

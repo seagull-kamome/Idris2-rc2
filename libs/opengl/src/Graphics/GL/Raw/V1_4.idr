@@ -7,6 +7,8 @@
 ||| Licensed under the BSD 3-Clause License.
 module Graphics.GL.Raw.V1_4
 
+import public Graphics.GL.Context
+
 %default total
 
 public export %inline
@@ -121,61 +123,61 @@ GL_MAX = 0x8008
 prim__glBlendFuncSeparate : Bits32 -> Bits32 -> Bits32 -> Bits32 -> PrimIO ()
 
 export %inline
-glBlendFuncSeparate : HasIO io => (sfactorRGB : Bits32) -> (dfactorRGB : Bits32) -> (sfactorAlpha : Bits32) -> (dfactorAlpha : Bits32) -> io ()
+glBlendFuncSeparate : (sfactorRGB : Bits32) -> (dfactorRGB : Bits32) -> (sfactorAlpha : Bits32) -> (dfactorAlpha : Bits32) -> GL ctx ()
 glBlendFuncSeparate a1 a2 a3 a4 = primIO (prim__glBlendFuncSeparate a1 a2 a3 a4)
 
 %foreign "CExpr:(idris2rc2_gl_MultiDrawArrays($1, $2, $3, $4)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glMultiDrawArrays : Bits32 -> AnyPtr -> AnyPtr -> Int32 -> PrimIO ()
 
 export %inline
-glMultiDrawArrays : HasIO io => (mode : Bits32) -> (first : AnyPtr) -> (count : AnyPtr) -> (drawcount : Int32) -> io ()
+glMultiDrawArrays : (mode : Bits32) -> (first : AnyPtr) -> (count : AnyPtr) -> (drawcount : Int32) -> GL ctx ()
 glMultiDrawArrays a1 a2 a3 a4 = primIO (prim__glMultiDrawArrays a1 a2 a3 a4)
 
 %foreign "CExpr:(idris2rc2_gl_MultiDrawElements($1, $2, $3, $4, $5)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glMultiDrawElements : Bits32 -> AnyPtr -> Bits32 -> AnyPtr -> Int32 -> PrimIO ()
 
 export %inline
-glMultiDrawElements : HasIO io => (mode : Bits32) -> (count : AnyPtr) -> (type : Bits32) -> (indices : AnyPtr) -> (drawcount : Int32) -> io ()
+glMultiDrawElements : (mode : Bits32) -> (count : AnyPtr) -> (type : Bits32) -> (indices : AnyPtr) -> (drawcount : Int32) -> GL ctx ()
 glMultiDrawElements a1 a2 a3 a4 a5 = primIO (prim__glMultiDrawElements a1 a2 a3 a4 a5)
 
 %foreign "CExpr:(idris2rc2_gl_PointParameterf($1, $2)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glPointParameterf : Bits32 -> Double -> PrimIO ()
 
 export %inline
-glPointParameterf : HasIO io => (pname : Bits32) -> (param : Double) -> io ()
+glPointParameterf : (pname : Bits32) -> (param : Double) -> GL ctx ()
 glPointParameterf a1 a2 = primIO (prim__glPointParameterf a1 a2)
 
 %foreign "CExpr:(idris2rc2_gl_PointParameterfv($1, $2)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glPointParameterfv : Bits32 -> AnyPtr -> PrimIO ()
 
 export %inline
-glPointParameterfv : HasIO io => (pname : Bits32) -> (params : AnyPtr) -> io ()
+glPointParameterfv : (pname : Bits32) -> (params : AnyPtr) -> GL ctx ()
 glPointParameterfv a1 a2 = primIO (prim__glPointParameterfv a1 a2)
 
 %foreign "CExpr:(idris2rc2_gl_PointParameteri($1, $2)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glPointParameteri : Bits32 -> Int32 -> PrimIO ()
 
 export %inline
-glPointParameteri : HasIO io => (pname : Bits32) -> (param : Int32) -> io ()
+glPointParameteri : (pname : Bits32) -> (param : Int32) -> GL ctx ()
 glPointParameteri a1 a2 = primIO (prim__glPointParameteri a1 a2)
 
 %foreign "CExpr:(idris2rc2_gl_PointParameteriv($1, $2)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glPointParameteriv : Bits32 -> AnyPtr -> PrimIO ()
 
 export %inline
-glPointParameteriv : HasIO io => (pname : Bits32) -> (params : AnyPtr) -> io ()
+glPointParameteriv : (pname : Bits32) -> (params : AnyPtr) -> GL ctx ()
 glPointParameteriv a1 a2 = primIO (prim__glPointParameteriv a1 a2)
 
 %foreign "CExpr:(idris2rc2_gl_BlendColor($1, $2, $3, $4)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glBlendColor : Double -> Double -> Double -> Double -> PrimIO ()
 
 export %inline
-glBlendColor : HasIO io => (red : Double) -> (green : Double) -> (blue : Double) -> (alpha : Double) -> io ()
+glBlendColor : (red : Double) -> (green : Double) -> (blue : Double) -> (alpha : Double) -> GL ctx ()
 glBlendColor a1 a2 a3 a4 = primIO (prim__glBlendColor a1 a2 a3 a4)
 
 %foreign "CExpr:(idris2rc2_gl_BlendEquation($1)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glBlendEquation : Bits32 -> PrimIO ()
 
 export %inline
-glBlendEquation : HasIO io => (mode : Bits32) -> io ()
+glBlendEquation : (mode : Bits32) -> GL ctx ()
 glBlendEquation a1 = primIO (prim__glBlendEquation a1)

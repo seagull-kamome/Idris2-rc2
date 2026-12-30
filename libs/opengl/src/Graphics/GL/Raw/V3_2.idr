@@ -7,6 +7,8 @@
 ||| Licensed under the BSD 3-Clause License.
 module Graphics.GL.Raw.V3_2
 
+import public Graphics.GL.Context
+
 %default total
 
 public export %inline
@@ -269,131 +271,131 @@ GL_MAX_INTEGER_SAMPLES = 0x9110
 prim__glDrawElementsBaseVertex : Bits32 -> Int32 -> Bits32 -> AnyPtr -> Int32 -> PrimIO ()
 
 export %inline
-glDrawElementsBaseVertex : HasIO io => (mode : Bits32) -> (count : Int32) -> (type : Bits32) -> (indices : AnyPtr) -> (basevertex : Int32) -> io ()
+glDrawElementsBaseVertex : (mode : Bits32) -> (count : Int32) -> (type : Bits32) -> (indices : AnyPtr) -> (basevertex : Int32) -> GL ctx ()
 glDrawElementsBaseVertex a1 a2 a3 a4 a5 = primIO (prim__glDrawElementsBaseVertex a1 a2 a3 a4 a5)
 
 %foreign "CExpr:(idris2rc2_gl_DrawRangeElementsBaseVertex($1, $2, $3, $4, $5, $6, $7)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glDrawRangeElementsBaseVertex : Bits32 -> Bits32 -> Bits32 -> Int32 -> Bits32 -> AnyPtr -> Int32 -> PrimIO ()
 
 export %inline
-glDrawRangeElementsBaseVertex : HasIO io => (mode : Bits32) -> (start : Bits32) -> (end : Bits32) -> (count : Int32) -> (type : Bits32) -> (indices : AnyPtr) -> (basevertex : Int32) -> io ()
+glDrawRangeElementsBaseVertex : (mode : Bits32) -> (start : Bits32) -> (end : Bits32) -> (count : Int32) -> (type : Bits32) -> (indices : AnyPtr) -> (basevertex : Int32) -> GL ctx ()
 glDrawRangeElementsBaseVertex a1 a2 a3 a4 a5 a6 a7 = primIO (prim__glDrawRangeElementsBaseVertex a1 a2 a3 a4 a5 a6 a7)
 
 %foreign "CExpr:(idris2rc2_gl_DrawElementsInstancedBaseVertex($1, $2, $3, $4, $5, $6)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glDrawElementsInstancedBaseVertex : Bits32 -> Int32 -> Bits32 -> AnyPtr -> Int32 -> Int32 -> PrimIO ()
 
 export %inline
-glDrawElementsInstancedBaseVertex : HasIO io => (mode : Bits32) -> (count : Int32) -> (type : Bits32) -> (indices : AnyPtr) -> (instancecount : Int32) -> (basevertex : Int32) -> io ()
+glDrawElementsInstancedBaseVertex : (mode : Bits32) -> (count : Int32) -> (type : Bits32) -> (indices : AnyPtr) -> (instancecount : Int32) -> (basevertex : Int32) -> GL ctx ()
 glDrawElementsInstancedBaseVertex a1 a2 a3 a4 a5 a6 = primIO (prim__glDrawElementsInstancedBaseVertex a1 a2 a3 a4 a5 a6)
 
 %foreign "CExpr:(idris2rc2_gl_MultiDrawElementsBaseVertex($1, $2, $3, $4, $5, $6)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glMultiDrawElementsBaseVertex : Bits32 -> AnyPtr -> Bits32 -> AnyPtr -> Int32 -> AnyPtr -> PrimIO ()
 
 export %inline
-glMultiDrawElementsBaseVertex : HasIO io => (mode : Bits32) -> (count : AnyPtr) -> (type : Bits32) -> (indices : AnyPtr) -> (drawcount : Int32) -> (basevertex : AnyPtr) -> io ()
+glMultiDrawElementsBaseVertex : (mode : Bits32) -> (count : AnyPtr) -> (type : Bits32) -> (indices : AnyPtr) -> (drawcount : Int32) -> (basevertex : AnyPtr) -> GL ctx ()
 glMultiDrawElementsBaseVertex a1 a2 a3 a4 a5 a6 = primIO (prim__glMultiDrawElementsBaseVertex a1 a2 a3 a4 a5 a6)
 
 %foreign "CExpr:(idris2rc2_gl_ProvokingVertex($1)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glProvokingVertex : Bits32 -> PrimIO ()
 
 export %inline
-glProvokingVertex : HasIO io => (mode : Bits32) -> io ()
+glProvokingVertex : (mode : Bits32) -> GL ctx ()
 glProvokingVertex a1 = primIO (prim__glProvokingVertex a1)
 
 %foreign "CExpr:(idris2rc2_gl_FenceSync($1, $2)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glFenceSync : Bits32 -> Bits32 -> PrimIO AnyPtr
 
 export %inline
-glFenceSync : HasIO io => (condition : Bits32) -> (flags : Bits32) -> io AnyPtr
+glFenceSync : (condition : Bits32) -> (flags : Bits32) -> GL ctx AnyPtr
 glFenceSync a1 a2 = primIO (prim__glFenceSync a1 a2)
 
 %foreign "CExpr:(idris2rc2_gl_IsSync($1)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glIsSync : AnyPtr -> PrimIO Bits8
 
 export %inline
-glIsSync : HasIO io => (sync : AnyPtr) -> io Bits8
+glIsSync : (sync : AnyPtr) -> GL ctx Bits8
 glIsSync a1 = primIO (prim__glIsSync a1)
 
 %foreign "CExpr:(idris2rc2_gl_DeleteSync($1)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glDeleteSync : AnyPtr -> PrimIO ()
 
 export %inline
-glDeleteSync : HasIO io => (sync : AnyPtr) -> io ()
+glDeleteSync : (sync : AnyPtr) -> GL ctx ()
 glDeleteSync a1 = primIO (prim__glDeleteSync a1)
 
 %foreign "CExpr:(idris2rc2_gl_ClientWaitSync($1, $2, $3)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glClientWaitSync : AnyPtr -> Bits32 -> Bits64 -> PrimIO Bits32
 
 export %inline
-glClientWaitSync : HasIO io => (sync : AnyPtr) -> (flags : Bits32) -> (timeout : Bits64) -> io Bits32
+glClientWaitSync : (sync : AnyPtr) -> (flags : Bits32) -> (timeout : Bits64) -> GL ctx Bits32
 glClientWaitSync a1 a2 a3 = primIO (prim__glClientWaitSync a1 a2 a3)
 
 %foreign "CExpr:(idris2rc2_gl_WaitSync($1, $2, $3)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glWaitSync : AnyPtr -> Bits32 -> Bits64 -> PrimIO ()
 
 export %inline
-glWaitSync : HasIO io => (sync : AnyPtr) -> (flags : Bits32) -> (timeout : Bits64) -> io ()
+glWaitSync : (sync : AnyPtr) -> (flags : Bits32) -> (timeout : Bits64) -> GL ctx ()
 glWaitSync a1 a2 a3 = primIO (prim__glWaitSync a1 a2 a3)
 
 %foreign "CExpr:(idris2rc2_gl_GetInteger64v($1, $2)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glGetInteger64v : Bits32 -> AnyPtr -> PrimIO ()
 
 export %inline
-glGetInteger64v : HasIO io => (pname : Bits32) -> (data' : AnyPtr) -> io ()
+glGetInteger64v : (pname : Bits32) -> (data' : AnyPtr) -> GL ctx ()
 glGetInteger64v a1 a2 = primIO (prim__glGetInteger64v a1 a2)
 
 %foreign "CExpr:(idris2rc2_gl_GetSynciv($1, $2, $3, $4, $5)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glGetSynciv : AnyPtr -> Bits32 -> Int32 -> AnyPtr -> AnyPtr -> PrimIO ()
 
 export %inline
-glGetSynciv : HasIO io => (sync : AnyPtr) -> (pname : Bits32) -> (count : Int32) -> (length : AnyPtr) -> (values : AnyPtr) -> io ()
+glGetSynciv : (sync : AnyPtr) -> (pname : Bits32) -> (count : Int32) -> (length : AnyPtr) -> (values : AnyPtr) -> GL ctx ()
 glGetSynciv a1 a2 a3 a4 a5 = primIO (prim__glGetSynciv a1 a2 a3 a4 a5)
 
 %foreign "CExpr:(idris2rc2_gl_GetInteger64i_v($1, $2, $3)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glGetInteger64i_v : Bits32 -> Bits32 -> AnyPtr -> PrimIO ()
 
 export %inline
-glGetInteger64i_v : HasIO io => (target : Bits32) -> (index : Bits32) -> (data' : AnyPtr) -> io ()
+glGetInteger64i_v : (target : Bits32) -> (index : Bits32) -> (data' : AnyPtr) -> GL ctx ()
 glGetInteger64i_v a1 a2 a3 = primIO (prim__glGetInteger64i_v a1 a2 a3)
 
 %foreign "CExpr:(idris2rc2_gl_GetBufferParameteri64v($1, $2, $3)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glGetBufferParameteri64v : Bits32 -> Bits32 -> AnyPtr -> PrimIO ()
 
 export %inline
-glGetBufferParameteri64v : HasIO io => (target : Bits32) -> (pname : Bits32) -> (params : AnyPtr) -> io ()
+glGetBufferParameteri64v : (target : Bits32) -> (pname : Bits32) -> (params : AnyPtr) -> GL ctx ()
 glGetBufferParameteri64v a1 a2 a3 = primIO (prim__glGetBufferParameteri64v a1 a2 a3)
 
 %foreign "CExpr:(idris2rc2_gl_FramebufferTexture($1, $2, $3, $4)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glFramebufferTexture : Bits32 -> Bits32 -> Bits32 -> Int32 -> PrimIO ()
 
 export %inline
-glFramebufferTexture : HasIO io => (target : Bits32) -> (attachment : Bits32) -> (texture : Bits32) -> (level : Int32) -> io ()
+glFramebufferTexture : (target : Bits32) -> (attachment : Bits32) -> (texture : Bits32) -> (level : Int32) -> GL ctx ()
 glFramebufferTexture a1 a2 a3 a4 = primIO (prim__glFramebufferTexture a1 a2 a3 a4)
 
 %foreign "CExpr:(idris2rc2_gl_TexImage2DMultisample($1, $2, $3, $4, $5, $6)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glTexImage2DMultisample : Bits32 -> Int32 -> Bits32 -> Int32 -> Int32 -> Bits8 -> PrimIO ()
 
 export %inline
-glTexImage2DMultisample : HasIO io => (target : Bits32) -> (samples : Int32) -> (internalformat : Bits32) -> (width : Int32) -> (height : Int32) -> (fixedsamplelocations : Bits8) -> io ()
+glTexImage2DMultisample : (target : Bits32) -> (samples : Int32) -> (internalformat : Bits32) -> (width : Int32) -> (height : Int32) -> (fixedsamplelocations : Bits8) -> GL ctx ()
 glTexImage2DMultisample a1 a2 a3 a4 a5 a6 = primIO (prim__glTexImage2DMultisample a1 a2 a3 a4 a5 a6)
 
 %foreign "CExpr:(idris2rc2_gl_TexImage3DMultisample($1, $2, $3, $4, $5, $6, $7)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glTexImage3DMultisample : Bits32 -> Int32 -> Bits32 -> Int32 -> Int32 -> Int32 -> Bits8 -> PrimIO ()
 
 export %inline
-glTexImage3DMultisample : HasIO io => (target : Bits32) -> (samples : Int32) -> (internalformat : Bits32) -> (width : Int32) -> (height : Int32) -> (depth : Int32) -> (fixedsamplelocations : Bits8) -> io ()
+glTexImage3DMultisample : (target : Bits32) -> (samples : Int32) -> (internalformat : Bits32) -> (width : Int32) -> (height : Int32) -> (depth : Int32) -> (fixedsamplelocations : Bits8) -> GL ctx ()
 glTexImage3DMultisample a1 a2 a3 a4 a5 a6 a7 = primIO (prim__glTexImage3DMultisample a1 a2 a3 a4 a5 a6 a7)
 
 %foreign "CExpr:(idris2rc2_gl_GetMultisamplefv($1, $2, $3)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glGetMultisamplefv : Bits32 -> Bits32 -> AnyPtr -> PrimIO ()
 
 export %inline
-glGetMultisamplefv : HasIO io => (pname : Bits32) -> (index : Bits32) -> (val : AnyPtr) -> io ()
+glGetMultisamplefv : (pname : Bits32) -> (index : Bits32) -> (val : AnyPtr) -> GL ctx ()
 glGetMultisamplefv a1 a2 a3 = primIO (prim__glGetMultisamplefv a1 a2 a3)
 
 %foreign "CExpr:(idris2rc2_gl_SampleMaski($1, $2)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glSampleMaski : Bits32 -> Bits32 -> PrimIO ()
 
 export %inline
-glSampleMaski : HasIO io => (maskNumber : Bits32) -> (mask : Bits32) -> io ()
+glSampleMaski : (maskNumber : Bits32) -> (mask : Bits32) -> GL ctx ()
 glSampleMaski a1 a2 = primIO (prim__glSampleMaski a1 a2)

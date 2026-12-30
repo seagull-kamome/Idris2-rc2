@@ -151,9 +151,7 @@ this survey is a complete index.
 数え直す(16バイトずつなので、以前の約1/10の時間)。表をコンパイル時に作って並べて出力すれば防げる。
 
 ## `libs/sdl3`と`libs/opengl`の残り(2026-12-30)
-- SDL: 音(コールバックではなく`SDL_PutAudioStreamData`で送る)、ゲームパッド、2D描画、SDL_image・SDL_ttf・SDL_mixer。
-- OpenGL: テクスチャ、フレームバッファ、ユニフォームバッファの手書きの層(今は`Graphics.GL.Raw`で書く)。
-- 実物のGPU、SDL 3.4系、Wayland、macOSでは動かしていない。CIにも入れていない。
+型で守れていないところ、まだ無い機能、確かめていない環境は、[`libs/sdl3/TODO.md`](libs/sdl3/TODO.md)と[`libs/opengl/TODO.md`](libs/opengl/TODO.md)にある。
 
 ## `libs/rc2base`'s `Data.Integer.GMP` doesn't cover every `mpz_*` function
 

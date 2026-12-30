@@ -2,11 +2,11 @@ package sdl3
 
 version    = 0.1.0
 opts       = "--total"
+depends    = opengl
 sourcedir  = "src"
 modules    = System.SDL3,
              System.SDL3.Core,
              System.SDL3.Event,
-             System.SDL3.GL,
              System.SDL3.Scancode,
              System.SDL3.Window
 

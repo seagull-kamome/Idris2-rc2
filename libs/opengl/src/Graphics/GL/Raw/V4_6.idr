@@ -7,6 +7,8 @@
 ||| Licensed under the BSD 3-Clause License.
 module Graphics.GL.Raw.V4_6
 
+import public Graphics.GL.Context
+
 %default total
 
 public export %inline
@@ -101,26 +103,26 @@ GL_TRANSFORM_FEEDBACK_STREAM_OVERFLOW = 0x82ED
 prim__glSpecializeShader : Bits32 -> String -> Bits32 -> AnyPtr -> AnyPtr -> PrimIO ()
 
 export %inline
-glSpecializeShader : HasIO io => (shader : Bits32) -> (pEntryPoint : String) -> (numSpecializationConstants : Bits32) -> (pConstantIndex : AnyPtr) -> (pConstantValue : AnyPtr) -> io ()
+glSpecializeShader : {auto 0 has : So (ctx `atLeast` V4_6)} -> (shader : Bits32) -> (pEntryPoint : String) -> (numSpecializationConstants : Bits32) -> (pConstantIndex : AnyPtr) -> (pConstantValue : AnyPtr) -> GL ctx ()
 glSpecializeShader a1 a2 a3 a4 a5 = primIO (prim__glSpecializeShader a1 a2 a3 a4 a5)
 
 %foreign "CExpr:(idris2rc2_gl_MultiDrawArraysIndirectCount($1, $2, $3, $4, $5)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glMultiDrawArraysIndirectCount : Bits32 -> AnyPtr -> Int -> Int32 -> Int32 -> PrimIO ()
 
 export %inline
-glMultiDrawArraysIndirectCount : HasIO io => (mode : Bits32) -> (indirect : AnyPtr) -> (drawcount : Int) -> (maxdrawcount : Int32) -> (stride : Int32) -> io ()
+glMultiDrawArraysIndirectCount : {auto 0 has : So (ctx `atLeast` V4_6)} -> (mode : Bits32) -> (indirect : AnyPtr) -> (drawcount : Int) -> (maxdrawcount : Int32) -> (stride : Int32) -> GL ctx ()
 glMultiDrawArraysIndirectCount a1 a2 a3 a4 a5 = primIO (prim__glMultiDrawArraysIndirectCount a1 a2 a3 a4 a5)
 
 %foreign "CExpr:(idris2rc2_gl_MultiDrawElementsIndirectCount($1, $2, $3, $4, $5, $6)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glMultiDrawElementsIndirectCount : Bits32 -> Bits32 -> AnyPtr -> Int -> Int32 -> Int32 -> PrimIO ()
 
 export %inline
-glMultiDrawElementsIndirectCount : HasIO io => (mode : Bits32) -> (type : Bits32) -> (indirect : AnyPtr) -> (drawcount : Int) -> (maxdrawcount : Int32) -> (stride : Int32) -> io ()
+glMultiDrawElementsIndirectCount : {auto 0 has : So (ctx `atLeast` V4_6)} -> (mode : Bits32) -> (type : Bits32) -> (indirect : AnyPtr) -> (drawcount : Int) -> (maxdrawcount : Int32) -> (stride : Int32) -> GL ctx ()
 glMultiDrawElementsIndirectCount a1 a2 a3 a4 a5 a6 = primIO (prim__glMultiDrawElementsIndirectCount a1 a2 a3 a4 a5 a6)
 
 %foreign "CExpr:(idris2rc2_gl_PolygonOffsetClamp($1, $2, $3)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glPolygonOffsetClamp : Double -> Double -> Double -> PrimIO ()
 
 export %inline
-glPolygonOffsetClamp : HasIO io => (factor : Double) -> (units : Double) -> (clamp : Double) -> io ()
+glPolygonOffsetClamp : {auto 0 has : So (ctx `atLeast` V4_6)} -> (factor : Double) -> (units : Double) -> (clamp : Double) -> GL ctx ()
 glPolygonOffsetClamp a1 a2 a3 = primIO (prim__glPolygonOffsetClamp a1 a2 a3)

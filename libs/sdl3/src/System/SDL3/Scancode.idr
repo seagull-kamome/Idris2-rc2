@@ -6,12 +6,27 @@
 ||| Licensed under the BSD 3-Clause License.
 module System.SDL3.Scancode
 
+import public Data.So
+
 %default total
+
+||| Whether the number is an index into SDL's table of keys.
+public export
+isScancode : Int32 -> Bool
+isScancode n = 0 <= n && n < 512
 
 public export
 record Scancode where
   constructor MkScancode
   code : Int32
+  {auto 0 inTable : So (isScancode code)}
+
+||| The scancode of this number, or 0, SDL's "unknown key".
+export
+toScancode : Int32 -> Scancode
+toScancode n = case choose (isScancode n) of
+  Left _ => MkScancode n
+  Right _ => MkScancode 0
 
 public export %inline
 Eq Scancode where

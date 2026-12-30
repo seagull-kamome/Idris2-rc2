@@ -11,7 +11,7 @@ module Triangle
 
 import Data.String
 import Graphics.GL
-import Graphics.GL.Raw.Core33
+import Graphics.GL.Raw
 import System
 import System.SDL3
 
@@ -36,12 +36,38 @@ fragmentSource = """
   void main() { color = vec4(vertexColor, 1.0); }
   """
 
--- x, y, red, green, blue for each corner
+||| What a corner has: its position and its color.
+Corner : Layout
+Corner = [Vec2, Vec3]
+
 corners : List Double
 corners =
   [  0.0,    0.75, 1.0, 0.35, 0.35
   , -0.65, -0.375, 0.35, 1.0, 0.45
   ,  0.65, -0.375, 0.4, 0.5, 1.0 ]
+
+||| What to draw. `matrix` is the storage for `transform`.
+record Scene where
+  constructor MkScene
+  program : Program Corner
+  transform : Uniform Mat4
+  triangle : Mesh Corner 3
+  matrix : CArray 16 Float32
+
+newScene : GL v (Either String Scene)
+newScene = do
+  Right program <- buildProgram Corner vertexSource fragmentSource
+    | Left e => pure (Left e)
+  Right transform <- uniform Mat4 program "transform"
+    | Left e => pure (Left e)
+  Just points <- liftIO $ fromListBy {ty = Float32} cast corners
+    | Nothing => pure (Left "too many corners")
+  triangle <- newMesh 3 Corner points
+  matrix <- liftIO $ newCArray 16
+  pure (Right (MkScene program transform triangle matrix))
+
+deleteScene : Scene -> GL v ()
+deleteScene scene = deleteMesh scene.triangle *> deleteProgram scene.program
 
 ||| A turn by `angle` radians in a window `aspect` times as wide as high,
 ||| written into `m` column by column.
@@ -54,74 +80,59 @@ rotation m angle aspect = do
   store m 10 1.0
   store m 15 1.0
 
+render : Scene -> (width, height : Int32) -> (angle : Double) -> GL v ()
+render scene width height angle = do
+  glViewport 0 0 width height
+  glClearColor 0.09 0.1 0.13 1.0
+  glClear GL_COLOR_BUFFER_BIT
+  liftIO $ rotation scene.matrix angle (cast width / cast (max height 1))
+  setUniform scene.transform scene.matrix
+  draw scene.program Triangles scene.triangle
+
 record State where
   constructor MkState
   running, spinning : Bool
   angle : Double
 
-onEvent : State -> Event -> IO State
-onEvent st Quit = pure ({ running := False } st)
+onEvent : State -> Event -> State
+onEvent st Quit = { running := False } st
 onEvent st (KeyDown k) =
-  pure $ if k.scancode == escape then { running := False } st
-         else if k.scancode == space && not k.repeat then { spinning $= not } st
-         else st
-onEvent st (WindowEvent _ (PixelSizeChanged w h)) = glViewport 0 0 w h *> pure st
-onEvent st _ = pure st
+  if k.scancode == escape then { running := False } st
+  else if k.scancode == space && not k.repeat then { spinning $= not } st
+  else st
+onEvent st _ = st
 
-draw : Window -> Program -> VertexArray -> Int32 -> CArray 16 Float32 -> State -> IO ()
-draw window program vertices transform matrix st = do
-  Right (w, h) <- windowPixelSize window
-    | Left _ => pure ()
-  glClearColor 0.09 0.1 0.13 1.0
-  glClear GL_COLOR_BUFFER_BIT
-  useProgram program
-  rotation matrix st.angle (cast w / cast (max h 1))
-  uniformMatrix4 transform matrix
-  glBindVertexArray vertices.id
-  glDrawArrays GL_TRIANGLES 0 3
-  ignore $ swapWindow window
+loop : (frame : Bits64) -> Scene -> (last : Bits64) -> State -> SDL (OpenGL v :: ws) (Either SDLError ())
+loop frame scene last st = do
+  st <- foldEvents (\st, e => pure (onEvent st e)) st
+  True <- pure st.running
+    | False => pure (Right ())
+  now <- ticksNS
+  left <- isKeyDown left
+  right <- isKeyDown right
+  let seconds = cast (now - last) / 1.0e9
+      speed : Double = (if st.spinning then 0.8 else 0.0)
+                     + (if left then 2.0 else 0.0) - (if right then 2.0 else 0.0)
+      st = { angle $= (+ speed * seconds) } st
+  Right (width, height) <- windowPixelSize
+    | Left e => pure (Left e)
+  runGL $ render scene width height st.angle
+  Right () <- swapWindow
+    | Left e => pure (Left e)
+  delayUntil (now + frame)
+  loop frame scene now st
 
-loop : (frame : Bits64) -> (State -> IO ()) -> (last : Bits64) -> State -> IO ()
-loop frame render last st = do
-  st <- foldEvents onEvent st
-  when st.running $ do
-    now <- ticksNS
-    left <- isKeyDown left
-    right <- isKeyDown right
-    let seconds = cast (now - last) / 1.0e9
-        speed : Double = (if st.spinning then 0.8 else 0.0)
-                       + (if left then 2.0 else 0.0) - (if right then 2.0 else 0.0)
-        st = { angle $= (+ speed * seconds) } st
-    render st
-    delayUntil (now + frame)
-    loop frame render now st
-
-run : (fps : Bits64) -> Window -> IO (Either SDLError ())
-run fps window = do
-  Right (major, minor) <- load !getProcAddress (3, 3)
-    | Left e => pure (Left (MkSDLError "Graphics.GL.load" e))
-  putStrLn "OpenGL \{show major}.\{show minor} on \{!(getString GL_RENDERER)}"
-  Right program <- buildProgram vertexSource fragmentSource
-    | Left e => pure (Left (MkSDLError "buildProgram" e))
-  Just transform <- uniformLocation program "transform"
-    | Nothing => pure (Left (MkSDLError "uniformLocation" "transform"))
-  Just points <- fromListBy {ty = Float32} cast corners
-    | Nothing => pure (Left (MkSDLError "fromListBy" "too long"))
-  vertices <- newVertexArray
-  buffer <- newBuffer
-  glBindVertexArray vertices.id
-  glBindBuffer GL_ARRAY_BUFFER buffer.id
-  bufferData GL_ARRAY_BUFFER points GL_STATIC_DRAW
-  vertexAttrib 0 2 GL_FLOAT 20 0
-  vertexAttrib 1 3 GL_FLOAT 20 8
-  _ <- setSwapInterval VSync
-  matrix <- newCArray {ty = Float32} 16
-  loop (1000000000 `div` max 1 fps) (draw window program vertices transform matrix)
-       !ticksNS (MkState True True 0.0)
-  deleteBuffer buffer
-  deleteVertexArray vertices
-  deleteProgram program
-  pure (Right ())
+program : (fps : Bits64) -> SDL [OpenGL V3_3] (Either SDLError ())
+program fps = do
+  version <- runGL (getString GL_VERSION)
+  renderer <- runGL (getString GL_RENDERER)
+  putStrLn "OpenGL \{version} on \{renderer}"
+  Right scene <- runGL newScene
+    | Left e => pure (Left (MkSDLError "newScene" e))
+  ignore $ setSwapInterval VSync
+  result <- loop (1000000000 `div` max 1 fps) scene !ticksNS (MkState True True 0.0)
+  runGL $ deleteScene scene
+  pure result
 
 framesPerSecond : List String -> Bits64
 framesPerSecond [_, n] = maybe 60 cast (parsePositive {a = Int} n)
@@ -130,7 +141,5 @@ framesPerSecond _ = 60
 main : IO ()
 main = do
   fps <- framesPerSecond <$> getArgs
-  r <- withSDL [Video] $
-         withGLWindow defaultGLConfig "rc2 + SDL3 + OpenGL" 800 600 [Resizable] $ \window, _ =>
-           run fps window
+  r <- withSDL $ withGLWindow defaultGLConfig "rc2 + SDL3 + OpenGL" 800 600 [Resizable] $ program fps
   either (\e => printLn e *> exitFailure) pure r

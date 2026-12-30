@@ -10,6 +10,7 @@ module System.SDL3.Event
 import public System.SDL3.Scancode
 import System.FFI
 import System.SDL3.Core
+import System.SDL3.Window
 
 %default total
 
@@ -170,7 +171,7 @@ decode p = primIO (prim__type p) >>= \ty => case ty of
       k <- primIO (prim__keyKey p)
       mods <- primIO (prim__keyMod p)
       again <- primIO (prim__keyRepeat p)
-      pure (MkKeyEvent (MkScancode code) k mods (again /= 0))
+      pure (MkKeyEvent (toScancode code) k mods (again /= 0))
 
 decodeAt : AnyPtr -> IO (Maybe Event)
 decodeAt p = if prim__nullAnyPtr p /= 0
@@ -182,18 +183,18 @@ decodeAt p = if prim__nullAnyPtr p /= 0
 
 ||| The next event, or `Nothing` when the queue is empty.
 export
-pollEvent : IO (Maybe Event)
-pollEvent = primIO prim__poll >>= decodeAt
+pollEvent : SDL windows (Maybe Event)
+pollEvent = liftIO $ primIO prim__poll >>= decodeAt
 
 ||| Sleeps until there is an event, at most `timeout` milliseconds; a negative
 ||| timeout waits for ever. For a program that only redraws after input.
 export
-waitEvent : (timeout : Int32) -> IO (Maybe Event)
-waitEvent timeout = primIO (prim__wait timeout) >>= decodeAt
+waitEvent : (timeout : Int32) -> SDL windows (Maybe Event)
+waitEvent timeout = liftIO $ primIO (prim__wait timeout) >>= decodeAt
 
 ||| Feeds every event that is waiting to `f`, first to last.
 export covering
-foldEvents : (f : a -> Event -> IO a) -> a -> IO a
+foldEvents : (f : a -> Event -> SDL windows a) -> a -> SDL windows a
 foldEvents f acc = do
   Just e <- pollEvent
     | Nothing => pure acc
@@ -201,16 +202,15 @@ foldEvents f acc = do
 
 ||| Queues a `Quit`. Any thread may.
 export
-pushQuit : IO (Either SDLError ())
+pushQuit : HasIO io => io (Either SDLError ())
 pushQuit = checked "SDL_PushEvent" (prim__push 0x100)
 
 ||| Queues a key press (or release), as if typed. Does not change `isKeyDown`.
 export
-pushKey : (down : Bool) -> Scancode -> (key : Bits32) -> IO (Either SDLError ())
+pushKey : HasIO io => (down : Bool) -> Scancode -> (key : Bits32) -> io (Either SDLError ())
 pushKey down s key = checked "SDL_PushEvent" (prim__pushKey (if down then 1 else 0) s.code key)
 
-||| Whether the key is held down, as of the last event handled. `False` for a
-||| scancode SDL does not have.
+||| Whether the key is held down, as of the last event handled.
 export
-isKeyDown : Scancode -> IO Bool
+isKeyDown : Scancode -> SDL windows Bool
 isKeyDown s = (/= 0) <$> primIO (prim__isDown s.code)

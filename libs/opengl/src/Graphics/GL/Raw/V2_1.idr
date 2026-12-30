@@ -7,6 +7,8 @@
 ||| Licensed under the BSD 3-Clause License.
 module Graphics.GL.Raw.V2_1
 
+import public Graphics.GL.Context
+
 %default total
 
 public export %inline
@@ -77,40 +79,40 @@ GL_COMPRESSED_SRGB_ALPHA = 0x8C49
 prim__glUniformMatrix2x3fv : Int32 -> Int32 -> Bits8 -> AnyPtr -> PrimIO ()
 
 export %inline
-glUniformMatrix2x3fv : HasIO io => (location : Int32) -> (count : Int32) -> (transpose : Bits8) -> (value : AnyPtr) -> io ()
+glUniformMatrix2x3fv : (location : Int32) -> (count : Int32) -> (transpose : Bits8) -> (value : AnyPtr) -> GL ctx ()
 glUniformMatrix2x3fv a1 a2 a3 a4 = primIO (prim__glUniformMatrix2x3fv a1 a2 a3 a4)
 
 %foreign "CExpr:(idris2rc2_gl_UniformMatrix3x2fv($1, $2, $3, $4)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glUniformMatrix3x2fv : Int32 -> Int32 -> Bits8 -> AnyPtr -> PrimIO ()
 
 export %inline
-glUniformMatrix3x2fv : HasIO io => (location : Int32) -> (count : Int32) -> (transpose : Bits8) -> (value : AnyPtr) -> io ()
+glUniformMatrix3x2fv : (location : Int32) -> (count : Int32) -> (transpose : Bits8) -> (value : AnyPtr) -> GL ctx ()
 glUniformMatrix3x2fv a1 a2 a3 a4 = primIO (prim__glUniformMatrix3x2fv a1 a2 a3 a4)
 
 %foreign "CExpr:(idris2rc2_gl_UniformMatrix2x4fv($1, $2, $3, $4)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glUniformMatrix2x4fv : Int32 -> Int32 -> Bits8 -> AnyPtr -> PrimIO ()
 
 export %inline
-glUniformMatrix2x4fv : HasIO io => (location : Int32) -> (count : Int32) -> (transpose : Bits8) -> (value : AnyPtr) -> io ()
+glUniformMatrix2x4fv : (location : Int32) -> (count : Int32) -> (transpose : Bits8) -> (value : AnyPtr) -> GL ctx ()
 glUniformMatrix2x4fv a1 a2 a3 a4 = primIO (prim__glUniformMatrix2x4fv a1 a2 a3 a4)
 
 %foreign "CExpr:(idris2rc2_gl_UniformMatrix4x2fv($1, $2, $3, $4)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glUniformMatrix4x2fv : Int32 -> Int32 -> Bits8 -> AnyPtr -> PrimIO ()
 
 export %inline
-glUniformMatrix4x2fv : HasIO io => (location : Int32) -> (count : Int32) -> (transpose : Bits8) -> (value : AnyPtr) -> io ()
+glUniformMatrix4x2fv : (location : Int32) -> (count : Int32) -> (transpose : Bits8) -> (value : AnyPtr) -> GL ctx ()
 glUniformMatrix4x2fv a1 a2 a3 a4 = primIO (prim__glUniformMatrix4x2fv a1 a2 a3 a4)
 
 %foreign "CExpr:(idris2rc2_gl_UniformMatrix3x4fv($1, $2, $3, $4)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glUniformMatrix3x4fv : Int32 -> Int32 -> Bits8 -> AnyPtr -> PrimIO ()
 
 export %inline
-glUniformMatrix3x4fv : HasIO io => (location : Int32) -> (count : Int32) -> (transpose : Bits8) -> (value : AnyPtr) -> io ()
+glUniformMatrix3x4fv : (location : Int32) -> (count : Int32) -> (transpose : Bits8) -> (value : AnyPtr) -> GL ctx ()
 glUniformMatrix3x4fv a1 a2 a3 a4 = primIO (prim__glUniformMatrix3x4fv a1 a2 a3 a4)
 
 %foreign "CExpr:(idris2rc2_gl_UniformMatrix4x3fv($1, $2, $3, $4)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glUniformMatrix4x3fv : Int32 -> Int32 -> Bits8 -> AnyPtr -> PrimIO ()
 
 export %inline
-glUniformMatrix4x3fv : HasIO io => (location : Int32) -> (count : Int32) -> (transpose : Bits8) -> (value : AnyPtr) -> io ()
+glUniformMatrix4x3fv : (location : Int32) -> (count : Int32) -> (transpose : Bits8) -> (value : AnyPtr) -> GL ctx ()
 glUniformMatrix4x3fv a1 a2 a3 a4 = primIO (prim__glUniformMatrix4x3fv a1 a2 a3 a4)

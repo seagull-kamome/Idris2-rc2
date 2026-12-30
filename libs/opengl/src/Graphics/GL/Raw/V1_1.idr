@@ -7,6 +7,8 @@
 ||| Licensed under the BSD 3-Clause License.
 module Graphics.GL.Raw.V1_1
 
+import public Graphics.GL.Context
+
 %default total
 
 public export %inline
@@ -133,89 +135,89 @@ GL_RGBA16 = 0x805B
 prim__glDrawArrays : Bits32 -> Int32 -> Int32 -> PrimIO ()
 
 export %inline
-glDrawArrays : HasIO io => (mode : Bits32) -> (first : Int32) -> (count : Int32) -> io ()
+glDrawArrays : (mode : Bits32) -> (first : Int32) -> (count : Int32) -> GL ctx ()
 glDrawArrays a1 a2 a3 = primIO (prim__glDrawArrays a1 a2 a3)
 
 %foreign "CExpr:(idris2rc2_gl_DrawElements($1, $2, $3, $4)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glDrawElements : Bits32 -> Int32 -> Bits32 -> AnyPtr -> PrimIO ()
 
 export %inline
-glDrawElements : HasIO io => (mode : Bits32) -> (count : Int32) -> (type : Bits32) -> (indices : AnyPtr) -> io ()
+glDrawElements : (mode : Bits32) -> (count : Int32) -> (type : Bits32) -> (indices : AnyPtr) -> GL ctx ()
 glDrawElements a1 a2 a3 a4 = primIO (prim__glDrawElements a1 a2 a3 a4)
 
 %foreign "CExpr:(idris2rc2_gl_PolygonOffset($1, $2)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glPolygonOffset : Double -> Double -> PrimIO ()
 
 export %inline
-glPolygonOffset : HasIO io => (factor : Double) -> (units : Double) -> io ()
+glPolygonOffset : (factor : Double) -> (units : Double) -> GL ctx ()
 glPolygonOffset a1 a2 = primIO (prim__glPolygonOffset a1 a2)
 
 %foreign "CExpr:(idris2rc2_gl_CopyTexImage1D($1, $2, $3, $4, $5, $6, $7)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glCopyTexImage1D : Bits32 -> Int32 -> Bits32 -> Int32 -> Int32 -> Int32 -> Int32 -> PrimIO ()
 
 export %inline
-glCopyTexImage1D : HasIO io => (target : Bits32) -> (level : Int32) -> (internalformat : Bits32) -> (x : Int32) -> (y : Int32) -> (width : Int32) -> (border : Int32) -> io ()
+glCopyTexImage1D : (target : Bits32) -> (level : Int32) -> (internalformat : Bits32) -> (x : Int32) -> (y : Int32) -> (width : Int32) -> (border : Int32) -> GL ctx ()
 glCopyTexImage1D a1 a2 a3 a4 a5 a6 a7 = primIO (prim__glCopyTexImage1D a1 a2 a3 a4 a5 a6 a7)
 
 %foreign "CExpr:(idris2rc2_gl_CopyTexImage2D($1, $2, $3, $4, $5, $6, $7, $8)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glCopyTexImage2D : Bits32 -> Int32 -> Bits32 -> Int32 -> Int32 -> Int32 -> Int32 -> Int32 -> PrimIO ()
 
 export %inline
-glCopyTexImage2D : HasIO io => (target : Bits32) -> (level : Int32) -> (internalformat : Bits32) -> (x : Int32) -> (y : Int32) -> (width : Int32) -> (height : Int32) -> (border : Int32) -> io ()
+glCopyTexImage2D : (target : Bits32) -> (level : Int32) -> (internalformat : Bits32) -> (x : Int32) -> (y : Int32) -> (width : Int32) -> (height : Int32) -> (border : Int32) -> GL ctx ()
 glCopyTexImage2D a1 a2 a3 a4 a5 a6 a7 a8 = primIO (prim__glCopyTexImage2D a1 a2 a3 a4 a5 a6 a7 a8)
 
 %foreign "CExpr:(idris2rc2_gl_CopyTexSubImage1D($1, $2, $3, $4, $5, $6)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glCopyTexSubImage1D : Bits32 -> Int32 -> Int32 -> Int32 -> Int32 -> Int32 -> PrimIO ()
 
 export %inline
-glCopyTexSubImage1D : HasIO io => (target : Bits32) -> (level : Int32) -> (xoffset : Int32) -> (x : Int32) -> (y : Int32) -> (width : Int32) -> io ()
+glCopyTexSubImage1D : (target : Bits32) -> (level : Int32) -> (xoffset : Int32) -> (x : Int32) -> (y : Int32) -> (width : Int32) -> GL ctx ()
 glCopyTexSubImage1D a1 a2 a3 a4 a5 a6 = primIO (prim__glCopyTexSubImage1D a1 a2 a3 a4 a5 a6)
 
 %foreign "CExpr:(idris2rc2_gl_CopyTexSubImage2D($1, $2, $3, $4, $5, $6, $7, $8)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glCopyTexSubImage2D : Bits32 -> Int32 -> Int32 -> Int32 -> Int32 -> Int32 -> Int32 -> Int32 -> PrimIO ()
 
 export %inline
-glCopyTexSubImage2D : HasIO io => (target : Bits32) -> (level : Int32) -> (xoffset : Int32) -> (yoffset : Int32) -> (x : Int32) -> (y : Int32) -> (width : Int32) -> (height : Int32) -> io ()
+glCopyTexSubImage2D : (target : Bits32) -> (level : Int32) -> (xoffset : Int32) -> (yoffset : Int32) -> (x : Int32) -> (y : Int32) -> (width : Int32) -> (height : Int32) -> GL ctx ()
 glCopyTexSubImage2D a1 a2 a3 a4 a5 a6 a7 a8 = primIO (prim__glCopyTexSubImage2D a1 a2 a3 a4 a5 a6 a7 a8)
 
 %foreign "CExpr:(idris2rc2_gl_TexSubImage1D($1, $2, $3, $4, $5, $6, $7)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glTexSubImage1D : Bits32 -> Int32 -> Int32 -> Int32 -> Bits32 -> Bits32 -> AnyPtr -> PrimIO ()
 
 export %inline
-glTexSubImage1D : HasIO io => (target : Bits32) -> (level : Int32) -> (xoffset : Int32) -> (width : Int32) -> (format : Bits32) -> (type : Bits32) -> (pixels : AnyPtr) -> io ()
+glTexSubImage1D : (target : Bits32) -> (level : Int32) -> (xoffset : Int32) -> (width : Int32) -> (format : Bits32) -> (type : Bits32) -> (pixels : AnyPtr) -> GL ctx ()
 glTexSubImage1D a1 a2 a3 a4 a5 a6 a7 = primIO (prim__glTexSubImage1D a1 a2 a3 a4 a5 a6 a7)
 
 %foreign "CExpr:(idris2rc2_gl_TexSubImage2D($1, $2, $3, $4, $5, $6, $7, $8, $9)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glTexSubImage2D : Bits32 -> Int32 -> Int32 -> Int32 -> Int32 -> Int32 -> Bits32 -> Bits32 -> AnyPtr -> PrimIO ()
 
 export %inline
-glTexSubImage2D : HasIO io => (target : Bits32) -> (level : Int32) -> (xoffset : Int32) -> (yoffset : Int32) -> (width : Int32) -> (height : Int32) -> (format : Bits32) -> (type : Bits32) -> (pixels : AnyPtr) -> io ()
+glTexSubImage2D : (target : Bits32) -> (level : Int32) -> (xoffset : Int32) -> (yoffset : Int32) -> (width : Int32) -> (height : Int32) -> (format : Bits32) -> (type : Bits32) -> (pixels : AnyPtr) -> GL ctx ()
 glTexSubImage2D a1 a2 a3 a4 a5 a6 a7 a8 a9 = primIO (prim__glTexSubImage2D a1 a2 a3 a4 a5 a6 a7 a8 a9)
 
 %foreign "CExpr:(idris2rc2_gl_BindTexture($1, $2)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glBindTexture : Bits32 -> Bits32 -> PrimIO ()
 
 export %inline
-glBindTexture : HasIO io => (target : Bits32) -> (texture : Bits32) -> io ()
+glBindTexture : (target : Bits32) -> (texture : Bits32) -> GL ctx ()
 glBindTexture a1 a2 = primIO (prim__glBindTexture a1 a2)
 
 %foreign "CExpr:(idris2rc2_gl_DeleteTextures($1, $2)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glDeleteTextures : Int32 -> AnyPtr -> PrimIO ()
 
 export %inline
-glDeleteTextures : HasIO io => (n : Int32) -> (textures : AnyPtr) -> io ()
+glDeleteTextures : (n : Int32) -> (textures : AnyPtr) -> GL ctx ()
 glDeleteTextures a1 a2 = primIO (prim__glDeleteTextures a1 a2)
 
 %foreign "CExpr:(idris2rc2_gl_GenTextures($1, $2)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glGenTextures : Int32 -> AnyPtr -> PrimIO ()
 
 export %inline
-glGenTextures : HasIO io => (n : Int32) -> (textures : AnyPtr) -> io ()
+glGenTextures : (n : Int32) -> (textures : AnyPtr) -> GL ctx ()
 glGenTextures a1 a2 = primIO (prim__glGenTextures a1 a2)
 
 %foreign "CExpr:(idris2rc2_gl_IsTexture($1)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glIsTexture : Bits32 -> PrimIO Bits8
 
 export %inline
-glIsTexture : HasIO io => (texture : Bits32) -> io Bits8
+glIsTexture : (texture : Bits32) -> GL ctx Bits8
 glIsTexture a1 = primIO (prim__glIsTexture a1)

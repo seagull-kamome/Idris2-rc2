@@ -5,15 +5,20 @@
 #include "idris2rc2_sdl3_util.h"
 
 #include <SDL3/SDL_main.h>
+#include <stdio.h>
+#include <stdlib.h>
 
-static bool idris2rc2_sdl3_onMain(const char *what) {
-  return SDL_IsMainThread() ||
-         SDL_SetError("%s: only the main thread may call this", what);
+bool idris2rc2_sdl3_start(void) {
+  SDL_SetMainReady();
+  if (!SDL_IsMainThread())
+    return SDL_SetError("only the main thread may start SDL");
+  return SDL_Init(SDL_INIT_VIDEO);
 }
 
-bool idris2rc2_sdl3_init(uint32_t flags) {
-  SDL_SetMainReady();
-  return idris2rc2_sdl3_onMain("SDL_Init") && SDL_Init(flags);
+void idris2rc2_sdl3_stop(void) {
+  SDL_QuitSubSystem(SDL_INIT_VIDEO);
+  if (!SDL_WasInit(0))
+    SDL_Quit();
 }
 
 static int64_t idris2rc2_sdl3_pair(bool ok, int first, int second) {
@@ -37,18 +42,21 @@ int32_t idris2rc2_sdl3_glGetAttribute(int32_t attr) {
   return SDL_GL_GetAttribute((SDL_GLAttr)attr, &value) ? value : -1;
 }
 
+void idris2rc2_sdl3_makeCurrent(SDL_Window *window, void *context) {
+  if (SDL_GL_MakeCurrent(window, (SDL_GLContext)context))
+    return;
+  fprintf(stderr, "sdl3: SDL_GL_MakeCurrent: %s\n", SDL_GetError());
+  abort();
+}
+
 static SDL_Event idris2rc2_sdl3_event;
 
 const SDL_Event *idris2rc2_sdl3_pollEvent(void) {
-  return idris2rc2_sdl3_onMain("SDL_PollEvent") &&
-                 SDL_PollEvent(&idris2rc2_sdl3_event)
-             ? &idris2rc2_sdl3_event
-             : NULL;
+  return SDL_PollEvent(&idris2rc2_sdl3_event) ? &idris2rc2_sdl3_event : NULL;
 }
 
 const SDL_Event *idris2rc2_sdl3_waitEvent(int32_t timeoutMS) {
-  return idris2rc2_sdl3_onMain("SDL_WaitEvent") &&
-                 SDL_WaitEventTimeout(&idris2rc2_sdl3_event, timeoutMS)
+  return SDL_WaitEventTimeout(&idris2rc2_sdl3_event, timeoutMS)
              ? &idris2rc2_sdl3_event
              : NULL;
 }
@@ -67,9 +75,7 @@ bool idris2rc2_sdl3_pushKey(bool down, int32_t scancode, uint32_t key) {
 }
 
 bool idris2rc2_sdl3_isKeyDown(int32_t scancode) {
-  int count = 0;
-  const bool *down = SDL_GetKeyboardState(&count);
-  return scancode >= 0 && scancode < count && down[scancode];
+  return SDL_GetKeyboardState(NULL)[scancode];
 }
 
 // applyClosure consumes the closure and wants the erased world token, as in
@@ -106,6 +112,7 @@ IDRIS2RC2_SDL3_IS(SDL_EVENT_MOUSE_MOTION, 0x400);
 IDRIS2RC2_SDL3_IS(SDL_EVENT_MOUSE_BUTTON_DOWN, 0x401);
 IDRIS2RC2_SDL3_IS(SDL_EVENT_MOUSE_BUTTON_UP, 0x402);
 IDRIS2RC2_SDL3_IS(SDL_EVENT_MOUSE_WHEEL, 0x403);
+IDRIS2RC2_SDL3_IS(SDL_SCANCODE_COUNT, 512);
 IDRIS2RC2_SDL3_IS(SDL_SCANCODE_A, 4);
 IDRIS2RC2_SDL3_IS(SDL_SCANCODE_B, 5);
 IDRIS2RC2_SDL3_IS(SDL_SCANCODE_C, 6);

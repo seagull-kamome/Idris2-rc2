@@ -8,7 +8,7 @@ earlier versions:
 
   PACKAGE_DIR/support/c/idris2rc2_opengl_functions.inc
   PACKAGE_DIR/src/Graphics/GL/Raw/V<major>_<minor>.idr   what a version added
-  PACKAGE_DIR/src/Graphics/GL/Raw/Core<major><minor>.idr  all of a version
+  PACKAGE_DIR/src/Graphics/GL/Raw.idr                    all of them
 
 The output is checked in, so building the package needs neither Python nor
 gl.xml. See ../doc/opengl.md, "The generated layer".
@@ -21,7 +21,9 @@ import re
 import sys
 import xml.etree.ElementTree as ET
 
-FIRST_CORE = (3, 3)
+# The oldest context that `Graphics.GL.Context.Version` can name. Only what is
+# newer than this has a proof obligation.
+OLDEST_CONTEXT = (3, 3)
 
 # GL type -> (C type that needs no GL header, Idris type)
 SCALARS = {
@@ -129,7 +131,10 @@ def main():
     for (major, minor), (fns, consts) in added.items():
         module = f"Graphics.GL.Raw.V{major}_{minor}"
         out = [IDRIS_HEAD.format(title=f"What OpenGL {major}.{minor} added, as far as the core profile kept it",
-                                 module=module), "%default total", ""]
+                                 module=module),
+               "import public Graphics.GL.Context", "", "%default total", ""]
+        needs = ("" if (major, minor) <= OLDEST_CONTEXT
+                 else f"{{auto 0 has : So (ctx `atLeast` V{major}_{minor})}} -> ")
         for name in consts:
             e = enums[name]
             ty = "Bits64" if e.get("type") == "ull" else "Bits32"
@@ -150,16 +155,16 @@ def main():
             out += [f'%foreign "CExpr:(idris2rc2_gl_{name[2:]}({slots})),libidris2rc2_opengl,idris2rc2_opengl_gl.h"',
                     f"prim__{name} : {''.join(it + ' -> ' for _, _, it in params)}PrimIO {i_ret}", "",
                     "export %inline",
-                    f"{name} : HasIO io => {named}io {i_ret}",
+                    f"{name} : {needs}{named}GL ctx {i_ret}",
                     f"{name}{' ' * bool(args)}{args} = primIO {'(' if args else ''}prim__{name}{' ' * bool(args)}{args}{')' if args else ''}",
                     ""]
         (raw / f"V{major}_{minor}.idr").write_text("\n".join(out))
 
-    for core in (v for v in added if v >= FIRST_CORE):
-        out = [IDRIS_HEAD.format(title=f"The core profile of OpenGL {core[0]}.{core[1]}",
-                                 module=f"Graphics.GL.Raw.Core{core[0]}{core[1]}")]
-        out += [f"import public Graphics.GL.Raw.V{a}_{b}" for a, b in added if (a, b) <= core] + [""]
-        (raw / f"Core{core[0]}{core[1]}.idr").write_text("\n".join(out))
+    out = [IDRIS_HEAD.format(title="OpenGL as it is in C: every function and constant of the core profile\n"
+                                   "||| up to 4.6. Nothing but the version is checked here (doc/opengl.md).",
+                             module="Graphics.GL.Raw")]
+    out += [f"import public Graphics.GL.Raw.V{a}_{b}" for a, b in added] + [""]
+    (raw.parent / "Raw.idr").write_text("\n".join(out))
 
     (package / "support/c/idris2rc2_opengl_functions.inc").write_text("\n".join(inc) + "\n")
     print(sum(len(f) for f, _ in added.values()), "functions,",

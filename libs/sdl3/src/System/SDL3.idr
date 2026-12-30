@@ -7,6 +7,5 @@ module System.SDL3
 
 import public System.SDL3.Core
 import public System.SDL3.Event
-import public System.SDL3.GL
 import public System.SDL3.Scancode
 import public System.SDL3.Window

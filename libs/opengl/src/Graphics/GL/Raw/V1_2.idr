@@ -7,6 +7,8 @@
 ||| Licensed under the BSD 3-Clause License.
 module Graphics.GL.Raw.V1_2
 
+import public Graphics.GL.Context
+
 %default total
 
 public export %inline
@@ -157,26 +159,26 @@ GL_ALIASED_LINE_WIDTH_RANGE = 0x846E
 prim__glDrawRangeElements : Bits32 -> Bits32 -> Bits32 -> Int32 -> Bits32 -> AnyPtr -> PrimIO ()
 
 export %inline
-glDrawRangeElements : HasIO io => (mode : Bits32) -> (start : Bits32) -> (end : Bits32) -> (count : Int32) -> (type : Bits32) -> (indices : AnyPtr) -> io ()
+glDrawRangeElements : (mode : Bits32) -> (start : Bits32) -> (end : Bits32) -> (count : Int32) -> (type : Bits32) -> (indices : AnyPtr) -> GL ctx ()
 glDrawRangeElements a1 a2 a3 a4 a5 a6 = primIO (prim__glDrawRangeElements a1 a2 a3 a4 a5 a6)
 
 %foreign "CExpr:(idris2rc2_gl_TexImage3D($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glTexImage3D : Bits32 -> Int32 -> Int32 -> Int32 -> Int32 -> Int32 -> Int32 -> Bits32 -> Bits32 -> AnyPtr -> PrimIO ()
 
 export %inline
-glTexImage3D : HasIO io => (target : Bits32) -> (level : Int32) -> (internalformat : Int32) -> (width : Int32) -> (height : Int32) -> (depth : Int32) -> (border : Int32) -> (format : Bits32) -> (type : Bits32) -> (pixels : AnyPtr) -> io ()
+glTexImage3D : (target : Bits32) -> (level : Int32) -> (internalformat : Int32) -> (width : Int32) -> (height : Int32) -> (depth : Int32) -> (border : Int32) -> (format : Bits32) -> (type : Bits32) -> (pixels : AnyPtr) -> GL ctx ()
 glTexImage3D a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 = primIO (prim__glTexImage3D a1 a2 a3 a4 a5 a6 a7 a8 a9 a10)
 
 %foreign "CExpr:(idris2rc2_gl_TexSubImage3D($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glTexSubImage3D : Bits32 -> Int32 -> Int32 -> Int32 -> Int32 -> Int32 -> Int32 -> Int32 -> Bits32 -> Bits32 -> AnyPtr -> PrimIO ()
 
 export %inline
-glTexSubImage3D : HasIO io => (target : Bits32) -> (level : Int32) -> (xoffset : Int32) -> (yoffset : Int32) -> (zoffset : Int32) -> (width : Int32) -> (height : Int32) -> (depth : Int32) -> (format : Bits32) -> (type : Bits32) -> (pixels : AnyPtr) -> io ()
+glTexSubImage3D : (target : Bits32) -> (level : Int32) -> (xoffset : Int32) -> (yoffset : Int32) -> (zoffset : Int32) -> (width : Int32) -> (height : Int32) -> (depth : Int32) -> (format : Bits32) -> (type : Bits32) -> (pixels : AnyPtr) -> GL ctx ()
 glTexSubImage3D a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 = primIO (prim__glTexSubImage3D a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11)
 
 %foreign "CExpr:(idris2rc2_gl_CopyTexSubImage3D($1, $2, $3, $4, $5, $6, $7, $8, $9)),libidris2rc2_opengl,idris2rc2_opengl_gl.h"
 prim__glCopyTexSubImage3D : Bits32 -> Int32 -> Int32 -> Int32 -> Int32 -> Int32 -> Int32 -> Int32 -> Int32 -> PrimIO ()
 
 export %inline
-glCopyTexSubImage3D : HasIO io => (target : Bits32) -> (level : Int32) -> (xoffset : Int32) -> (yoffset : Int32) -> (zoffset : Int32) -> (x : Int32) -> (y : Int32) -> (width : Int32) -> (height : Int32) -> io ()
+glCopyTexSubImage3D : (target : Bits32) -> (level : Int32) -> (xoffset : Int32) -> (yoffset : Int32) -> (zoffset : Int32) -> (x : Int32) -> (y : Int32) -> (width : Int32) -> (height : Int32) -> GL ctx ()
 glCopyTexSubImage3D a1 a2 a3 a4 a5 a6 a7 a8 a9 = primIO (prim__glCopyTexSubImage3D a1 a2 a3 a4 a5 a6 a7 a8 a9)

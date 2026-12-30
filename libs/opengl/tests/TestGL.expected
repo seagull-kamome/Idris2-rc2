@@ -1,7 +1,22 @@
-loaded
 a bad shader has a log: True
-inside: [255, 51, 0, 255]
-outside: [0, 0, 255, 255]
+short layout: the vertex shader reads vec4 at location 1, the layout has nothing
+wrong layout: the vertex shader reads vec4 at location 1, the layout has vec3
+shifted layout: the vertex shader reads vec4 at location 1, the layout has nothing
+missing: the program has no uniform missing
+another type: the uniform extra is vec4, not vec3
+each single integer is one: True
+the viewport is 4
+at least 16 vertex attributes: True
+whole: [255, 51, 0, 255] [255, 51, 0, 255]
+first triangle: [255, 51, 0, 255] [0, 0, 255, 255]
+indexed: [255, 51, 0, 255] [255, 51, 0, 255]
+second triangle: [0, 0, 255, 255] [255, 51, 0, 255]
+other uniforms: [0, 255, 255, 0]
+read whatever is set: [0, 255, 255, 0]
+which stays set: 100000
+a deleted mesh: [0, 0, 255, 255]
+the next one: [255, 255, 255, 255]
 errors: []
 a wrong call is an error: True
+the outer window: [255, 255, 255, 255], the inner one: [0, 0, 255, 255]
 done
