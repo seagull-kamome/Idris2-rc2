@@ -28,3 +28,33 @@ for case in "UnsupportedExport|own type isn't a type %export supports" \
         fail "$prog: exit status $status (want nonzero, no executable), see $log"
     fi
 done
+
+# A directory in place of a dump fails even for a privileged build.
+work=$(mktemp -d "$TMP/${name}.XXXXXX") || { fail "mktemp"; exit 0; }
+mkdir -p "$work/build/exec/bad.rcexpr"
+cp "$rc2dir/tests/$name/$name.idr" "$work/Main.idr"
+if (cd "$work" && "$IDRIS2RC2" --cg rc2 --directive dumprcexpr --directive nocc Main.idr -o bad) > "$work/log" 2>&1 ||
+   ! grep -Fq 'bad.rcexpr' "$work/log" || [ -e "$work/build/exec/bad.c" ]; then
+    fail "expected a dump error before C generation, see $work/log"
+else
+    pass "dump error stops C generation"
+fi
+
+# --check uses the module hook alone. Discover the TTC version from a
+# successful build, then repeat in a clean tree so no object is reused.
+module_dump() {
+    mkdir -p "$1" && cp "$rc2dir/tests/$name/Root.idr" "$1/" &&
+        (cd "$1" && "$IDRIS2RC2" --cg rc2 --inc rc2 --no-prelude \
+            --directive dumprcexpr --check Root.idr) > "$1/log" 2>&1
+}
+if ! module_dump "$work/good"; then fail "module control, see $work/good/log"; exit 0; fi
+obj=$(cd "$work/good" && find build -name Root.o -type f -print -quit)
+dump="${obj%.o}.rcexpr"
+if [ -z "$obj" ] || [ ! -s "$work/good/$dump" ]; then
+    fail "missing module object or dump"
+elif ! mkdir -p "$work/bad/$dump" || module_dump "$work/bad" ||
+     ! grep -Fq 'Root.rcexpr' "$work/bad/log" || [ -e "$work/bad/$obj" ]; then
+    fail "expected a module dump error before object generation, see $work/bad/log"
+else
+    pass "module dump error stops --check"
+fi

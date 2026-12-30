@@ -1,6 +1,4 @@
--- A program that compiles: idris2-rc2 exits 0 on it. check.sh compiles the
--- two that do not (UnsupportedExport.idr, MissingCFunction.idr) and wants a
--- nonzero exit status from each.
+-- A control that builds successfully. check.sh also blocks a requested dump.
 module Main
 
 main : IO ()

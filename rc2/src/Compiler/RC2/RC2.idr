@@ -822,6 +822,13 @@ validateExport byName (n, exportedName) = do
             "[rc2] %export declaration \{exportedName} (\{show n'}) declares \{show (length realArgs)} scalar argument(s) but its compiled definition has arity \{show (Prelude.List.length ldArgs)} -- likely an implicit/auto-implicit argument in its own type signature, which %export doesn't support"
     pure (n', exportedName, realArgs, ret)
 
+||| A requested dump is a compiler output. Report its path on failure.
+writeDump : String -> String -> Core ()
+writeDump path contents = do
+    Right () <- coreLift $ writeFile path contents
+        | Left err => throw (FileErr path err)
+    pure ()
+
 ||| Whole-program compilation -- generates C for every reachable
 ||| definition in the program (found from `tm`, the real `main`
 ||| `ClosedTerm`) and links it into a single executable in one shot.
@@ -891,7 +898,7 @@ compileExprWhole c s _ outputDir tm outfile =
      -- `dumpnamed`: the named case trees lowerProgram is about to lift
      -- (after every pre-lifting stage) -- see rc2/doc/directives.md.
      when ("dumpnamed" `elem` directiveList) $
-         coreLift_ $ writeFile (outputDir </> outfile ++ ".named")
+         writeDump (outputDir </> outfile ++ ".named")
              ("-- " ++ directiveText directiveList ++ "\n" ++
               concatMap (\(n, _, d) => show n ++ " = " ++ namedDef d ++ "\n") namedR ++
               maybe "" (\m => "__mainExpression = " ++ dumpNamedExp m ++ "\n") mainR)
@@ -922,7 +929,7 @@ compileExprWhole c s _ outputDir tm outfile =
      declared <- the (Core (Maybe Declarations)) $
                    if loose && not dumpStrict then pure Nothing else Just <$> logTime 2 "rc2: Declared types" (declarations namedR)
      -- `dumpstrict`: the table `strictnative` works from (rc2/doc/directives.md)
-     when dumpStrict $ maybe (pure ()) (\d => coreLift_ $ writeFile (outputDir </> outfile ++ ".strict") (dumpDeclared d namedR)) declared
+     when dumpStrict $ maybe (pure ()) (\d => writeDump (outputDir </> outfile ++ ".strict") (dumpDeclared d namedR)) declared
      let table : Maybe (Bool, Declarations) = if loose then Nothing else map (\d => (strictOn, d)) declared
      (defs, liftInfos) <- lowerProgram disabledStages False roots table mainR namedR
 
@@ -934,24 +941,21 @@ compileExprWhole c s _ outputDir tm outfile =
      -- found later says which optimization stages ran without
      -- re-running the build to find out.
      when ("dumprcexpr" `elem` directiveList) $
-         coreLift_ $ writeFile (outputDir </> outfile ++ ".rcexpr")
+         writeDump (outputDir </> outfile ++ ".rcexpr")
              ("-- " ++ directiveText directiveList ++ "\n" ++
               prettyProgram (collectLazyCAFs (namedDefs cdata)) defs)
      when ("dumppending" `elem` directiveList) $
-         coreLift_ $ writeFile (outputDir </> outfile ++ ".pending") (pendingReport defs)
-
-     when ("dumppending" `elem` directiveList) $
-         coreLift_ $ writeFile (outputDir </> outfile ++ ".pending") (pendingReport defs)
+         writeDump (outputDir </> outfile ++ ".pending") (pendingReport defs)
 
      -- `dumpdualabi`: dump Stage 2's own eligibility analysis -- see
      -- rc2/doc/dual-abi.md, rc2/doc/directives.md.
      when ("dumpdualabi" `elem` directiveList) $
-         coreLift_ $ writeFile (outputDir </> outfile ++ ".dualabi") (dumpDualABI defs)
+         writeDump (outputDir </> outfile ++ ".dualabi") (dumpDualABI defs)
 
      -- `dumplifts`: where each lifted definition came from -- see
      -- rc2/doc/lambda-lifting.md.
      when ("dumplifts" `elem` directiveList) $
-         coreLift_ $ writeFile (outputDir </> outfile ++ ".lifts") (dumpLifts liftInfos)
+         writeDump (outputDir </> outfile ++ ".lifts") (dumpLifts liftInfos)
 
      -- `dumpcc`: print the C compile/link command(s) to stdout; `writecc`:
      -- write them to a `.cmd` file next to the `.c`; `nocc`: run neither
@@ -1107,13 +1111,19 @@ compileExprInc c s tmpDir outputDir tm outfile = do
     logTime 2 "rc2: incremental link" $
         compileCFile (mainObjs' ++ [outar]) outexec (nub libs) ("sharedruntime" `elem` directiveList) dumpCC
 
-||| Set once `compileExpr` fails. The driver drops `compileExp`'s result
+||| Set on a code generation failure. The driver drops `compileExp`'s result
 ||| (upstream's `Idris.SetOptions.postOptions`), and an error it throws ends
 ||| in exit status 0 too, so each `main` turns this flag into the status.
 export
 %noinline
 compileFailed : IORef Bool
 compileFailed = unsafePerformIO (newIORef False)
+
+-- A module compiled with --check never reaches compileExpr.
+recordFailure : Core a -> Core a
+recordFailure action = catch action (\err => do
+    coreLift (writeIORef compileFailed True)
+    throw err)
 
 export
 compileExpr : Ref Ctxt Defs
@@ -1124,13 +1134,10 @@ compileExpr : Ref Ctxt Defs
            -> (outfile : String)
            -> Core (Maybe String)
 compileExpr c s tmpDir outputDir tm outfile = do
-    res <- catch compile (\err => failed *> throw err)
-    when (isNothing res) failed
+    res <- recordFailure compile
+    when (isNothing res) $ coreLift (writeIORef compileFailed True)
     pure res
   where
-    failed : Core ()
-    failed = coreLift (writeIORef compileFailed True)
-
     compile : Core (Maybe String)
     compile = do
         sesh <- getSession
@@ -1153,7 +1160,7 @@ compileExpr c s tmpDir outputDir tm outfile = do
 ||| function that runs it instead of a C `main()`.
 incCompile : Ref Ctxt Defs -> Ref Syn SyntaxInfo ->
              (sourceFile : String) -> Core (Maybe (String, List String))
-incCompile c s sourceFile = do
+incCompile c s sourceFile = recordFailure $ do
     cdata <- getIncCompileData False Cases
     ds <- rc2Directives
     -- CSE reads the bodies from the context. Fold its returned trees, including new helpers.
@@ -1186,7 +1193,7 @@ incCompile c s sourceFile = do
              entryHelper = (\call => (entryHelperName ownMain, call)) <$> (lookup ownMain defs >>= entryCall)
          when ("dumprcexpr" `elem` directiveList) $ do
              rcexprFile <- getTTCFileName sourceFile "rcexpr"
-             coreLift_ $ writeFile rcexprFile
+             writeDump rcexprFile
                  ("-- " ++ directiveText directiveList ++ "\n" ++
                   prettyProgram (collectLazyCAFs ndefs) defs)
          (injectedRuntime, externStructs) <- runtimeInjection directiveList

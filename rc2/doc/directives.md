@@ -185,6 +185,9 @@ All of these share `directiveList`, checked *after* `toRCDefs` has already
 produced its result (unlike section 2's stage disables, which
 `toRCDefs` itself needs to consult *before* it runs).
 
+If rc2 cannot write a requested dump, it reports the path and fails the
+build. This also applies to a module's `.rcexpr` under `--inc rc2`.
+
 - **`dumprcexpr`** -- dumps the final `RCExp`, after every non-disabled
   pipeline stage, to a `.rcexpr` file next to the `.c` output. See
   `doc/reading-the-ir.md` for the full format reference and how to read
