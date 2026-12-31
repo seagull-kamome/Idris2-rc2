@@ -29,8 +29,9 @@ record Model where
   constructor MkModel
   sizes : List (Len, Len)
   keys : String
+  took : String
 
-data Msg = Resized Len Len | Typed Char | Phase Nat | Idle | Stop
+data Msg = Resized Len Len | Typed Char | Took String | Phase Nat | Idle | Stop
 
 -- The tty layer hands output written to the slave to the master
 -- asynchronously: read until the marker has arrived.
@@ -51,20 +52,41 @@ readUntil master marker = go []
 
 program : FileDesc -> Program Model Msg
 program master =
-  MkProgram (MkModel [] "", After 100 (Phase 0)) update view subs
+  MkProgram (MkModel [] "" "", After 100 (Phase 0)) update view subs
   where
+    -- a widget that shows whether it has the focus and takes the key "z"
+    widget : Model -> String -> Node Msg
+    widget m k =
+      keyed k (focusable (\f => text ((if f then "*" else " ") ++ k ++ " keys " ++ m.keys))
+                         (\i => case i of
+                                  Press (KChar 'z') _ => Just (Took k)
+                                  _ => Nothing))
+
     view : Model -> Node Msg
-    view m = text ("the view, keys " ++ m.keys)
+    view m = column [] [widget m "a", widget m "b"]
+
+    resize : Bits32 -> Bits32 -> Nat -> Cmd Msg
+    resize c r next = Perform (do _ <- setWinSize master c r
+                                  _ <- raise SIGWINCH
+                                  pure (Phase next))
+
+    write : String -> Nat -> Cmd Msg
+    write s next = Perform (ignore (writeString master s) >> pure (Phase next))
 
     update : Msg -> Model -> (Model, Cmd Msg)
     update (Resized c r) m = ({ sizes $= ((c, r) ::) } m, NoCmd)
     update (Typed c) m = ({ keys $= (++ singleton c) } m, NoCmd)
-    update (Phase 0) m = (m, Perform (ignore (writeString master "k") >> pure (Phase 1)))
+    update (Took k) m = ({ took $= (++ k) } m, NoCmd)
+    update (Phase 0) m = (m, write "\t" 1)
     update (Phase 1) m = (m, After 100 (Phase 2))
-    update (Phase 2) m = (m, Perform (do _ <- setWinSize master 30 6
-                                         _ <- raise SIGWINCH
-                                         pure (Phase 3)))
+    update (Phase 2) m = (m, resize 20 4 3)
     update (Phase 3) m = (m, After 100 (Phase 4))
+    update (Phase 4) m = (m, write "k" 5)
+    update (Phase 5) m = (m, After 100 (Phase 6))
+    update (Phase 6) m = (m, resize 30 6 7)
+    update (Phase 7) m = (m, After 100 (Phase 8))
+    update (Phase 8) m = (m, write "z" 9)
+    update (Phase 9) m = (m, After 100 (Phase 10))
     update (Phase _) m = (m, Perform (ignore (writeString master "q") >> pure Idle))
     update Idle m = (m, NoCmd)
     update Stop m = (m, Quit)
@@ -108,16 +130,16 @@ main = do
     | Left e => putStrLn ("ptsname: " ++ show e)
   Right slave <- openFile name (2 .|. O_NOCTTY) 0
     | Left e => putStrLn ("open slave: " ++ show e)
-  _ <- setWinSize master 20 4
+  _ <- setWinSize master 30 6
   Right m <- runProgramOn slave slave (program master)
     | Left e => putStrLn ("runProgram: " ++ show e)
   out <- readUntil master "\ESC[?1049l"
   let s = plain (decode out)
       noticeAt = isInfixOf "too small (20 x 4)" s
-      viewAt' = isInfixOf "the view, keys k" s
-  putStrLn ("sizes=" ++ show (reverse m.sizes) ++ " keys=" ++ show m.keys)
+      viewAt' = isInfixOf "*b keys k" s
+  putStrLn ("sizes=" ++ show (reverse m.sizes) ++ " keys=" ++ show m.keys ++ " taken by " ++ show m.took)
   putStrLn ("the notice at 20 x 4: " ++ show noticeAt)
-  putStrLn ("the view after the resize, with the key typed behind the notice: " ++ show viewAt')
+  putStrLn ("the view again, the focus on b, with the key typed behind the notice: " ++ show viewAt')
   -- pure checks of the choice itself
   putStrLn ("23x5 " ++ shownAt 23 5 guard ++ ", 24x4 " ++ shownAt 24 4 guard ++ ", 24x5 " ++ shownAt 24 5 guard
             ++ ", no MinSize " ++ shownAt 1 1 [])
