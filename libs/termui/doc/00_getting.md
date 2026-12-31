@@ -509,6 +509,12 @@ programs want: a click moves the focus to the widget under the pointer, the
 wheel scrolls it, and a click in a field or editor puts the cursor there. A
 double click selects a word, a triple click the line.
 
+To make something that takes no focus react to the mouse, wrap it:
+`onClick Picked (text "item")` sends `Picked` on a press of the left button
+over it, and `clickable handler node` gives the handler every mouse event over
+the node, with the position relative to its top left. A view with a clickable
+turns reporting on by itself.
+
 For raw events use `OnMouse`. A `MouseEvent` has `button`, `action`, a `column`
 and `row` counted from 0 at the top left, the modifiers and the click count.
 Mouse events never reach `OnInput`.

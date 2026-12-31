@@ -157,6 +157,8 @@ record Env model msg where
   mouseOn : IORef Bool
   skipResume : IORef Nat                  -- batches left in which an EResume is the SIGCONT that ended our own Suspend
   rects : IORef (List (Nat, Rect))
+  clicks : IORef (List (MouseEvent -> Maybe msg))  -- the handlers of the clickables of the view, in tree order
+  clickRects : IORef (List (Nat, Rect))            -- where they are, cut to what is visible
   shownCursor : IORef (Maybe (Bool, Len, Len))
   focusKey : IORef (Maybe String)         -- the key of the focused node, found again when the view changes
   focusKeys : IORef (List (Maybe String)) -- the keys of the focusables of the view, in tree order
@@ -297,9 +299,39 @@ currentView env = do
     -- A notice is not meant to hold focusables; any it has get no keys.
     Just notice => do
       writeIORef env.handlers []
-      pure (fst (resolve 0 notice))
-    Nothing => withView focus0 fkey (env.prog.view model)
+      clicked (fst (resolve 0 notice))
+    Nothing => withView focus0 fkey (env.prog.view model) >>= clicked
   where
+    -- Mark the box of every `Clickable` with its number, so that its place can
+    -- be found after the layout, and keep the handlers in that order.
+    clicked : Node msg -> IO (Node msg)
+    clicked root = do
+      let (n, cs, _) = mark 0 root
+      writeIORef env.clicks cs
+      pure n
+      where
+        tagClick : Nat -> Node msg -> Node msg
+        tagClick i (Box p ks) =
+          case p.pClick of
+            Nothing => Box ({ pClick := Just i } p) ks
+            Just _ => Box ({ pClick := Just i } defaultProps) [Box p ks]
+        tagClick i n = Box ({ pClick := Just i } defaultProps) [n]
+
+        mutual
+          mark : Nat -> Node msg -> (Node msg, List (MouseEvent -> Maybe msg), Nat)
+          mark i (Clickable h n) =
+            let (inner, cs, next) = mark (i + 1) n in (tagClick i inner, h :: cs, next)
+          mark i (Box p kids) =
+            let (kids', cs, next) = markList i kids in (Box p kids', cs, next)
+          mark i n = (n, [], i)
+
+          markList : Nat -> List (Node msg) -> (List (Node msg), List (MouseEvent -> Maybe msg), Nat)
+          markList i [] = ([], [], i)
+          markList i (k :: ks) =
+            let (k', cs, i') = mark i k
+                (ks', cs', i'') = markList i' ks
+            in (k' :: ks', cs ++ cs', i'')
+
     indexOf : Maybe String -> List (Maybe String) -> Nat -> Maybe Nat
     indexOf _ [] _ = Nothing
     indexOf k (x :: xs) i = if x == k then Just i else indexOf k xs (S i)
@@ -328,6 +360,8 @@ currentView env = do
             (tag i inner, h :: hs, key :: ks, next)
           go i (Box p kids) =
             let (kids', hs, ks, next) = goList i kids in (Box p kids', hs, ks, next)
+          go i (Clickable h n) =
+            let (inner, hs, ks, next) = go i n in (Clickable h inner, hs, ks, next)
 
           goList : Nat -> List (Node msg) -> (List (Node msg), List (Input -> Maybe msg), List (Maybe String), Nat)
           goList i [] = ([], [], [], i)
@@ -362,10 +396,11 @@ draw env = do
   node <- currentView env
   (w, h) <- readIORef env.size
   (frame, laid) <- renderLaid node w h
-  let (rects, cursor) = scan (MkRect 0 0 w h) laid
+  let (rects, clickRects, cursor) = scan (MkRect 0 0 w h) laid
       (x, y) = fromMaybe (0, h `monus` 1) cursor
       target = (isJust cursor, x, y)
   writeIORef env.rects rects
+  writeIORef env.clickRects clickRects
   old <- readIORef env.prev
   out <- diffFrames old frame
   shown <- readIORef env.shownCursor
@@ -380,14 +415,15 @@ draw env = do
   where
     -- Where the focusables are (in tree order), cut to what is visible, and where
     -- the terminal cursor goes.
-    scan : Rect -> Laid -> (List (Nat, Rect), Maybe (Len, Len))
-    scan _ (LText _ _ _) = ([], Nothing)
-    scan _ (LCanvas _ _) = ([], Nothing)
+    scan : Rect -> Laid -> (List (Nat, Rect), List (Nat, Rect), Maybe (Len, Len))
+    scan _ (LText _ _ _) = ([], [], Nothing)
+    scan _ (LCanvas _ _) = ([], [], Nothing)
     scan clip (LBox r p kids) =
       let own = maybe [] (\i => [(i, within r clip)]) p.pTag
+          ownClick = maybe [] (\i => [(i, within r clip)]) p.pClick
           cursor = if p.pCursor then Just (r.x, r.y) else Nothing
-          (rs, c) = scanAll (within (innerRect p r) clip) kids
-      in (own ++ rs, maybe c Just cursor)
+          (rs, cs, c) = scanAll (within (innerRect p r) clip) kids
+      in (own ++ rs, ownClick ++ cs, maybe c Just cursor)
       where
         -- The part of `a` inside `b`.
         within : Rect -> Rect -> Rect
@@ -398,12 +434,12 @@ draw env = do
               y1 = min (a.y + a.h) (b.y + b.h)
           in MkRect x0 y0 (x1 `monus` x0) (y1 `monus` y0)
 
-        scanAll : Rect -> List Laid -> (List (Nat, Rect), Maybe (Len, Len))
-        scanAll _ [] = ([], Nothing)
+        scanAll : Rect -> List Laid -> (List (Nat, Rect), List (Nat, Rect), Maybe (Len, Len))
+        scanAll _ [] = ([], [], Nothing)
         scanAll inner (k :: ks) =
-          let (r1, c1) = scan inner k
-              (r2, c2) = scanAll inner ks
-          in (r1 ++ r2, maybe c1 Just c2)
+          let (r1, k1, c1) = scan inner k
+              (r2, k2, c2) = scanAll inner ks
+          in (r1 ++ r2, k1 ++ k2, maybe c1 Just c2)
 
     cursorSequence : (Bool, Len, Len) -> String
     cursorSequence (visible, x, y) =
@@ -424,6 +460,14 @@ onInput env (Mouse raw) = do
         -- the handler sees the position relative to the top left of its node
         let rel = { column := e.column `monus` r.x, row := e.row `monus` r.y } e
         traverse_ (dispatch env) (getAt i hs >>= \h => h (Mouse rel))
+  -- the innermost clickable under the pointer (or the one drawn last) gets it
+  clickRects <- readIORef env.clickRects
+  case last' (filter (\(_, r) => inside r e.column e.row) clickRects) of
+    Nothing => pure ()
+    Just (i, r) => do
+      cs <- readIORef env.clicks
+      let rel = { column := e.column `monus` r.x, row := e.row `monus` r.y } e
+      traverse_ (dispatch env) (getAt i cs >>= \h => h rel)
   traverse_ (dispatch env) (mapMaybe (fromSub e) subs)
   where
     -- the press of the left button knows which click of a run it is
@@ -526,7 +570,10 @@ onEvent env EEndOfInput = writeIORef env.quit True
 loopUntilQuit : Env model msg -> IO ()
 loopUntilQuit env = do
   syncTimers
+  syncMouse
   draw env
+  -- a view that has just got its first clickable turns reporting on now
+  syncMouse
   evs <- waitEvents env.loop (-1)
   handleAll evs
   -- the SIGCONT of our own Suspend comes in the next batch, or never
@@ -553,7 +600,18 @@ loopUntilQuit env = do
       traverse_ (\(k, ms) => do i <- everyId env k
                                 ignore (addTimer env.loop i ms)) (filter (\w => not (elem w active)) wanted)
       writeIORef env.everys wanted
-      let wantMouse = any isMouse (env.prog.subs model)
+      where
+        period : Sub msg -> Maybe (String, Nat)
+        period (Every k ms _) = Just (k, ms)
+        period _ = Nothing
+
+    -- Mouse reporting is on while a subscription or a clickable of the view
+    -- (as last built) wants it.
+    syncMouse : IO ()
+    syncMouse = do
+      model <- readIORef env.modelRef
+      cs <- readIORef env.clicks
+      let wantMouse = any isMouse (env.prog.subs model) || not (null cs)
       was <- readIORef env.mouseOn
       when (wantMouse /= was) $ do
         setMouseReporting env.output wantMouse
@@ -563,10 +621,6 @@ loopUntilQuit env = do
         isMouse (OnMouse _) = True
         isMouse MouseFocus = True
         isMouse _ = False
-
-        period : Sub msg -> Maybe (String, Nat)
-        period (Every k ms _) = Just (k, ms)
-        period _ = Nothing
 
 
 ||| Run a program on a terminal (the descriptors must be a terminal in the
@@ -592,7 +646,7 @@ runProgramOn input output prog = do
   env <- MkEnv prog loop term output <$> newIORef model0 <*> newIORef 0 <*> newIORef []
            <*> newIORef Nothing <*> newIORef size <*> newIORef False
            <*> newIORef [] <*> newIORef 0 <*> newIORef [] <*> newIORef [] <*> newIORef [] <*> newIORef False
-           <*> newIORef False <*> newIORef 0 <*> newIORef [] <*> newIORef Nothing <*> newIORef Nothing <*> newIORef [] <*> newIORef Nothing <*> pure sched <*> newIORef []
+           <*> newIORef False <*> newIORef 0 <*> newIORef [] <*> newIORef [] <*> newIORef [] <*> newIORef Nothing <*> newIORef Nothing <*> newIORef [] <*> newIORef Nothing <*> pure sched <*> newIORef []
   batching env $ do
     runCmd env cmd0
     -- the size is told to the program once at the start, as at every resize

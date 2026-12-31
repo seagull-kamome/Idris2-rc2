@@ -594,6 +594,17 @@ that node, so a widget can tell what was clicked: `Select` selects the clicked
 line and takes the wheel as Up and Down, `TextInput` and `TextArea` put the cursor
 under the pointer.
 
+A `Clickable` node (`clickable handler node`, or `onClick msg node` for a press
+of the left button) gets the mouse without taking the focus: a label, a row of
+a list drawn as text, a cell of a map. The runtime marks its box in the same
+way as a focusable's, separately, and offers every mouse event over it to its
+handler, made relative to its top left; where clickables are nested, the
+innermost (or the later one where they overlap) gets it. This is besides
+`MouseFocus` and the `OnMouse` subscriptions, which still see the event. While
+the view has a clickable, reporting is on, with no subscription asked for. A
+program no longer has to copy its layout to tell what was clicked. The layout
+places a clickable as its body.
+
 A press of the left button also carries `clicks`: the runtime counts the presses
 at one cell that follow each other within 400 ms (`countClick`, pure and tested
 with given times) and numbers them 1, 2, 3 and then 1 again; other events have 1.

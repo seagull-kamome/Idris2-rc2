@@ -279,10 +279,12 @@ kidOf pw k@(Box p _) =
     pct : Len -> Len -> Len
     pct cells percent = cells + ndiv (pw * percent) 100
 kidOf pw (Focusable _ body _) = kidOf pw (body False)
+kidOf pw (Clickable _ n) = kidOf pw n
 
 isAbsolute : Node msg -> Bool
 isAbsolute (Box p _) = p.pAbsolute
 isAbsolute (Focusable _ body _) = isAbsolute (body False)
+isAbsolute (Clickable _ n) = isAbsolute n
 isAbsolute _ = False
 
 -- The width a node wants when nothing limits it, text not wrapped: the
@@ -291,6 +293,7 @@ isAbsolute _ = False
 -- (not counting the building of a `WithWidth` body).
 maxContent : Node msg -> Len
 maxContent (Focusable _ body _) = maxContent (body False)
+maxContent (Clickable _ n) = maxContent n
 maxContent (CanvasView c) = c.canvasWidth
 maxContent (WithWidth body) = maxContent (bodyOf (body unboundedWidth))
 maxContent (Text _ _ s) = foldl max 0 (map stringWidth (textLines s))
@@ -396,6 +399,7 @@ mutual
   -- the flow take no room.
   natural : Node msg -> Len -> (Len, Len)
   natural (Focusable _ body _) maxW = natural (body False) maxW
+  natural (Clickable _ n) maxW = natural n maxW
   natural (WithWidth body) maxW = natural (bodyOf (body maxW)) maxW
   natural (CanvasView c) maxW = (min maxW c.canvasWidth, c.canvasHeight)
   natural (Text _ wrap s) maxW =
@@ -460,6 +464,7 @@ mutual
   -- Where a box out of the flow goes in the content box `i` of its parent.
   placeAbsolute : Rect -> Node msg -> Laid
   placeAbsolute i (Focusable _ body _) = placeAbsolute i (body False)
+  placeAbsolute i (Clickable _ n) = placeAbsolute i n
   placeAbsolute i node@(Box p _) =
     let k = kidOf i.w node
         side = \a, b => fromMaybe 0 a + fromMaybe 0 b
@@ -491,6 +496,7 @@ mutual
   place (WithWidth body) r = place (bodyOf (body r.w)) r
   place (Text s wrap str) r = LText r s (wrapText wrap r.w str)
   place (Focusable _ body _) r = place (body False) r
+  place (Clickable _ n) r = place n r
   place (Box p kids) r =
     let i = innerRect p r
         ks = map (kidOf i.w) (filter (not . isAbsolute) kids)

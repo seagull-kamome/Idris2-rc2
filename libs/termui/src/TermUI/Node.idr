@@ -72,11 +72,12 @@ record Props where
   pAbsolute : Bool        -- out of the flow of its parent, placed by the offsets below
   pTop, pRight, pBottom, pLeft : Maybe Len
   pMarginPct : Edges      -- margins in percent of the width of the parent, added to `pMargin`
+  pClick : Maybe Nat      -- set by the runtime on clickable nodes
 
 public export
 defaultProps : Props
 defaultProps = MkProps Column Auto Auto 0 1 noEdges noEdges 0 NoBorder plain plain Stretch JStart False Nothing
-                       Nothing Nothing Nothing Nothing False False Nothing Nothing Nothing Nothing noEdges
+                       Nothing Nothing Nothing Nothing False False Nothing Nothing Nothing Nothing noEdges Nothing
 
 -------------------------------------------------------------------------------
 -- Tree
@@ -102,6 +103,13 @@ data Node : Type -> Type where
   ||| It may have a key (`keyed`): the runtime then finds the focus again by the
   ||| key when focusables appear or disappear before it.
   Focusable : Maybe String -> (focused : Bool -> Node msg) -> (Input -> Maybe msg) -> Node msg
+  ||| A node that the mouse reaches without it taking the focus: a label, a
+  ||| row of a list drawn as text, a cell of a map. The handler sees the mouse
+  ||| events over the node, at positions relative to its top left, and the
+  ||| runtime turns mouse reporting on while the view has one. Where several are
+  ||| under the pointer, the innermost (or the one drawn last) gets the event.
+  ||| It is laid out as its body.
+  Clickable : (MouseEvent -> Maybe msg) -> Node msg -> Node msg
 
 -------------------------------------------------------------------------------
 -- Builders
@@ -245,6 +253,18 @@ public export
 focusable : (focused : Bool -> Node msg) -> (Input -> Maybe msg) -> Node msg
 focusable = Focusable Nothing
 
+||| A node the mouse reaches without taking the focus; see `Clickable`.
+public export
+clickable : (MouseEvent -> Maybe msg) -> Node msg -> Node msg
+clickable = Clickable
+
+||| A node that sends `msg` when the left button is pressed over it.
+public export
+onClick : msg -> Node msg -> Node msg
+onClick m = Clickable (\e => case (e.button, e.action) of
+                                (LeftButton, ButtonDown) => Just m
+                                _ => Nothing)
+
 ||| Give the focusable at the top of a node a key. The focus stays with the
 ||| widget of that key when others come or go before it in the tree (without
 ||| a key the focus is the index of the widget). Keys should differ; a node that
@@ -262,6 +282,7 @@ mapNode _ (CanvasView c) = CanvasView c
 mapNode f (WithWidth body) = WithWidth (\w => mapNode f (body w))
 mapNode f (Box p kids) = Box p (map (mapNode f) kids)
 mapNode f (Focusable k body h) = Focusable k (\b => mapNode f (body b)) (\i => map f (h i))
+mapNode f (Clickable h n) = Clickable (map f . h) (mapNode f n)
 
 ||| Mark the box as the place of the terminal's own cursor: the runtime puts
 ||| the cursor at its top left corner, which is where an input method shows its
