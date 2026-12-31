@@ -36,9 +36,10 @@ record Scope where
   cancelled : IORef Bool
   cleanups : IORef (SortedMap Nat (IO ()))
   children : IORef (SortedMap Nat Scope)
+  handled : Bool                               -- a `TaskHandle` can cancel it at any time
 
-newRootScope : IO Scope
-newRootScope = [| MkScope (newIORef False) (newIORef empty) (newIORef empty) |]
+newScope : (handled : Bool) -> IO Scope
+newScope handled = [| MkScope (newIORef False) (newIORef empty) (newIORef empty) (pure handled) |]
 
 cancelScope : Scope -> IO ()
 cancelScope sc = do
@@ -51,6 +52,15 @@ cancelScope sc = do
     writeIORef sc.children empty
     traverse_ id (values cs)
     traverse_ cancelScope (values kids)
+
+-- Drop the cleanups of the scope and of those below it without running them,
+-- except where a `TaskHandle` can still ask for them.
+forgetScope : Scope -> IO ()
+forgetScope sc = unless sc.handled $ do
+  writeIORef sc.cleanups empty
+  kids <- readIORef sc.children
+  writeIORef sc.children empty
+  traverse_ forgetScope (values kids)
 
 -------------------------------------------------------------------------------
 -- The scheduler
@@ -89,6 +99,7 @@ record Scheduler where
   virtual : IORef (Maybe Time)                 -- a clock that only the scheduler moves
   slots : IORef (SortedMap String Held)        -- `Env.slot`
   releases : IORef (List (IO ()))              -- what releases the slots, last made first
+  closed : IORef Bool
 
 -- A step that must not just vanish: `drop` runs if it does.
 enqueueOwning : Scheduler -> Scope -> (act, drop : IO ()) -> IO ()
@@ -268,7 +279,7 @@ mutual
   runRace : Scheduler -> Scope -> Task a -> Task a -> (a -> IO ()) -> IO ()
   runRace s sc l r k = do
     ident <- fresh s
-    child <- newRootScope
+    child <- newScope False
     modifyIORef sc.children (insert ident child)
     won <- newIORef False
     let finish = \a => do
@@ -409,9 +420,9 @@ newSchedulerWith workers = do
     | Left e => ignore (epollClose master) *> closeFdWatcher watcher *> ignore (close inboxFd) *> pure (Left e)
   pool <- newPool workers
   lock <- makeMutex
-  root <- newRootScope
+  root <- newScope False
   s <- [| MkScheduler (newIORef Queue.empty) (newIORef 0) (newIORef 0) (newIORef empty) (pure master)
-                      (newIORef empty) (pure root) (pure watcher) (pure lock) (newIORef []) (pure inboxFd) (pure timerFd) (newIORef Nothing) (pure pool) (newIORef False) (newIORef Nothing) (newIORef empty) (newIORef []) |]
+                      (newIORef empty) (pure root) (pure watcher) (pure lock) (newIORef []) (pure inboxFd) (pure timerFd) (newIORef Nothing) (pure pool) (newIORef False) (newIORef Nothing) (newIORef empty) (newIORef []) (newIORef False) |]
   Right () <- addSourceRaw s (watcherSource watcher)
     | Left e => pure (Left e)
   Right () <- addSourceRaw s (MkSource inboxFd (drainInbox s))
@@ -435,14 +446,22 @@ export
 newScheduler : IO (Either Errno Scheduler)
 newScheduler = newSchedulerWith 0
 
+-- Drop the ready steps, and those that the drops make.
+dropReady : Scheduler -> IO ()
+dropReady s = do
+  left <- readIORef s.runQ
+  unless (Queue.isEmpty left) $ do
+    writeIORef s.runQ Queue.empty
+    traverse_ (.drop) (Queue.toList left)
+    dropReady s
+
 ||| Release the descriptors of the scheduler. Operations still pending are
-||| forgotten.
+||| forgotten, except that `cancelTask` can still give up the task of a handle.
 export
 closeScheduler : Scheduler -> IO ()
 closeScheduler s = do
-  left <- readIORef s.runQ
-  writeIORef s.runQ Queue.empty
-  traverse_ (.drop) (Queue.toList left)
+  writeIORef s.closed True
+  dropReady s
   -- The workers first: a job that is running may still use a slot, so the
   -- slots are released only after the pool has joined its threads.
   closePool s.pool
@@ -452,6 +471,17 @@ closeScheduler s = do
   closeFdWatcher s.watcher
   ignore (close s.inboxFd)
   ignore (close s.timerFd)
+  dropReady s
+  -- What these hold refers back to the scheduler, and reference counts never free
+  -- a cycle.
+  writeIORef s.timers empty
+  writeIORef s.sources empty
+  writeIORef s.slots empty
+  writeIORef s.releases []
+  forgetScope s.root
+  mutexAcquire s.lock
+  writeIORef s.inbox []
+  mutexRelease s.lock
 
 ||| Add a source of completions: its `pollFd` is waited for with the others.
 export
@@ -467,6 +497,7 @@ submit s t = run s s.root t (\_ => pure ()) *> wake s
 export
 record TaskHandle where
   constructor MkTaskHandle
+  scheduler : Scheduler
   scope : Scope
   detach : IO ()
 
@@ -475,19 +506,24 @@ record TaskHandle where
 export
 submitHandle : Scheduler -> Task () -> IO TaskHandle
 submitHandle s t = do
-  child <- newRootScope
+  child <- newScope True
   ident <- fresh s
   let detach = modifyIORef s.root.children (delete ident)
   modifyIORef s.root.children (insert ident child)
   run s child t (\_ => detach)
   wake s
-  pure (MkTaskHandle child detach)
+  pure (MkTaskHandle s child detach)
 
 ||| Give up a task: its operations are cancelled (their `Cancel`s run), and the
 ||| steps it has ready are dropped. A step that has started is not interrupted.
 export
 cancelTask : TaskHandle -> IO ()
-cancelTask h = cancelScope h.scope *> h.detach
+cancelTask h = do
+  cancelScope h.scope
+  h.detach
+  -- no turn will come to take the steps it made
+  over <- readIORef h.scheduler.closed
+  when over (dropReady h.scheduler)
 
 ||| The descriptor that is readable when a turn has something to do (a task
 ||| started, a completion or a timer waiting), to be waited for by another

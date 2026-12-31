@@ -104,3 +104,4 @@ closePool p = do
   hs <- readIORef p.handles
   writeIORef p.handles []
   traverse_ join hs
+  writeIORef p.queue Queue.empty

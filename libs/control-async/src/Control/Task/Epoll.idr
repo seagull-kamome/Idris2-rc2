@@ -45,7 +45,7 @@ newFdWatcher = do
 ||| Close the `epoll` of the watcher; the waiters are forgotten.
 export
 closeFdWatcher : FdWatcher -> IO ()
-closeFdWatcher w = ignore (epollClose w.ep)
+closeFdWatcher w = ignore (epollClose w.ep) *> writeIORef w.table empty
 
 maskOf : List Waiter -> EpollEvents
 maskOf = foldl (\acc, x => acc .|. x.wanted) 0

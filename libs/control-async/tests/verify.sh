@@ -10,19 +10,20 @@
 # ambiguity entirely), then builds every test under tests/<TestName>/
 # (one directory per test, holding <TestName>.idr and
 # <TestName>.expected) against idris2-rc-cg's own rc2 backend, runs it
-# and diffs its stdout against <TestName>.expected. The TESTS list
+# and diffs its stdout against <TestName>.expected, once plainly and once
+# under valgrind (no byte definitely lost, no invalid access). The TESTS list
 # below is explicit; the script fails if it and the tests/*/
 # directories disagree. Small-scale sibling of
 # rc2/tests/verify.sh -- see that script's own header for the fuller
 # rationale this one deliberately doesn't repeat.
 #
-# Usage: ./verify.sh
+# Usage: ./verify.sh [--no-valgrind]
 #
 # Requires gcc, gmp, pkg-config and make on PATH (the same way
 # rc2/tests/verify.sh does -- idris2 itself is the self-built one,
 # never nixpkgs', per AGENT.md's "Policy: don't use nixpkgs' idris2 for
 # rc2 work") and rc2/build/exec/idris2-rc2 already built (see rc2/tests/verify.sh or
-# rc2/README.md).
+# rc2/README.md). Without valgrind on PATH its step is skipped, loudly.
 
 set -euo pipefail
 
@@ -40,6 +41,13 @@ trap 'exec 3>&- 2>/dev/null; rm -rf "$TMP"' EXIT
 
 fail() { echo "FAIL  $1"; exit 1; }
 
+VALGRIND=1
+[[ "${1:-}" == "--no-valgrind" ]] && VALGRIND=0
+if [[ $VALGRIND -eq 1 ]] && ! command -v valgrind > /dev/null; then
+    echo "SKIP  valgrind is not on PATH -- leaks are not checked"
+    VALGRIND=0
+fi
+
 # Create a FIFO for stdin that stays open but is empty (prevents tests from
 # hanging on stdin reads). Tests that need stdin can write to /dev/fd/3.
 mkfifo "$TMP/stdin"
@@ -54,6 +62,7 @@ source "$REPO_ROOT/env.sh"
 # name|extra -p packages (control-async and rc2base are always passed)|what the test covers
 TESTS=(
     "TestTaskEnv||Control.Task: Env.slot (one value per scheduler, released at close) and Env.addSource (taken out when given up)"
+    "TestTaskClose||Control.Task.Scheduler: a closed scheduler is freed, with what the operations it forgot hold; a handle can still be cancelled"
     "TestTaskIdle||Control.Task.Scheduler.turn: once every task has ended and turn says nothing is left, pollFd is not readable (no busy loop in a program that waits for it)"
     "TestTaskPointThen||Control.Task: a chain of liftIO runs on one worker in parallel mode (same results and order everywhere, a long chain, a mixed one, a loop that is given up)"
     "TestTaskHandoff||Control.Task: handoff gives back a value whose task is cancelled; finally and spawnOwning run their action once"
@@ -77,6 +86,11 @@ NEEDS_URING=" TestTaskUring "
 NEEDS_GNU_SOURCE=" TestTask TestTaskUring TestPosixAsyncFile TestAsyncConsole TestPosixAsyncProcess "
 # Tests whose generated C must not mention liburing at all.
 NO_LIBURING_C=" TestTaskNoUring "
+# Tests that valgrind cannot run: it has no `pidfd_send_signal`.
+NO_VALGRIND_TESTS=" TestPosixAsyncProcess "
+# Tests that lose a cell on purpose: more than 65534 references to one make it
+# immortal (rc2/support/rc2/idris2rc2_datatypes.h).
+IMMORTAL_CELL_TESTS=" TestTaskPointThen "
 have_uring_h() { echo '#include <liburing.h>' | gcc -E -x c - > /dev/null 2>&1; }
 
 echo "=== Check TESTS against the tests/*/ directories ==="
@@ -155,4 +169,20 @@ for entry in "${TESTS[@]}"; do
     else
         fail "$t -- output mismatch (see diff above)"
     fi
+
+    [[ $VALGRIND -eq 1 && "$NO_VALGRIND_TESTS" != *" $t "* ]] || continue
+    echo "=== The same under valgrind ==="
+    # The pool would hide a leaked or freed cell from valgrind (rc2/tests/verify.sh).
+    kinds=definite
+    [[ "$IMMORTAL_CELL_TESTS" == *" $t "* ]] && kinds=none
+    rc=0
+    IDRIS2RC2_POOL=0 timeout 300 valgrind --fair-sched=yes --leak-check=full --show-leak-kinds=definite,indirect \
+        --errors-for-leak-kinds=$kinds --error-exitcode=99 --log-file="$TMP/valgrind.log" \
+        "$TESTS_DIR/$t/build/exec/${t}_verify" <&3 > "$TMP/actual.out" 2>&1 || rc=$?
+    if [[ $rc -ne 0 ]]; then
+        tail -50 "$TMP/valgrind.log"
+        fail "$t (valgrind) -- exited with status $rc (99 = errors or leaks, 124 = 300s timeout)"
+    fi
+    diff -u "$TESTS_DIR/$t/$t.expected" "$TMP/actual.out" || fail "$t (valgrind) -- output mismatch (see diff above)"
+    echo "PASS  $t (valgrind)"
 done

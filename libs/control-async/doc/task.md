@@ -282,6 +282,15 @@ Both are for the thread of the scheduler, which is where an `Async` starts. The
 first operation on a ring makes the ring with `slot`, registers its source with
 `addSource`, and an unused ring is never made.
 
+Closing the scheduler also empties its tables: the sources, the timers, the
+waiters of the epoll source, the queued jobs, the slots, the inbox and the
+scopes. A source, a timer or a cleanup is a closure that refers to the scheduler,
+which refers to the table, and reference counts never free a cycle: the source of
+the inbox alone would keep each closed scheduler for good. The scope of a
+`TaskHandle` is left alone, so that `cancelTask` after the close still runs the
+`finally` of the task. A task that waits for a promise and whose handle is dropped
+without `cancelTask` can therefore keep what it holds.
+
 The pieces are public, so that another loop can drive the scheduler:
 
 ```idris

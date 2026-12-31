@@ -3,7 +3,7 @@
 # the plain Chez backend, installs it into the shared install/ prefix rc2 itself
 # uses, then builds every test under tests/<TestName>/ with rc2, runs it and diffs
 # its stdout against <TestName>.expected, once plainly and once under valgrind
-# (no byte definitely lost, no invalid access; see LEAKS_ELSEWHERE). Sibling of
+# (no byte definitely lost, no invalid access). Sibling of
 # libs/web/tests/verify.sh -- see that script's header for the fuller rationale.
 #
 # Usage: ./verify.sh [--no-valgrind]
@@ -52,11 +52,6 @@ TESTS=(
     "TestSQLiteTask|control-async|Control.Task: queries on workers, transactions of many tasks, one that is given up"
 )
 
-# Tests whose lost memory may come from another package: Control.Task's `runTask`
-# keeps about 1.3 KB of its own scheduler each time it runs. Only what libsqlite3
-# allocated counts for them.
-LEAKS_ELSEWHERE=" TestSQLiteTask "
-
 echo "=== Check TESTS against the tests/*/ directories ==="
 listed=" "
 for entry in "${TESTS[@]}"; do listed+="${entry%%|*} "; done
@@ -93,13 +88,9 @@ for entry in "${TESTS[@]}"; do
     [[ $VALGRIND -eq 1 ]] || continue
     echo "=== The same under valgrind ==="
     # The pool would hide a leaked or freed cell from valgrind (rc2/tests/verify.sh).
-    kinds=definite
-    [[ "$LEAKS_ELSEWHERE" == *" $t "* ]] && kinds=none
-    (cd "$TMP" && IDRIS2RC2_POOL=0 timeout 900 valgrind --leak-check=full --show-leak-kinds=definite,indirect \
-        --errors-for-leak-kinds=$kinds --error-exitcode=99 --log-file="$TMP/valgrind.log" "$exe" < /dev/null) > "$TMP/actual.out" 2>&1 || rc=$?
+    (cd "$TMP" && IDRIS2RC2_POOL=0 timeout 900 valgrind --fair-sched=yes --leak-check=full --show-leak-kinds=definite,indirect \
+        --errors-for-leak-kinds=definite --error-exitcode=99 --log-file="$TMP/valgrind.log" "$exe" < /dev/null) > "$TMP/actual.out" 2>&1 || rc=$?
     [[ $rc -eq 0 ]] || { tail -50 "$TMP/valgrind.log"; fail "$t (valgrind) -- exited with status $rc (99 = errors or leaks, 124 = timeout)"; }
-    lost="$(grep -A40 "lost in loss record" "$TMP/valgrind.log" || true)"
-    [[ "$lost" != *libsqlite3* ]] || fail "$t (valgrind) -- memory of libsqlite3 was lost"
     diff -u "$TESTS_DIR/$t/$t.expected" "$TMP/actual.out" || fail "$t (valgrind) -- output mismatch (see diff above)"
     echo "PASS  $t (valgrind)"
 done

@@ -25,4 +25,4 @@ rc2向けの協調型タスクです。spawn/both/raceとキャンセルを備�
 
 ## テスト
 
-配置は`libs/rc2base/tests`と同じです。`tests/<TestName>/`に`<TestName>.idr`と`<TestName>.expected`を置き、`tests/verify.sh`の`TESTS`配列に載せます。スクリプトはパッケージを型検査してインストールしたうえで、すべてのテストを`-p control-async -p rc2base [-p <追加>...]`でビルドして実行します。先に`rc2base`をインストールしておく必要があります（`libs/rc2base/tests/verify.sh`が行います）。`TestTaskUring`は`gcc`が`liburing.h`を見つけられないときは`SKIP`の行を出して飛ばします。`TestTaskNoUring`は、`Control.Task.Uring`をimportしても使わないプログラムが、liburingなしでビルドできることを確かめます。`TestNetworkAsync`は、クライアントに`network`パッケージを使います。
+配置は`libs/rc2base/tests`と同じです。`tests/<TestName>/`に`<TestName>.idr`と`<TestName>.expected`を置き、`tests/verify.sh`の`TESTS`配列に載せます。スクリプトはパッケージを型検査してインストールしたうえで、すべてのテストを`-p control-async -p rc2base [-p <追加>...]`でビルドし、そのままとvalgrindの下で2回実行します。valgrindでは失われたメモリが無いことを確かめます(`--no-valgrind`で省けます)。先に`rc2base`をインストールしておく必要があります（`libs/rc2base/tests/verify.sh`が行います）。`TestTaskUring`は`gcc`が`liburing.h`を見つけられないときは`SKIP`の行を出して飛ばします。`TestTaskNoUring`は、`Control.Task.Uring`をimportしても使わないプログラムが、liburingなしでビルドできることを確かめます。`TestNetworkAsync`は、クライアントに`network`パッケージを使います。

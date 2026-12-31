@@ -52,6 +52,7 @@ check title mk = do
   ended <- readIORef flag
   putStrLn (title ++ ": ended " ++ show ended ++ ", calls to turn " ++ (if n <= 10 then "few" else "MANY") ++ ", pollFd still readable: " ++ show still)
   closeScheduler s
+  ignore (epollClose ep)
 
 main : IO ()
 main = do

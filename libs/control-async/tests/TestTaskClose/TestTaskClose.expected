@@ -1,0 +1,24 @@
+runTask: 10 of 10 freed
+runTask, a race: 10 of 10 freed
+runTask, a promise: 10 of 10 freed
+runTask, Empty: 10 of 10 freed
+runTaskVirtual: 10 of 10 freed
+runTaskWith: 10 of 10 freed
+runTaskParallel: 10 of 10 freed
+runTaskFirst: 10 of 10 freed
+closed with a timer: 2 of 2 freed
+closed with a descriptor: 2 of 2 freed
+closed with a source: 2 of 2 freed
+closed with a cleanup: 2 of 2 freed
+closed in a race: 2 of 2 freed
+closed with a slot: 2 of 2 freed
+closed with a slot to release: 2 of 2 freed
+closed with an action posted: 2 of 2 freed
+closed with a job queued: 2 of 2 freed
+handed back 3
+handed back 2
+handed back 1
+closed with steps that make others: 2 of 2 freed
+cancelled after the close: closed
+cancelled after the close: released
+cancelled after the close: 1 of 1 freed
