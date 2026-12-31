@@ -47,6 +47,10 @@ main = do
   dump "word wrap" (box [width (Cells 10)] [text "the quick brown fox"]) 10 4
   dump "hard break of a long word" (text "abcdefghijkl") 5 3
   dump "truncate" (Text plain Truncate "truncated text") 8 1
+  dump "ellipsis" (ellipsized plain "truncated text") 8 1
+  dump "ellipsis: a text that fits is kept" (ellipsized plain "short") 8 1
+  dump "ellipsis after wide characters" (column [] [ ellipsized plain "あいうえお", ellipsized plain "aあいう" ]) 5 2
+  dump "ellipsis on every line of a text" (ellipsized plain "first line\nsecond line") 7 2
   dump "wide characters" (box [border Single] [text "日本語ab"]) 10 3
   dump "wide char cut by the edge" (text "あいう") 5 1
   dump "shrink" (row [] [ box [border Single, width (Cells 8)] [], box [border Single, width (Cells 8)] [] ]) 10 3

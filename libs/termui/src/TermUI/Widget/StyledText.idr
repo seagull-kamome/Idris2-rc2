@@ -161,6 +161,16 @@ wrapLine _ _ _ [] = [[]]
 wrapLine WrapWords first rest cs = wrapWords first rest cs
 wrapLine WrapChars first rest cs = cutAt first rest cs
 wrapLine Truncate first _ cs = [fst (takeFit (max 1 first) cs)]
+wrapLine Ellipsis first _ cs =
+  if widthOf cs <= first then [cs] else
+  let kept = fitIn (first `monus` 1) cs
+  in [kept ++ [('…', maybe plain snd (last' (take (S (length kept)) cs)))]]
+  where
+    fitIn : Len -> List CS -> List CS
+    fitIn _ [] = []
+    fitIn room (c :: rest) =
+      let w = charWidth (fst c)
+      in if w > room then [] else c :: fitIn (room - w) rest
 
 -- Cells split at the `\n`s.
 logicalLines : List CS -> List (List CS)

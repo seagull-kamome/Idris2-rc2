@@ -45,9 +45,12 @@ data Justify = JStart | JCenter | JEnd | JBetween | JAround
 public export
 data Border = NoBorder | Single | Rounded | DoubleLine | Heavy | Ascii
 
-||| How a text that is wider than its box is handled.
+||| How a text that is wider than its box is handled: wrapped at spaces
+||| (`WrapWords`) or at any character (`WrapChars`), or kept to one line per
+||| line, cut at the edge (`Truncate`) or ending in "…" where it is cut
+||| (`Ellipsis`).
 public export
-data Wrap = WrapWords | WrapChars | Truncate
+data Wrap = WrapWords | WrapChars | Truncate | Ellipsis
 
 public export
 record Props where
@@ -225,6 +228,12 @@ justify j p = { pJustify := j } p
 public export
 truncated : Style -> String -> Node msg
 truncated s = Text s Truncate
+
+||| Text kept to one line, ending in "…" when it is wider than its box, so
+||| that the cut shows.
+public export
+ellipsized : Style -> String -> Node msg
+ellipsized s = Text s Ellipsis
 
 ||| Text wrapped at any character, not only at spaces.
 public export

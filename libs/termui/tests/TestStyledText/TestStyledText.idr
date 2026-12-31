@@ -71,10 +71,15 @@ main = do
     [MkPara [spanOf redS "| "] [spanOf redS "| "] WrapWords [spanOf plain "to be or not to be"]]
   showText "characters wrap anywhere" 5 [MkPara [] [] WrapChars [spanOf plain "ab cd efghij"]]
   showText "truncate cuts the line" 5 [MkPara [] [] Truncate [spanOf plain "abcdefghij"]]
+  showText "an ellipsis ends a cut line" 5 [MkPara [] [] Ellipsis [spanOf plain "abcdefghij"]]
+  showText "a line that fits keeps no ellipsis" 5 [MkPara [] [] Ellipsis [spanOf plain "abcde"]]
   showText "empty text" 5 []
   showText "a paragraph per line of a string" 20 (plainText "first\nsecond")
 
   putStrLn "-- layoutLines"
+  -- The ellipsis takes the style of the first character it stands for.
+  let el = layoutLines 4 [MkPara [] [] Ellipsis [spanOf plain "ab", spanOf bold "cdef"]]
+  putStrLn (show (map (map (\s => (s.spanText, hasAttr Bold s.spanStyle))) el))
   let ls = layoutLines 8 [paragraph [spanOf bold "ab ", spanOf bold "cd", spanOf plain " ef gh ij"]]
   putStrLn (show (map (map (\s => (s.spanText, hasAttr Bold s.spanStyle))) ls))
   putStrLn (show (map (map (\s => s.spanText)) (layoutLines 0 (plainText "a b"))))

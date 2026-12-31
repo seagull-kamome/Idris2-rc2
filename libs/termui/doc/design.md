@@ -91,7 +91,8 @@ of items (a tab, a line of text) stay `Nat`, except in the list widgets
   places children on the cross axis. `Stretch` (the default) fills the cross
   axis of children whose size is `Auto`.
 - Text wraps at word boundaries (`WrapWords`), at any character (`WrapChars`)
-  or is cut (`Truncate`). A word longer than the line is broken, and a
+  or is cut (`Truncate`), or is cut with "…" in the last cell when it does not
+  fit (`Ellipsis`; a line that fits is left as it is). A word longer than the line is broken, and a
   trailing newline does not start a further line. Text is clipped to its
   box, and children are clipped to the content box of their parent (inside
   border and padding).
@@ -278,7 +279,8 @@ bold "S", spanOf plain "ave"]`, and `plainLabel s` (`plainLabels` for a list, fo
 logs, game messages, later a Markdown viewer. The model is a list of
 paragraphs; a paragraph has the spans of its text, a prefix for its first line
 and one for the others (a bullet and the blanks under it, a quote bar), and how
-it is wrapped (`WrapWords`, `WrapChars` or `Truncate`, as for `Text`).
+it is wrapped (`WrapWords`, `WrapChars`, `Truncate` or `Ellipsis`, as for `Text`;
+the "…" takes the style of the first character it stands for).
 `styledText w t` wraps the paragraphs to `w` cells and returns a column with
 one row of `Text` nodes per line; `styledLines` gives the lines as a list,
 for a scrolling widget; `layoutLines` gives them as spans, for tests.

@@ -127,11 +127,19 @@ wrapText wrap maxW s =
         hard [] (c :: _) = Cut [c] 1
         hard a b = let n = holdBack (length a) (a ++ take 1 b) in Cut (take n a) n
 
+    -- The line if it fits, else as much as fits with "…" after it.
+    ellipsize : List Char -> List Char
+    ellipsize cs =
+      case takeCells maxW cs of
+        (a, []) => a
+        _ => fst (takeCells (maxW `monus` 1) cs) ++ ['…']
+
     fit : String -> List String
     fit line =
       let cs = unpack line in
       case wrap of
         Truncate => [pack (fst (takeCells maxW cs))]
+        Ellipsis => [pack (ellipsize cs)]
         WrapChars => map pack (chunks (charCut maxW) cs)
         WrapWords => map pack (chunks (wordCut maxW) cs)
 

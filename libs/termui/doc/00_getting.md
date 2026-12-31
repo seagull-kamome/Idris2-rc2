@@ -269,7 +269,8 @@ Rules of thumb:
 - Across the main axis a child is stretched by default. In a column a box fills
   the width of its parent unless you give it a `width` or an `align`.
 - Text wraps at words when it is wider than its box. `truncated style "..."`
-  cuts it instead; `charWrapped` wraps at any character.
+  cuts it instead, `ellipsized` cuts it and ends it in "…" so the cut shows,
+  and `charWrapped` wraps at any character.
 
 ### Overlays
 

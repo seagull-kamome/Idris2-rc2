@@ -70,11 +70,16 @@
 |ij
 -- truncate cuts the line
 |abcde
+-- an ellipsis ends a cut line
+|abcd…
+-- a line that fits keeps no ellipsis
+|abcde
 -- empty text
 -- a paragraph per line of a string
 |first
 |second
 -- layoutLines
+[[("ab", False), ("c\8230", True)]]
 [[("ab cd", True), (" ef", False)], [("gh ij", False)]]
 [["a"], ["b"]]
 -- Doc

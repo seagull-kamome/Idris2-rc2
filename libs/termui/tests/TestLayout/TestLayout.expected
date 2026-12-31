@@ -36,6 +36,16 @@
 |kl
 -- truncate
 |truncate
+-- ellipsis
+|truncat…
+-- ellipsis: a text that fits is kept
+|short
+-- ellipsis after wide characters
+|あい…
+|aあ…
+-- ellipsis on every line of a text
+|first …
+|second…
 -- wide characters
 |┌────────┐
 |│日本語ab│
