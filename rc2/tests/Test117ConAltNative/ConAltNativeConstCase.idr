@@ -38,4 +38,6 @@ run = do
   printLn (map (safeDiv 4611686018427387905) (0 :: xs))
   let js = map (\k => JNum (cast k * 0.5)) [1 .. n]
   printLn (map kind js)
-  printLn (map kindArith (JStr "x" :: js))
+  -- Check the exact halves without depending on how Double is printed.
+  let results = map kindArith (JStr "x" :: js)
+  printLn (results == [Nothing, Just 1.5, Just 3.0, Nothing, Just 6.0, Just 7.5])

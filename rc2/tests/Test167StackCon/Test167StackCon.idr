@@ -21,7 +21,7 @@ twoLets n = glue (MkP (show n) (show (n + 1))) 1 ++ "#"
 data D = MkD Double String
 
 showD : D -> Nat -> String
-showD (MkD d s) Z = s ++ show d
+showD (MkD d s) Z = s ++ show (d == 1.5)
 showD x (S k) = showD x k
 
 withDouble : Nat -> String
