@@ -499,6 +499,10 @@ LEAK_SENSITIVE_TESTS+=" Test230Powers"
 
 LEAK_SENSITIVE_TESTS+=" Test225KnownForces"
 
+# Like Test213FoldrLoop, these exhaust RefC's stack at their full
+# input sizes. Keep the deep runs and check the outputs verified with Chez.
+NO_REFC_DIFF_TESTS+=" Test99DeadArgs Test113DeepRecursion Test178ListDivert Test214BorrowParams"
+
 # rc2 shares the top-level record and forces its Delay once. RefC forces it four times.
 NO_REFC_DIFF_TESTS+=" Test221TakenFields"
 LEAK_SENSITIVE_TESTS+=" Test221TakenFields"

@@ -135,17 +135,17 @@ program's generated C.
 | `Test110Loop/LoopConstClosureParam` | a loop parameter starting as a constant closure | refc valgrind |
 | `Test110Loop/EndlessLoopLet` | a loop with no exit under a `let` still declares its result variable | refc valgrind |
 | `Test110Loop/LeafTail` | direct tail calls to leaf functions; a cycle is not a leaf (`doc/leaf-tail-calls.md`) | refc valgrind |
-| `Test113DeepRecursion/Trmc` | tail recursion modulo constructor, a million deep (`doc/trmc.md`) | refc valgrind |
-| `Test113DeepRecursion/TrmcHoles` | TRMC with holes at different fields and several recursive fields | refc valgrind |
-| `Test113DeepRecursion/TrmcMutual` | TRMC through another function | refc valgrind |
-| `Test113DeepRecursion/TrmcNested` | TRMC with the hole in a cell the tail constructor holds, and with pure calls after the recursive one | refc valgrind |
-| `Test113DeepRecursion/TrmcWrapped` | TRMC through a `Right`, a `Just`, a pair and a type of its own; what a failure skips is not run | refc valgrind |
-| `Test113DeepRecursion/ClosureCtx` | difference lists as chains of cells (`doc/closure-accumulator.md`) | refc valgrind |
-| `Test113DeepRecursion/TeardownDeep` | dropping a million-long structure without recursing per cell | refc valgrind |
+| `Test113DeepRecursion/Trmc` | tail recursion modulo constructor, a million deep (`doc/trmc.md`) | saved valgrind |
+| `Test113DeepRecursion/TrmcHoles` | TRMC with holes at different fields and several recursive fields | saved valgrind |
+| `Test113DeepRecursion/TrmcMutual` | TRMC through another function | saved valgrind |
+| `Test113DeepRecursion/TrmcNested` | TRMC with the hole in a cell the tail constructor holds, and with pure calls after the recursive one | saved valgrind |
+| `Test113DeepRecursion/TrmcWrapped` | TRMC through a `Right`, a `Just`, a pair and a type of its own; what a failure skips is not run | saved valgrind |
+| `Test113DeepRecursion/ClosureCtx` | difference lists as chains of cells (`doc/closure-accumulator.md`) | saved valgrind |
+| `Test113DeepRecursion/TeardownDeep` | dropping a million-long structure without recursing per cell | saved valgrind |
 | `Test230Powers` | One walk for `allFins` and user definitions, repeated effects and the first failing step (`doc/powers.md`) | refc valgrind check.sh |
 | `Test213FoldrLoop` | `for_`, `traverse_` and `sequence_` in `IO` over 300,000 elements, a `List` and a `Vect`, direct and in a `HasIO` function; the order and number of effects; `Maybe`, `Either`, `List`, `State` and `StateT` unchanged (`doc/foldr-loop.md`); `check.sh` asserts the loops, none under `nofoldrloop`, and an `exitWith` in the middle | saved valgrind check.sh |
 | `Test189JoinPoints` | tail subtrees written twice become jumps to one join point, in a loop and outside one, with a native parameter (`doc/join-points.md`); two join points at one place whose bodies come from copies of one `let` bind different locals; `check.sh` asserts all of it in the dump | refc valgrind check.sh |
-| `Test214BorrowParams` | workers that only read their arguments take them borrowed (`doc/borrow-params.md`): a structural `==`, a loop, two that call each other, arguments that are shared, dying, passed twice, built in the frame or boxed literals; `check.sh` asserts the twins, that their bodies have no refcount operation, and the same output under `noborrowparams` | refc valgrind check.sh |
+| `Test214BorrowParams` | workers that only read their arguments take them borrowed (`doc/borrow-params.md`): a structural `==`, a loop, two that call each other, arguments that are shared, dying, passed twice, built in the frame or boxed literals; `check.sh` asserts the twins, that their bodies have no refcount operation, and the same output under `noborrowparams` | saved valgrind check.sh |
 | `Test194LoopParamAlias` | a loop slot that later receives the world preserves the incoming list and its IORef writes | refc valgrind |
 | `Test195DependentWorld` | a closure takes a string on one branch and the FFI world on the other | refc valgrind |
 | `Test196GetLineOwnership` | `getLine` redirected to rc2's own `idris2rc2_getStrFixed`: no leaked buffer, lines end at the first newline or CR, a NUL inside a line is kept, end of input gives "" (`doc/fastpack-fix.md`) | saved valgrind |
@@ -189,7 +189,8 @@ program's generated C.
 | `Test106TransitiveSpec/MultiApplySpec` | closure specialization of callees applying the closure 2-3 times; over the size threshold or with a capturing closure stays generic | refc valgrind check.sh |
 | `Test106TransitiveSpec/LazyFuncSpec` | closure specialization of `maybe`/`either`, whose function arguments are `Lazy` and reach the body through a `force` | refc valgrind check.sh |
 | `Test106TransitiveSpec/DelaySpec` | a `delay` that captures a constant closure (a stream tail, Prelude's `[n ..]`) is redirected to a clone that holds only the other fields; a capturing closure stays generic | refc valgrind check.sh |
-| `Test99DeadArgs` | unused `where` arguments removed (`doc/dead-args.md`) | refc valgrind |
+| `Test178ListDivert` | list operations at depth 100,000 with and without `listdivert` | saved check.sh |
+| `Test99DeadArgs` | unused `where` arguments removed (`doc/dead-args.md`) | saved valgrind |
 | `Test22BranchSinking` | a let moved into the one branch that reads it (`doc/branch-sinking.md`) | refc valgrind C |
 | `Test217LateCells` | Allocate a pair, closure or delay only on paths that use it. Check field evaluation order and compare the dump with `nosink`. | refc valgrind check.sh |
 | `Test226SinkCalls` | a call whose result one branch reads moves into it when the callee can do nothing but return it, and stays in front when it is an action, may trap or applies an unknown function (`doc/branch-sinking.md`, "Calls"); `check.sh` asserts the place of every call | refc valgrind check.sh |
