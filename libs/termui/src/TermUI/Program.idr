@@ -59,6 +59,7 @@ data Sub msg
   | OnResize (Len -> Len -> msg)
   | Every String Nat msg               -- a key naming the timer, the period in ms, the message
   | OnTerminate msg                    -- SIGINT, SIGTERM or SIGHUP; without it they quit
+  | MinSize Len Len (Len -> Len -> Node msg)  -- below these columns and rows the view gives way to this, built from the size there is
 
 export covering
 mapCmd : (a -> b) -> Cmd a -> Cmd b
@@ -82,6 +83,27 @@ mapSub _ MouseFocus = MouseFocus
 mapSub f (OnResize g) = OnResize (\c, r => f (g c r))
 mapSub f (Every k ms m) = Every k ms (f m)
 mapSub f (OnTerminate m) = OnTerminate (f m)
+mapSub f (MinSize w h n) = MinSize w h (\c, r => mapNode f (n c r))
+
+||| A notice for `MinSize w h`: the terminal is `cols` x `rows` and needs to
+||| be at least `w` x `h`. A program in another language words its own.
+export
+sizeNotice : (w, h : Len) -> (cols, rows : Len) -> Node msg
+sizeNotice w h cols rows =
+  text ("The terminal is too small (" ++ show cols ++ " x " ++ show rows
+        ++ "). Please make it at least " ++ show w ++ " x " ++ show h ++ ".")
+
+||| The view, or the notice of the first `MinSize` that the size does not meet.
+export
+viewAt : (cols, rows : Len) -> List (Sub msg) -> Lazy (Node msg) -> Node msg
+viewAt cols rows subs v =
+  case mapMaybe tooSmall subs of
+    (n :: _) => n
+    [] => v
+  where
+    tooSmall : Sub msg -> Maybe (Node msg)
+    tooSmall (MinSize w h n) = if cols < w || rows < h then Just (n cols rows) else Nothing
+    tooSmall _ = Nothing
 
 ||| Put the timers of a component's subscriptions under a name of their own:
 ||| two components may then use the same `Every` key. Apply it to the whole
@@ -263,7 +285,9 @@ currentView env = do
   model <- readIORef env.modelRef
   focus0 <- readIORef env.focus
   fkey <- readIORef env.focusKey
-  let view = env.prog.view model
+  (cols, rows) <- readIORef env.size
+  -- the view is not built while a notice of `MinSize` takes its place
+  let view = viewAt cols rows (env.prog.subs model) (env.prog.view model)
       first@(_, _, keys0) = resolve focus0 view
       count = length keys0
       byKey = fkey >>= \k => indexOf (Just k) keys0 0

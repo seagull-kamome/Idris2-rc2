@@ -1,0 +1,4 @@
+sizes=[(20, 4), (30, 6)] keys="k"
+the notice at 20 x 4: True
+the view after the resize, with the key typed behind the notice: True
+23x5 n, 24x4 n, 24x5 v, no MinSize v

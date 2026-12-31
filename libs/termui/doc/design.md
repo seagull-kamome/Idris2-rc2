@@ -525,7 +525,11 @@ the terminal restored.
   its keys cannot meet those of another component; within a scope a key names one
   timer, and the runtime keeps every key it has seen, so the keys should come from a
   bounded set),
-  `OnTerminate` (without it SIGINT/SIGTERM/SIGHUP and end of input quit).
+  `OnTerminate` (without it SIGINT/SIGTERM/SIGHUP and end of input quit),
+  `MinSize w h notice` (while the screen is narrower than `w` or lower than `h`,
+  the runtime draws `notice cols rows` in place of the view and does not build the
+  view; keys and the mouse still reach the subscriptions, so Ctrl-C still quits;
+  `sizeNotice w h` is a notice in English, and `viewAt` is the choice itself).
 - Messages are handled in the order they were sent, one `update` at a time. The
   messages an event or the `init` command send (`Batch [Emit B, Emit C]`, or
   several subscriptions answering one key) are queued first, and what handling

@@ -404,6 +404,7 @@ main = do
 | `OnResize f` | 画面の大きさ。開始時に1回と、変わるたびに |
 | `Every key ms msg` | `ms`ミリ秒ごとに`msg`を送る。`key`はタイマーの名前 |
 | `OnTerminate msg` | SIGINT、SIGTERM、SIGHUPをメッセージとして受ける。なければプログラムは終了する |
+| `MinSize w h notice` | 画面が`w` x `h`より小さい間、画面の代わりに`notice cols rows`を描く（英語の案内は`sizeNotice w h`） |
 
 `subs`は、更新のたびにもう一度評価されます。`Every`がリストに現れるとタイマーが動き出し、リストから消えると止まります。
 

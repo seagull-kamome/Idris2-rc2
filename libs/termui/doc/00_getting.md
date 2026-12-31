@@ -486,6 +486,7 @@ result back as a message; see `libs/control-async/doc/task.md`.
 | `OnResize f` | the screen size, once at the start and after each change |
 | `Every key ms msg` | send `msg` every `ms` milliseconds; `key` names the timer |
 | `OnTerminate msg` | SIGINT, SIGTERM and SIGHUP arrive as a message; without it they quit the program |
+| `MinSize w h notice` | while the screen is smaller than `w` x `h`, `notice cols rows` is drawn in place of the view (`sizeNotice w h` words one in English) |
 
 `subs` is evaluated again after every update. A timer starts when its `Every`
 appears in the list and stops when it leaves.

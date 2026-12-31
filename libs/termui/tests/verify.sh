@@ -47,10 +47,11 @@ TESTS=(
     "TestWrapRules|rc2base contrib|Japanese line breaking rules, and the rows the editor needs for wrapped lines"
     "TestDiffReplay|rc2base contrib|frame diffs replayed in a small terminal, with scrolled rows"
     "TestPanes|rc2base contrib|function-key guide, tab strip and splitter"
+    "TestMinSize|rc2base contrib|MinSize: a notice in place of the view while the terminal is too small"
 )
 
 # Tests built with IDRIS2_CFLAGS=-D_GNU_SOURCE (posix_openpt is hidden otherwise).
-NEEDS_GNU_SOURCE=" TestRuntime TestProgram TestApp TestFocusKey TestSuspend "
+NEEDS_GNU_SOURCE=" TestRuntime TestProgram TestApp TestFocusKey TestSuspend TestMinSize "
 
 echo "=== Check TESTS against the tests/*/ directories ==="
 listed=()
