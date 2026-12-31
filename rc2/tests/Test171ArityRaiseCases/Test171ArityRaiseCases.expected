@@ -5,3 +5,6 @@ cancel handed back: True
 registered: True True
 withdrawn: True True
 Right 6
+after registering: ["registered 3"]
+after withdrawing twice: ["registered 3", "withdrawn 3", "withdrawn 3"]
+never withdrawn: ["registered 3", "withdrawn 3", "withdrawn 3", "next", "registered 9", "refused", "failed"]

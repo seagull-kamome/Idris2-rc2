@@ -106,6 +106,26 @@ foldOf known fuel f args =
                        in foldOf known k g (map (\a => maybe a (\i => fromMaybe a (lookup i given)) (idOf a)) as)
                    _ => Nothing
 
+||| A fold step takes the element and the accumulator. Its prefix may call
+||| a function on the element to build an action (`f x` in `traverse_`).
+||| Keep the existing guard on the last parameter, here the accumulator.
+usesAccumulator : List (LocalId, Rep) -> RCExp -> RCExp -> Bool
+usesAccumulator [] _ _ = True
+usesAccumulator args@(_ :: _) _ value = used value
+  where
+    w : LocalId
+    w = fst (last args)
+
+    direct : RCExp -> Bool
+    direct (RApp _ _ f args) = f == RCLoc w || elem (RCLoc w) (forget args)
+    direct (RAppName _ _ _ args) = elem (RCLoc w) args
+    direct (RExtPrim _ _ _ args _) = elem (RCLoc w) args
+    direct (RV _ v) = v == RCLoc w
+    direct _ = False
+
+    used : RCExp -> Bool
+    used e = direct e || any used (children e)
+
 ||| Every fold over a list with a known step whose two arguments leave a closure
 ||| to apply, as a closure over the loop made for it. With the names of the loops.
 |||
@@ -115,7 +135,7 @@ export
 applyFoldrLoop : {auto v : Ref VarId Int} -> (unspecialised : List (Name, RCDef)) -> List (Name, RCDef) -> Core (SortedSet Name, List (Name, RCDef))
 applyFoldrLoop unspecialised defs = do
     t <- newRef LoopTable (MkLoops empty [])
-    let plan = raisePlan defs
+    let plan = closurePlan usesAccumulator defs
         worldUsers : SortedSet Name := fromList (mapMaybe (\(n, d) => if contains n plan && usesWorld d then Just n else Nothing) defs)
         known = MkKnown (difference plan worldUsers)
                         (fromList (mapMaybe forward defs ++ mapMaybe forward unspecialised))

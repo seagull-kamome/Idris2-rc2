@@ -91,36 +91,31 @@ cancel` is lifted to `(env, done, w)`; the case tree shows it as
 its closure tail is the *result* `pure cancel`, not a world lambda, and the call
 `done 1` with `w` would run only when somebody applies that result, if ever.
 
-The IR has no types, and no name tells the two closures apart (`{eta:N}`
-names the world lambda of `sumPos` above as well as a result), so the RCExp run
-(`ArityRaise.raisePlan`) refuses a function whose **last parameter** (where the
-world sits) is, in the prefix (the values of the `let`s in front of a tail),
-handed to an application, a named call or an external primitive, or copied to
-another local (`worldInPrefix`). A function that returns an action waiting for
-the world leaves its last parameter alone there. Not looked at, because
-functions that are rightly raised do it all the time: a `case` on it, a
-constructor or an operation that takes it, and a partial application that
-captures it. The last is a known gap: a world captured in a closure that the
-prefix then applies is not seen. A guard that also refused partial applications
-cost up to half of the raised sites (`TestWidget` 12 to 6, `TestWebAPIPure` 10 to 3).
-The case-tree run (`ArityRaiseCExp`, before lifting) needs the same guard. A
-lambda in tail position is not always the world's: in `\env, done, w1 => ...;
-\w2 => cancel` the first lambda takes the world and the second is the result
-(`MkCancel (writeIORef r Nothing)` is such a lambda), and raising the function
-again ran the cancel action at once. `ArityRaiseCExp.actsIn` is an equivalent
-check on the named case trees (it also looks at scrutinees), and it applies to
-the last parameter of the case tree's function, which is only sometimes the
-world; where it is not, a prefix that hands that parameter to a call or copies
-it keeps the function from being raised, which costs an optimization but not
-correctness (`TestTask`: 22 functions raised by the case-tree run before
-`actsIn`, 21 with it; `Test92`, `Test93`: unchanged). Not looked at, as above: a world captured by a lambda in
-the prefix, and the arguments of a tail call. `Test171ArityRaiseCases/ArityRaiseCancelWorld`
-is the regression test.
+The IR has no types. The name `{eta:N}` can refer to the world lambda of
+`sumPos` or to a returned action. The world is often the last parameter, but
+it can also be a field of one, as in `settle p (Good v w) = ... w ...`, or
+an erased value after inlining.
 
-`rc2/tests/Test171ArityRaiseCases/ArityRaiseWorldParam` is the regression test (a cut-down
-`Control.Task`): the callback called in the lambda, through a named function,
-and through a local action. Without the guard all three leave the result
-at 0. `libs/control-async/tests/TestTask` hits the same thing through the library.
+Both passes check the `let` values on the way to a closure. Before lifting,
+the check also covers case scrutinees. `Opts/Acting.idr` follows calls back
+from functions that can have effects. These include external primitives,
+foreign functions returning `IORes`, applications of unknown closures and
+calls to definitions missing from the current module. The bodies of delayed
+expressions and lambdas do not run when their closures are built.
+
+After lowering, a call or application needs an argument that could be the
+world. Native values and locals used as numbers or compared with constants
+are excluded. Erased arguments still count. `FoldrLoop` shares the closure
+analysis and checks its step's accumulator separately (`foldr-loop.md`).
+
+The regression tests are in `rc2/tests/Test171ArityRaiseCases`:
+`ArityRaiseWorldParam` (a cut-down `Control.Task`: the callback called in the
+lambda, through a named function, and through a local action),
+`ArityRaiseCancelWorld` (a lambda in tail position that is the result) and
+`ArityRaiseResultWorld` (the token is a field of the last parameter).
+`libs/control-async/tests/TestTask` hits the first through the library.
+
+The following measurements predate the change to `Acting`.
 
 Raised functions / raised call sites of the RCExp run, before its guard
 (`worldInPrefix`) and with it, the case-tree run's `actsIn` not yet there (`TestWidget`

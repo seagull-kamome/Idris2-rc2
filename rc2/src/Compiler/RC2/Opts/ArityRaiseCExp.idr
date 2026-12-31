@@ -10,6 +10,7 @@
 module Compiler.RC2.Opts.ArityRaiseCExp
 
 import Compiler.RC2.Emit.Util
+import Compiler.RC2.Opts.Acting
 import Compiler.RC2.Util
 
 import Core.CompileExpr
@@ -28,52 +29,24 @@ import Data.Vect
 
 data Tail = TLam | TCrash | TCall Name Nat | TOther
 
-isLocal : Name -> NamedCExp -> Bool
-isLocal w (NmLocal _ x) = x == w
-isLocal _ _ = False
-
-||| `w` (the last parameter of a function) is used inside `e`, a `let` value or
-||| a scrutinee in front of a tail, in a way that can act on the world: handed
-||| to an application or an external primitive, applied, or copied by a `let`.
-||| A function whose prefix does that has already taken the world, so the
-||| lambda it ends in is its *result*, not the world lambda split off
-||| (`rc2/doc/world-arity-raising.md`, "Soundness"; the same check as
-||| `ArityRaise.worldInPrefix`). A `case` on it, a constructor or an operation
-||| that takes it do not count.
-actsIn : Name -> NamedCExp -> Bool
-actsIn w e = direct e || any (actsIn w) (subs e)
-  where
-    direct : NamedCExp -> Bool
-    direct (NmLet _ _ v _) = isLocal w v
-    direct (NmApp _ f args) = isLocal w f || any (isLocal w) args
-    direct (NmExtPrim _ _ args) = any (isLocal w) args
-    direct _ = False
-
-    subs : NamedCExp -> List NamedCExp
-    subs (NmLet _ _ v b) = [v, b]
-    subs (NmApp _ f args) = f :: args
-    subs (NmCon _ _ _ _ args) = args
-    subs (NmOp _ _ args) = toList args
-    subs (NmExtPrim _ _ args) = args
-    subs (NmForce _ _ t) = [t]
-    subs (NmDelay _ _ t) = [t]
-    subs (NmConCase _ sc alts def) =
-        sc :: (map (\(MkNConAlt _ _ _ _ b) => b) alts ++ toList def)
-    subs (NmConstCase _ sc alts def) =
-        sc :: (map (\(MkNConstAlt _ b) => b) alts ++ toList def)
-    subs _ = []
-
-||| Every tail of a body, and whether `w` acts in a `let` value or a scrutinee
-||| on the path to it.
-tails : Name -> NamedCExp -> List (Tail, Bool)
+||| Every tail of a body, and whether a `let` value or a scrutinee on the path to
+||| it may have an effect (`acting`). A function whose prefix does has already
+||| taken the world, so the lambda it ends in is its *result*, not the world
+||| lambda split off (`rc2/doc/world-arity-raising.md`, "Soundness"; the same
+||| check as in `ArityRaise`).
+tails : (acting : NamedCExp -> Bool) -> NamedCExp -> List (Tail, Bool)
 tails _ (NmLam _ _ _) = [(TLam, False)]
-tails w (NmLet _ _ v b) = map (\(t, used) => (t, used || isLocal w v || actsIn w v)) (tails w b)
-tails w (NmConCase _ sc alts def) =
-    map (\(t, used) => (t, used || actsIn w sc))
-        (foldr (\(MkNConAlt _ _ _ _ b), acc => tails w b ++ acc) (maybe [] (tails w) def) alts)
-tails w (NmConstCase _ sc alts def) =
-    map (\(t, used) => (t, used || actsIn w sc))
-        (foldr (\(MkNConstAlt _ b), acc => tails w b ++ acc) (maybe [] (tails w) def) alts)
+tails acting (NmLet _ _ v b) =
+    let here = acting v
+    in map (\(t, acted) => (t, acted || here)) (tails acting b)
+tails acting (NmConCase _ sc alts def) =
+    let here = acting sc
+    in map (\(t, acted) => (t, acted || here))
+           (foldr (\(MkNConAlt _ _ _ _ b), acc => tails acting b ++ acc) (maybe [] (tails acting) def) alts)
+tails acting (NmConstCase _ sc alts def) =
+    let here = acting sc
+    in map (\(t, acted) => (t, acted || here))
+           (foldr (\(MkNConstAlt _ b), acc => tails acting b ++ acc) (maybe [] (tails acting) def) alts)
 tails _ (NmCrash _ _) = [(TCrash, False)]
 tails _ (NmApp _ (NmRef _ g) args) = [(TCall g (length args), False)]
 tails _ _ = [(TOther, False)]
@@ -85,7 +58,8 @@ tails _ _ = [(TOther, False)]
 raisePlan : List (Name, NamedDef) -> SortedSet Name
 raisePlan defs =
     let arity : SortedMap Name Nat := fromList (mapMaybe arityOf defs)
-        tbl : SortedMap Name (List Tail) := fromList (mapMaybe (tailsOf arity) defs)
+        quiet = quietNamed defs
+        tbl : SortedMap Name (List Tail) := fromList (mapMaybe (tailsOf quiet arity) defs)
     in raiseFixpoint calleeOf isLam tbl
   where
     arityOf : (Name, NamedDef) -> Maybe (Name, Nat)
@@ -98,11 +72,11 @@ raisePlan defs =
     ok arity (TCall g k) = lookup g arity == Just k
     ok _ TOther = False
 
-    tailsOf : SortedMap Name Nat -> (Name, NamedDef) -> Maybe (Name, List Tail)
-    tailsOf arity (n, MkNmFun args@(_ :: _) b) =
-        let ts = tails (last args) b
-        in if all (\(t, used) => not used && ok arity t) ts then Just (n, map fst ts) else Nothing
-    tailsOf _ _ = Nothing
+    tailsOf : SortedSet Name -> SortedMap Name Nat -> (Name, NamedDef) -> Maybe (Name, List Tail)
+    tailsOf quiet arity (n, MkNmFun (_ :: _) b) =
+        let ts = tails (mayActNamed quiet) b
+        in if all (\(t, acted) => not acted && ok arity t) ts then Just (n, map fst ts) else Nothing
+    tailsOf _ _ _ = Nothing
 
     isLam : Tail -> Bool
     isLam TLam = True

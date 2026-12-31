@@ -178,6 +178,7 @@ program's generated C.
 | `Test171ArityRaiseCases/ArityRaiseWorldParam` | a function that already takes the world and returns an IO action is not raised | refc |
 | `Test171ArityRaiseCases/ArityRaiseCancelWorld` | an `Async`-style starter hands its cancel action back without running it | refc |
 | `Test171ArityRaiseCases/ArityRaiseUnplannedTail` | a tail callee is called raised only when the callee is raised itself | refc |
+| `Test171ArityRaiseCases/ArityRaiseResultWorld` | registration runs once even if the returned action runs twice or is discarded | refc |
 | `Test93ApplyFold` | a closure built and applied at once folds to a call | refc valgrind check.sh |
 
 ## Optimization passes

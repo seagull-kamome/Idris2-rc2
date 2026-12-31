@@ -11,6 +11,7 @@
 module Compiler.RC2.Opts.ArityRaise
 
 import Compiler.RC2.Emit.Util
+import Compiler.RC2.Opts.Acting
 import Compiler.RC2.Opts.FunDedup
 import Compiler.RC2.RCExp
 import Compiler.RC2.Util
@@ -26,54 +27,34 @@ import Data.SortedSet
 ||| How one tail of a body ends, as far as raising goes.
 data ClosureTail = TPartial Name (List RCLocal) | TCall Name | TCrash | TOther
 
-||| The local `w` (the last parameter of a function) is used by `value`, the
-||| value of a `let` in front of a tail, in a way that can act on the world:
-||| handed to an application, a named call or an external primitive, or copied
-||| to another local. A function whose prefix does that has already taken the
-||| world as a parameter and acts on it, so the closure it ends in is its
-||| *result*, not the world lambda split off; raising it would move that action
-||| into the closure (`rc2/doc/world-arity-raising.md`, "Soundness"). The IR has
-||| no types to say so: a function that returns an action waiting for the
-||| world does not act on its last parameter in the prefix. Left alone,
-||| because functions that are rightly raised do it all the time: a `case` on
-||| it, a constructor, an arithmetic operation, a partial application that takes
-||| it (so a world held in a closure that the prefix then applies is not seen).
-worldInPrefix : LocalId -> RCExp -> Bool
-worldInPrefix w e = direct e || any (worldInPrefix w) (children e)
-  where
-    direct : RCExp -> Bool
-    direct (RApp _ _ f args) = f == RCLoc w || elem (RCLoc w) (forget args)
-    direct (RAppName _ _ _ args) = elem (RCLoc w) args
-    direct (RExtPrim _ _ _ args _) = elem (RCLoc w) args
-    direct (RV _ v) = v == RCLoc w
-    direct _ = False
+||| Every tail of a pre-RC body, through `let` bodies and every branch, and
+||| whether a `let` value on the path to that tail may have an effect (`acting`).
+||| A function whose prefix does has already taken the world and acts on it, so
+||| the closure it ends in is its *result*, not the world lambda split off:
+||| raising it would move that action into the closure
+||| (`rc2/doc/world-arity-raising.md`, "Soundness").
+closureTails : (acting : RCExp -> Bool) -> RCExp -> List (ClosureTail, Bool)
+closureTails acting (RLet _ _ _ value body) =
+    let here = acting value
+    in map (\(t, acted) => (t, acted || here)) (closureTails acting body)
+closureTails acting (RCmpCase _ _ _ _ t f) = closureTails acting t ++ closureTails acting f
+closureTails acting (RConCase _ _ alts mDef) =
+    foldr (\(MkRConAlt _ _ _ _ b), acc => closureTails acting b ++ acc) (maybe [] (closureTails acting) mDef) alts
+closureTails acting (RConstCase _ _ alts mDef) =
+    foldr (\(MkRConstAlt _ b), acc => closureTails acting b ++ acc) (maybe [] (closureTails acting) mDef) alts
+closureTails _ (RUnderApp _ g 1 xs) = [(TPartial g xs, False)]
+closureTails _ (RV _ (RCConstPartial g 1 caps)) = [(TPartial g caps, False)]
+closureTails _ (RAppName _ Nothing h _) = [(TCall h, False)]
+closureTails _ (RCrash _ _) = [(TCrash, False)]
+closureTails _ _ = [(TOther, False)]
 
-||| Every tail of a pre-RC body, through `let` bodies and every branch,
-||| and whether the last parameter (`w`) is used by a `let` value on the path
-||| to that tail (`worldInPrefix`).
-closureTailsWithPrefixCheck : LocalId -> RCExp -> List (ClosureTail, Bool)
-closureTailsWithPrefixCheck w (RLet _ _ _ value body) =
-    let worldInValue = worldInPrefix w value
-        tails = closureTailsWithPrefixCheck w body
-    in map (\(t, inPrefix) => (t, inPrefix || worldInValue)) tails
-closureTailsWithPrefixCheck w (RCmpCase _ _ _ _ t f) = closureTailsWithPrefixCheck w t ++ closureTailsWithPrefixCheck w f
-closureTailsWithPrefixCheck w (RConCase _ _ alts mDef) =
-    foldr (\(MkRConAlt _ _ _ _ b), acc => closureTailsWithPrefixCheck w b ++ acc) (maybe [] (closureTailsWithPrefixCheck w) mDef) alts
-closureTailsWithPrefixCheck w (RConstCase _ _ alts mDef) =
-    foldr (\(MkRConstAlt _ b), acc => closureTailsWithPrefixCheck w b ++ acc) (maybe [] (closureTailsWithPrefixCheck w) mDef) alts
-closureTailsWithPrefixCheck _ (RUnderApp _ g 1 xs) = [(TPartial g xs, False)]
-closureTailsWithPrefixCheck _ (RV _ (RCConstPartial g 1 caps)) = [(TPartial g caps, False)]
-closureTailsWithPrefixCheck _ (RAppName _ Nothing h _) = [(TCall h, False)]
-closureTailsWithPrefixCheck _ (RCrash _ _) = [(TCrash, False)]
-closureTailsWithPrefixCheck _ _ = [(TOther, False)]
-
-||| The functions to raise: every tail a closure missing exactly one
-||| argument of a function taking exactly that many, a crash, or a tail
+||| Each tail is a closure missing one argument of a function of the
+||| matching arity, a crash, or a tail
 ||| call to another such function (a greatest fixpoint), reaching at
 ||| least one closure. A CAF (no arguments) is left alone.
 export
-raisePlan : List (Name, RCDef) -> SortedSet Name
-raisePlan defs =
+closurePlan : (check : List (LocalId, Rep) -> RCExp -> RCExp -> Bool) -> List (Name, RCDef) -> SortedSet Name
+closurePlan check defs =
     let arities : SortedMap Name Nat := fromList (mapMaybe arityOf defs)
         tbl : SortedMap Name (List ClosureTail) := fromList (mapMaybe (tailsOf arities) defs)
     in raiseFixpoint calleeOf isPartial tbl
@@ -84,13 +65,10 @@ raisePlan defs =
 
     ||| `Nothing` for a CAF or for a function with a tail that can never
     ||| be raised; a closure of a function of another arity counts as one.
-    ||| Also `Nothing` if the last parameter (the world) is mentioned in
-    ||| any let value on the path to a tail: raising would move effects
-    ||| from the prefix into the closure body.
+    ||| The caller decides which prefixes must stay in place.
     tailsOf : SortedMap Name Nat -> (Name, RCDef) -> Maybe (Name, List ClosureTail)
     tailsOf ar (n, MkRCFun args@(_ :: _) _ False body) =
-        let w = fst (last args)
-            tails = closureTailsWithPrefixCheck w body
+        let tails = closureTails (check args body) body
         in if all (\(t, used) => not used && ok ar t) tails
            then Just (n, map fst tails) else Nothing
       where
@@ -107,6 +85,11 @@ raisePlan defs =
     calleeOf : ClosureTail -> Maybe Name
     calleeOf (TCall h) = Just h
     calleeOf _ = Nothing
+
+||| Only raise a closure when its prefix can move with it.
+export
+raisePlan : List (Name, RCDef) -> SortedSet Name
+raisePlan defs = closurePlan (mayAct (quietFunctions defs)) defs
 
 ||| `f`'s body is exactly `partial g missing= 1 [its parameters]`: its
 ||| callers can call `g` directly, no raised version needed.

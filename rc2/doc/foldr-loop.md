@@ -50,12 +50,14 @@ removes the `let y = loop .. in y` around that call, which `Loop` would not see 
 
 A known closure (`partial c missing= m caps`, constant or bound in the same body) with
 `m >= 3`: two arguments cannot do anything yet; or `m = 2` where `c` is in
-`ArityRaise.raisePlan`: every tail a closure. Such a step may compute something first
-(`f x` in the `*>` step). That now runs when the action does, once per run of it, and not when
-the action is built. This is what `ArityRaise` does to the same functions anyway
-(`world-arity-raising.md`), and an action built once and run 20 times takes the same time with
-and without this pass. A step that names the world itself is left alone: that is an effect, and
-it must not move.
+`ArityRaise.closurePlan`. Each returning path must produce a closure. The last
+argument of a step is the accumulator. Keep the guard against using it in a
+`let` value before the closure, and exclude steps that name the world.
+
+The step may still call `f x` in `(*>) . f` to build an action. This work runs once
+per execution of the action. Applying the general arity-raising check here would
+reject the call of an unknown `f` on a boxed element. `Test213FoldrLoop` would
+then build a chain of actions and exhaust the stack.
 
 `Maybe`, `Either` and `List` have steps that return a constructor, so they are not touched.
 
