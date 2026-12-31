@@ -796,8 +796,8 @@ freed twice. The strict mode did not cover those two (`Test188DependentEveryPath
 
 **The rule now.** What a local may be held as is decided by, in order:
 
-1. its declared type, where that shows the representation (the strict mode's table, built for every
-   whole-program compile): only what it shows;
+1. its declared type, where that shows the representation (the strict mode's table, built for the
+   program or for the module being compiled): only what it shows;
 2. otherwise (a stuck application, a type variable, a lifted lambda's argument, a copy rc2 made, a
    constructor field whose type shows nothing): a read at that type **on every path through the local's
    scope that returns** (`NativeUse.mustReadsFor`, `Types.onEveryPath`). A path that crashes constrains
@@ -826,6 +826,11 @@ and takes 11% longer, as under `strictnative`; `BenchListFuse` differs and runs 
 What would win that back without the old rule is producer evidence for a closed function's parameters
 (every call site passes a literal, a native local, or a parameter shown or found native: the shape of
 `NullParams.forwardStates`), added to the table before `Loop` asks it. Not built.
+
+With `--inc rc2` each module builds its table after world arity raising, before lowering.
+In `Test188DependentEveryPath/Provider.idr` the `Flag` branch scrutinises a bit, but the
+`Text` branch returns a string. The worker can take the key as `Bits8`. Its second
+argument must stay boxed. Rebuild existing objects to get the check.
 
 `--directive loosenative` builds without the table and the every-path rule for parameters (the reference
 counting rules are not switched): for measuring only. Under `strictnative` it does nothing.

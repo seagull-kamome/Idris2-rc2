@@ -839,6 +839,18 @@ writeDump path contents = do
         | Left err => throw (FileErr path err)
     pure ()
 
+||| Use the same evidence for native parameters in both pipelines.
+||| Only the whole-program driver has an output path for `dumpstrict`.
+nativeTable : {auto c : Ref Ctxt Defs} -> List String -> Maybe String -> List (Name, FC, NamedDef) ->
+              Core (Maybe (Bool, Declarations))
+nativeTable directives dumpPath defs = do
+    let strictOn = optInOn StrictNative directives
+    let loose = elem "loosenative" directives && not strictOn
+    if loose && isNothing dumpPath then pure Nothing else do
+        table <- logTime 2 "rc2: Declared types" (declarations defs)
+        maybe (pure ()) (\path => writeDump path (dumpDeclared table defs)) dumpPath
+        pure (if loose then Nothing else Just (strictOn, table))
+
 ||| Whole-program compilation -- generates C for every reachable
 ||| definition in the program (found from `tm`, the real `main`
 ||| `ClosedTerm`) and links it into a single executable in one shot.
@@ -931,17 +943,8 @@ compileExprWhole c s _ outputDir tm outfile =
      -- `getFullName`-resolved `n'`) is reused here rather than
      -- re-deriving it a second time from `exported cdata` directly.
      let roots = MN "__mainExpression" 0 :: map (\(n, _, _, _) => n) exportedSigs
-     let dumpStrict = "dumpstrict" `elem` directiveList
-     -- The declared types (rc2/doc/native-type-inference.md): what they show is all that is native across a
-     -- boundary under `strictnative`; by default what they do not show needs a read on every path.
-     -- `loosenative` builds no table, and a parameter takes any read again; `strictnative` wins over it.
-     let strictOn : Bool = optInOn StrictNative directiveList
-     let loose : Bool = elem "loosenative" directiveList && not strictOn
-     declared <- the (Core (Maybe Declarations)) $
-                   if loose && not dumpStrict then pure Nothing else Just <$> logTime 2 "rc2: Declared types" (declarations namedR)
-     -- `dumpstrict`: the table `strictnative` works from (rc2/doc/directives.md)
-     when dumpStrict $ maybe (pure ()) (\d => writeDump (outputDir </> outfile ++ ".strict") (dumpDeclared d namedR)) declared
-     let table : Maybe (Bool, Declarations) = if loose then Nothing else map (\d => (strictOn, d)) declared
+     let dumpPath = if "dumpstrict" `elem` directiveList then Just (outputDir </> outfile ++ ".strict") else Nothing
+     table <- nativeTable directiveList dumpPath namedR
      (defs, liftInfos) <- lowerProgram disabledStages False roots table mainR namedR
 
      -- `dumprcexpr`: dump the final RCExp to a `.rcexpr` file -- see
@@ -1195,7 +1198,8 @@ incCompile c s sourceFile = recordFailure $ do
                               then pure (Nothing, namedInl)
                               else logTime 2 "rc2: Dead arguments" $ applyDeadArgs roots Nothing namedInl
          (_, namedIn) <- raiseNamed disabledStages Nothing namedDead
-         (defs, _) <- lowerProgram disabledStages True roots Nothing Nothing namedIn
+         table <- nativeTable directiveList Nothing namedIn
+         (defs, _) <- lowerProgram disabledStages True roots table Nothing namedIn
          let ownMain = NS (currentNS coreDefs) (UN (Basic "main"))
          let entryCall : RCDef -> Maybe String
              entryCall (MkRCFun [] _ _ _) = Just "idris2rc2_applyClosure(\{cName ownMain}(), NULL)"
