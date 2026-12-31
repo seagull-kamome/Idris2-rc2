@@ -77,6 +77,9 @@ run = do
   cancelled <- newIORef False
   start s (the (Op Nat) (Async (\env, done => pure (MkCancel (writeIORef cancelled True))))) (\n => pure ())
   xs <- readIORef s.queue
+  -- Take the cancel action out of the queue before running it. It can
+  -- retain the scheduler through the callback passed to the starter.
+  writeIORef s.queue []
   sequence_ xs
   c <- readIORef cancelled
   putStrLn ("cancel handed back: " ++ show c)
