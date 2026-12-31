@@ -22,7 +22,8 @@ if ! compile "$on" || ! compile "$off" --directive nopowers; then
 fi
 
 ready=1
-for f in Main.upTo Main.upInt Main.from Main.doubles Main.weights Main.inRow Main.steps \
+for f in Main.upTo Main.upInt Main.guarded Main.loudArg Main.loudTest \
+         Main.from Main.doubles Main.weights Main.inRow Main.steps \
          Data.Fin.List.allFins Data.Fin.List1.allFins Data.Vect.allFins; do
     if grep -Fq "{rc2_powers_$f:0} =" "$on.named"; then
         pass "one walk for $f"
@@ -31,7 +32,7 @@ for f in Main.upTo Main.upInt Main.from Main.doubles Main.weights Main.inRow Mai
         ready=0
     fi
 done
-for f in odd swinging other extra seed noisy unchecked loudArg loudTest; do
+for f in odd swinging other extra seed noisy unchecked loudSteps; do
     if grep -Fq "Main.$f =" "$on.named" && ! grep -Fq "rc2_powers_Main.$f:" "$on.named"; then
         pass "left Main.$f alone"
     else
@@ -59,6 +60,14 @@ if crashes "$off" 5 && crashes "$on" 5 && cmp -s "$off.out" "$on.out"; then
     pass "first failure at element five"
 else
     fail "failure moved or disappeared"
+fi
+
+# The tests of all six elements print before the step fails.
+late() { "$1" 6 2> /dev/null | tail -n 7 | tr '\n' ' '; }
+if [ "$(late "$off")" = "[0, 1, 2, 3] test test test test test test " ] && [ "$(late "$on")" = "$(late "$off")" ]; then
+    pass "the step fails after every test"
+else
+    fail "the step fails before a test"
 fi
 
 # Avoid the quadratic run when testing a compiler without the pass.

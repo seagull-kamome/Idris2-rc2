@@ -34,31 +34,31 @@ the result. This rule works with the default directives.
 * The seed and step may read only parameters passed unchanged on every
   recursive call, including calls that skip an element. A counter read
   by the step would change the sequence.
-* Repeating the same expression can repeat an effect. Check the seed,
-  step body, branch tests, let bindings and recursive arguments for
-  calls and trapping operations. The step must be a visible lambda.
-  An explicit crash in the step is allowed only for a producer known to
-  terminate. Otherwise moving the step before the remaining recursion
-  could turn divergence into a crash. The empty branch never applies
-  the step, and the first element requires only the seed.
+* Repeating the same expression can repeat an effect. Check the seed
+  and the step body for calls and trapping operations. The step must be
+  a visible lambda.
 
-### Comparisons before inlining
+### What may call
 
 ```idris
 upInt : Int -> List Nat
 upInt n = if n <= 0 then [] else 0 :: map S (upInt (n - 1))
 ```
 
-Here the branch test can still call the `Ord Int` method. Powers checks
-the actual arguments, including an `Integer` literal cast to `Int`, and
-looks up the called definition as it does for a map. The call must be
-saturated. Its body must be a constant case with a default, with a
-call-free, nontrapping test and results in every arm. The call stays
-in place. Its name alone tells us nothing about its effects.
+Here the branch test still calls the `Ord Int` method. Branch tests, let
+bindings and recursive arguments may call anything, because the rewrite
+does not touch them: each one runs as often as before and in the same
+order. Only the steps move, from after the last test to between the
+tests. A step that always gives a value cannot show where it ran, so
+no look at the called functions is needed, nor a proof that `upInt`
+terminates.
 
-This check says nothing about termination of `upInt`. The successor
-step is safe even without a termination proof. A step that can crash
-still needs that proof.
+A step with an explicit crash can show it. Before the rewrite, every
+test had run and the producer had finished when a step failed. So such
+a step needs a producer that is known to terminate, and whose tests, let
+bindings and arguments are free of calls and trapping operations. The
+empty branch never applies the step, and the first element requires
+only the seed.
 
 ## Checking the rewrite
 

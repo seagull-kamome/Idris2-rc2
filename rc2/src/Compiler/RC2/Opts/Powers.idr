@@ -21,9 +21,11 @@
 ||| and user types), or Prelude's `mapAppend [<]` left by `mapTR`.
 |||
 ||| The rewrite drops repeated evaluations. Invariance alone would allow effects in the seed or
-||| step. Require call-free code for both. Moving a step ahead of later recursive calls must also
-||| preserve termination. Only for a terminating producer can a step explicitly crash, at the same
-||| first failing power as before. No step runs for a singleton.
+||| step. Require call-free code for both. Every branch test, let binding and recursive argument
+||| still runs as often as before and in the same order; the only code that moves is the step, ahead
+||| of those of the later calls. If the step always gives a value, no one can tell, whatever they
+||| call. A step can explicitly crash only for a terminating producer that calls nothing else, at the
+||| same first failing power as before. No step runs for a singleton.
 |||
 ||| Disable with `--directive nopowers`.
 |||
@@ -123,13 +125,14 @@ record Tails where
   steps : List Step
   ends : List NamedCExp
   again : List (List NamedCExp)
-  guards : List (Name, Nat)
+  ||| Whether everything evaluated on the way to them, arguments included, is `calm`.
+  quiet : Bool
 
 none : Tails
-none = MkTails [] [] [] []
+none = MkTails [] [] [] True
 
 both : Tails -> Tails -> Tails
-both (MkTails a b c g) (MkTails a' b' c' g') = MkTails (a ++ a') (b ++ b') (c ++ c') (g ++ g')
+both (MkTails a b c q) (MkTails a' b' c' q') = MkTails (a ++ a') (b ++ b') (c ++ c') (q && q')
 
 ||| A step `c :: map g (f args)`. The empty snoc accumulator is essential. A nonempty
 ||| one adds extra elements. This is the same Prelude rule as in ListDivert.
@@ -169,25 +172,17 @@ validEnd _ _ = False
 ||| Every tail of `e`, if each is one that the law allows.
 tailsOf : (Name -> Maybe Mapping) -> (f : Name) -> NamedCExp -> Maybe Tails
 tailsOf maps f e = case e of
-    NmLet _ _ v b => if calm v then tailsOf maps f b else Nothing
-    NmConCase _ sc alts def =>
-        if calm sc then choose (map (\(MkNConAlt _ _ _ _ b) => b) alts ++ toList def) else Nothing
-    NmConstCase _ sc alts def => do
-        ts <- choose (map (\(MkNConstAlt _ b) => b) alts ++ toList def)
-        case sc of
-            NmApp _ (NmRef _ n) args =>
-                if all operand args then Just ({ guards $= ((n, length args) ::) } ts) else Nothing
-            _ => if calm sc then Just ts else Nothing
+    NmLet _ _ v b => after v <$> tailsOf maps f b
+    NmConCase _ sc alts def => after sc <$> choose (map (\(MkNConAlt _ _ _ _ b) => b) alts ++ toList def)
+    NmConstCase _ sc alts def => after sc <$> choose (map (\(MkNConstAlt _ b) => b) alts ++ toList def)
     NmCon _ _ _ _ [] => Just ({ ends := [e] } none)
-    NmApp _ (NmRef _ n) args => if n == f then Just ({ again := [args] } none) else Nothing
+    NmApp _ (NmRef _ n) args => if n == f then Just ({ again := [args], quiet := all calm args } none) else Nothing
     NmCon _ _ _ _ [_, NmCon _ _ _ _ []] => Just ({ ends := [e] } none)
-    NmCon _ _ _ _ [_, _] => map (\s => { steps := [s] } none) (stepOf maps f e)
+    NmCon _ _ _ _ [_, _] => map (\s => { steps := [s], quiet := all calm s.handed } none) (stepOf maps f e)
     _ => Nothing
   where
-    -- An Int literal such as the zero in `n <= 0` still carries its cast here.
-    operand : NamedCExp -> Bool
-    operand (NmOp _ (Cast IntegerType IntType) [NmPrimVal _ (BI _)]) = True
-    operand a = calm a
+    after : NamedCExp -> Tails -> Tails
+    after e = { quiet $= (&& calm e) }
 
     choose : List NamedCExp -> Maybe Tails
     choose bs = foldl both none <$> traverse (tailsOf maps f) bs
@@ -210,7 +205,7 @@ walked maps ts ends (f, fc, MkNmFun params body) = do
         | _ => Nothing
     let calls = s.handed :: ts.again
         kept = filter (\p => all (keeps p) calls) params
-    if all (validEnd s) ts.ends && all ((== length params) . length) calls && all (all calm) calls &&
+    if all (validEnd s) ts.ends && all ((== length params) . length) calls &&
          calm s.first && within f kept s.first && within f kept s.step && safeStep s.step
        then Just [(f, fc, MkNmFun params (rewrite' Nothing body)), (next, fc, MkNmFun (params ++ [before]) (rewrite' (Just s.step) body))]
        else Nothing
@@ -227,7 +222,7 @@ walked maps ts ends (f, fc, MkNmFun params body) = do
     safeBody : NamedCExp -> Bool
     safeBody (NmConstCase _ sc alts (Just def)) =
         calm sc && all (\(MkNConstAlt _ b) => safeBody b) alts && safeBody def
-    safeBody (NmOp _ Crash as) = ends && all calm (toList as)
+    safeBody (NmOp _ Crash as) = ends && ts.quiet && all calm (toList as)
     safeBody e = calm e
 
     safeStep : NamedCExp -> Bool
@@ -277,23 +272,15 @@ applyPowers defs = do
     mapped _ _ = []
 
     ||| A module compiled on its own finds the functions of others in the context.
-    definition : SortedMap Name NamedDef -> Name -> Core (Maybe NamedDef)
-    definition own m = case lookup m own of
-        Just d => pure (Just d)
+    find' : SortedMap Name NamedDef -> Name -> Core (Name, Maybe Mapping)
+    find' own m = case lookup m own of
+        Just d => pure (m, mapping m d)
         Nothing => do
             Just def <- lookupCtxtExact m (gamma !(get Ctxt))
-                | Nothing => pure Nothing
-            pure (forgetDef <$> compexpr def)
-
-    find' : SortedMap Name NamedDef -> Name -> Core (Name, Maybe Mapping)
-    find' own m = pure (m, !(definition own m) >>= mapping m)
-
-    -- Ord methods can still wrap a primitive comparison in a case returning Bool.
-    safeGuard : SortedMap Name NamedDef -> (Name, Nat) -> Core Bool
-    safeGuard own (n, arity) = do
-        Just (MkNmFun params (NmConstCase _ sc alts (Just def))) <- definition own n
-            | _ => pure False
-        pure (length params == arity && calm sc && all (\(MkNConstAlt _ b) => calm b) alts && calm def)
+                | Nothing => pure (m, Nothing)
+            let Just compiled = compexpr def
+                | Nothing => pure (m, Nothing)
+            pure (m, mapping m (forgetDef compiled))
 
     one : SortedMap Name NamedDef -> (Name, FC, NamedDef) -> Core (List (Name, FC, NamedDef))
     one own d@(f, _, MkNmFun _ body) = case nub (mapped f body) of
@@ -303,8 +290,6 @@ applyPowers defs = do
             let maps = \m => join (List.lookup m known)
             let Just ts = tailsOf maps f body
                 | Nothing => pure [d]
-            True <- all id <$> traverse (safeGuard own) ts.guards
-                | False => pure [d]
             ends <- maybe False (isTerminates . totality) <$> lookupCtxtExact f (gamma !(get Ctxt))
             pure (fromMaybe [d] (walked maps ts ends d))
       where
