@@ -17,7 +17,6 @@ def Fits  (fun args= ["v1:Boxed"] ret= Boxed)
     callRep {idris2rc2_worker_Wide:1} ["Boxed"] -> Ret2:1=Int,Boxed postDrop= [] [v1]
   case v2 of
     _builtin.CONS [cons] tag= Just 1 args= [v6, v7] ->
-      drop [v6]
       v7
     _builtin.NIL [nil] tag= Just 0 args= [] ->
       [__]
@@ -27,4 +26,24 @@ def BoxedCaseIsNotChecked  (fun args= ["v1:Boxed"] ret= Boxed)
     Main.Triple [datacon] tag= Just 0 args= [v3, v4, v5] ->
       dup v3
       drop [v1]
+      v3
+
+def BadPostDrop  (fun args= ["v1:Ret2:1=Int,Boxed:2=Boxed,Int"] ret= Native Int)
+  case v1 of
+    Main.Left [datacon] tag= Just 1 args= [v2, v3] ->
+      callRep Main.use ["Native Int", "Native Int"] -> Native Int postDrop= [v2, v3] [v2, v3]
+    Main.Right [datacon] tag= Just 2 args= [v4, v5] ->
+      callRep Main.use ["Native Int", "Native Int"] -> Native Int postDrop= [v4, v5] [v4, v5]
+
+def BoxedOnly  (fun args= ["v1:Ret2:1=Int,Boxed"] ret= Native Int)
+  case v1 of
+    Main.Left [datacon] tag= Just 1 args= [v2, v3] ->
+      callRep Main.use ["Native Int", "Native Int"] -> Native Int postDrop= [v3] [v2, v3]
+    Main.Right [datacon] tag= Just 2 args= [v4, v5] ->
+      callRep Main.use ["Native Int", "Native Int"] -> Native Int postDrop= [v4, v5] [v4, v5]
+
+def BadDrop  (fun args= ["v1:Ret2:1=Int,Boxed"] ret= Boxed)
+  case v1 of
+    Main.Left [datacon] tag= Just 1 args= [v2, v3] ->
+      drop [v2]
       v3

@@ -69,6 +69,8 @@ record Env where
   retRep : RRep
   ||| `RetN` struct locals by rep text, to read a scrutinee's layout.
   reps : SortedMap Int String
+  ||| Fields a struct layout identifies as scalars in the current arm.
+  nativeFields : SortedSet Int
   loop : Maybe LoopCtx
   ||| report every spend and `dup` as well (for `Borrow`)
   events : Bool
@@ -152,7 +154,11 @@ spent env st how v =
 
 consume1 : Env -> String -> Consumer -> RCLocal -> (St, List Anomaly) -> (St, List Anomaly)
 consume1 env ctx how (RVar v) (st, fs) = case lookup v st.owned of
-    Nothing => (st, fs)
+    Nothing => case how of
+        ByDrop => if contains v env.nativeFields
+                     then (st, MkAnomaly env.defName NativeFieldDrop v ctx :: fs)
+                     else (st, fs)
+        _ => (st, fs)
     Just n => if n > 0
                  then (setOwned v (n - 1) st, spent env (setOwned v (n - 1) st) how v ++ fs)
                  else if contains v st.fields
@@ -529,18 +535,21 @@ combine env label (Val _) rs =
 ||| `local` as a case scrutinee's field owner: a tracked `Boxed`
 ||| local lends its fields (they own nothing until dup'd); a `RetN`
 ||| struct local owns its `Boxed` fields outright.
-bindFields : Env -> St -> RCLocal -> String -> List Int -> St
+bindFields : Env -> St -> RCLocal -> String -> List Int -> (Env, St)
 bindFields env st (RVar s) tag args = case lookup s st.owned of
-    Just _ => foldl (\acc, a => if a == 0 || contains a env.exempt then acc
-                                 else bindBorrowed a acc) st args
+    Just _ => (env, foldl (\acc, a => if a == 0 || contains a env.exempt then acc
+                                        else bindBorrowed a acc) st args)
     Nothing => case lookup s env.reps of
-        Nothing => st
+        Nothing => (env, st)
         Just rep =>
             let native = retNativeFields rep tag
-            in foldl (\acc, (k, a) =>
-                         if a == 0 || contains a env.exempt || fromMaybe False (getAt k native)
-                            then acc else setOwned a 1 acc) st (zip [0 .. length args] args)
-bindFields _ st _ _ _ = st
+            in foldl (\(e, acc), (k, a) =>
+                         if a == 0 then (e, acc)
+                         else if fromMaybe False (getAt k native)
+                                 then ({ nativeFields $= insert a } e, acc)
+                                 else (e, bindOwned e Boxed a acc))
+                     (env, st) (zip [0 .. length args] args)
+bindFields env st _ _ _ = (env, st)
 
 mutual
   walk : Env -> Mode -> St -> RCExp -> Res
@@ -765,8 +774,8 @@ mutual
   walkAlt : Env -> Mode -> St -> RCLocal -> RConAlt -> Res
   walkAlt env m st sc alt =
       let st1 = if erasedInfo alt.conInfo then nullify sc st else st
-          st2 = bindFields env st1 sc alt.tag alt.args
-      in walk env m st2 alt.altBody
+          (env', st2) = bindFields env st1 sc alt.tag alt.args
+      in walk env' m st2 alt.altBody
 
 -------------------------------------------------------------------------------
 -- Entry points
@@ -787,14 +796,14 @@ export
 leakDef : (directTail : Bool) -> (wantEvents : Bool) -> String -> RCDef -> List Anomaly
 leakDef directTail wantEvents name (RCFun args retRep _ body) =
     let exempt = exemptLocals body
-        env0 = MkEnv name exempt retRep empty Nothing wantEvents False empty directTail empty
+        env0 = MkEnv name exempt retRep empty empty Nothing wantEvents False empty directTail empty
         env = foldl (\e, (i, r) => case r of
                                         NativeRep s => if isRetRep s then { reps $= insert i s } e else e
                                         _ => e) env0 args
         st0 = foldl (\s, (i, r) => bindOwned env r i s) (MkSt empty empty empty 0 0) args
     in dedupe (walk env Tail st0 body).finds
 leakDef directTail wantEvents name (RCErrorDef body) =
-    dedupe (walk (MkEnv name (exemptLocals body) Boxed empty Nothing wantEvents False empty directTail empty) Tail (MkSt empty empty empty 0 0) body).finds
+    dedupe (walk (MkEnv name (exemptLocals body) Boxed empty empty Nothing wantEvents False empty directTail empty) Tail (MkSt empty empty empty 0 0) body).finds
 leakDef _ _ _ (RCCon _ _ _) = []
 leakDef _ _ _ (RCForeign _) = []
 

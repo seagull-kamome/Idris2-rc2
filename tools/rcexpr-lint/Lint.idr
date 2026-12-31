@@ -67,7 +67,7 @@ data Consumer
 public export
 data AnomalyKind = UseAfterFree | DoubleDrop
                  | Leak | TokenLeak | OverConsume | LoopImbalance | BranchImbalance
-                 | EmptyCase | RetWidth | JoinEdge | DuplicateMemo
+                 | EmptyCase | RetWidth | NativeFieldDrop | JoinEdge | DuplicateMemo
                  | Unknown String
                  -- `Leak`'s walk reports what it saw as well as what it found, for
                  -- `Borrow`: a reference spent (and how many the local still owns
@@ -87,6 +87,7 @@ Show AnomalyKind where
   show BranchImbalance = "branch-imbalance"
   show EmptyCase = "empty-case"
   show RetWidth = "ret-width"
+  show NativeFieldDrop = "native-field-drop"
   show JoinEdge = "join-edge"
   show DuplicateMemo = "duplicate-memo"
   show (Unknown what) = "unknown " ++ what
