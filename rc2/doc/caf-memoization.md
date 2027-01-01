@@ -305,7 +305,9 @@ the existing `cName` mangling -- no separate counter/allocation scheme.
 
 `idris2rc2_rtFinish` (`runtime.c`, `doc/runtime-lifecycle.md`) calls
 `idris2rc2_memo_boxed_dropAll` -- a new call there, not a new lifecycle
-hook.
+hook. It leaves them alone while another thread still runs Idris code: that
+thread may be reading a CAF (`doc/runtime-lifecycle.md`, "When a thread is
+still running").
 
 ## A CAF that depends on itself
 

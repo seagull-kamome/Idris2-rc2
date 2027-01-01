@@ -90,6 +90,8 @@ IDRIS2RC2_Value *idris2rc2_Prelude_IO_prim__onCollectAny(IDRIS2RC2_Value *, IDRI
 // else (unlimited) 16 MB. Every thread the runtime or a library starts for
 // Idris code goes through here; stops the program if no thread can be had.
 void idris2rc2_threadCreate(pthread_t *tid, void *(*start)(void *), void *arg);
+// Whether a thread started there is still running Idris code.
+bool idris2rc2_threadsRunning(void);
 
 void *idris2rc2_fork(IDRIS2RC2_Closure *fct);
 // See ioprims.c for why this bare (un-namespaced) name is required --

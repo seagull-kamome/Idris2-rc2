@@ -65,8 +65,9 @@ IDRIS2RC2_Value *idris2rc2_memo_boxed_wait(idris2rc2_memo_boxed *memo, const cha
 
 // Drops every boxed CAF's own permanent reference, across the whole
 // process -- called once, from idris2rc2_rtFinish. Not thread-safe with
-// concurrent idris2rc2_memo_boxed_store calls -- only valid at process
-// teardown, after every other thread has already stopped.
+// concurrent idris2rc2_memo_boxed_store calls, nor with a thread that
+// reads a CAF -- only valid at process teardown, after every other thread
+// has already stopped.
 void idris2rc2_memo_boxed_dropAll(void);
 
 // Native (unboxed, unrefcounted) CAF value -- no dup/drop, no cleanup

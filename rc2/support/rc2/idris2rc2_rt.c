@@ -1,5 +1,6 @@
 #include "idris2rc2_rt.h"
 #include "idris2rc2_caf_memoize.h"
+#include "idris2rc2_ioprims.h"
 #include "idris2rc2_memory.h"
 #include "idris2rc2_util.h"
 
@@ -32,8 +33,11 @@ void idris2rc2_rtFinish(void) {
   // Drop every memoized Boxed CAF's own permanent reference
   // (Compiler.RC2.RCExp's RMemoize, rc2/doc/caf-memoization.md) --
   // strong references, not GC'd/weak, so this is the only place they're
-  // ever released at all.
-  idris2rc2_memo_boxed_dropAll();
+  // ever released at all. Not under a thread that is still running: nothing
+  // waits for a `fork`ed one, and it may be reading them
+  // (rc2/doc/runtime-lifecycle.md).
+  if (!idris2rc2_threadsRunning())
+    idris2rc2_memo_boxed_dropAll();
   // Flush every stdio stream. A normal `return` from main() already
   // does this, but a future teardown path (or a hook added here later)
   // may exit less gently; belt and braces.

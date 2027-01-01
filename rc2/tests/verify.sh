@@ -454,13 +454,13 @@ echo "=== Smoke tests ==="
 # Test148TargetOs prints `os`, which RefC spells differently ("unix"/"darwin"...).
 # Test149StrLiteralFold prints what `codegen` is ("rc2", not RefC's).
 # Test192SmallFolds casts out-of-range ints to Char: NUL in rc2, the low byte in RefC.
-# Test193ThreadStack and Test234RefcountSaturation run on threads, which RefC's `refc_fork` stub does not start.
+# Test193ThreadStack, Test234RefcountSaturation and Test235ExitWhileThreadRuns run on threads, which RefC's `refc_fork` stub does not start.
 # Test196GetLineOwnership reads a line with a NUL in it: rc2 keeps it, RefC and Chez cut the line there.
 # Test211IntegerLiteralAlts matches wide Integer literals, which RefC writes as C integer constants no C type holds.
 # Test213FoldrLoop overflows RefC's stack.
 # Test215StringPositions counts characters, and RefC counts bytes; its expected output is what Chez prints,
 # and after it what C reads of Strings passed to it.
-NO_REFC_DIFF_TESTS="Test173DataRep Test168NumericEdge Test17ConstFold Test27FFIDualABI Test28Utf8Strings Test35NetworkLoopback Test42SupportMisc Test49IntegerOpReuse Test59Export Test66ClosureFastPath Test82RuntimeLocale Test86CafMemoization Test119FFINoRefc Test121CgRuntime Test24CStructSupport Test120CStruct Test169Strings Test125LazyMemo Test126LazySelfForce Test136NetBufLength Test138ExportWideIO Test148TargetOs Test149StrLiteralFold Test192SmallFolds Test193ThreadStack Test196GetLineOwnership Test200NamedFold Test202DeadTargetBranch Test209LazyForceFrames Test211IntegerLiteralAlts Test213FoldrLoop Test215StringPositions Test234RefcountSaturation"
+NO_REFC_DIFF_TESTS="Test173DataRep Test168NumericEdge Test17ConstFold Test27FFIDualABI Test28Utf8Strings Test35NetworkLoopback Test42SupportMisc Test49IntegerOpReuse Test59Export Test66ClosureFastPath Test82RuntimeLocale Test86CafMemoization Test119FFINoRefc Test121CgRuntime Test24CStructSupport Test120CStruct Test169Strings Test125LazyMemo Test126LazySelfForce Test136NetBufLength Test138ExportWideIO Test148TargetOs Test149StrLiteralFold Test192SmallFolds Test193ThreadStack Test196GetLineOwnership Test200NamedFold Test202DeadTargetBranch Test209LazyForceFrames Test211IntegerLiteralAlts Test213FoldrLoop Test215StringPositions Test234RefcountSaturation Test235ExitWhileThreadRuns"
 
 # Test201CafEval updates counter and then reads it. rc2 memoizes the IORef
 # and prints 4. RefC creates a second IORef and prints its initial 3.

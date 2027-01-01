@@ -88,10 +88,34 @@ the top-level `README.md` and `libs/rc2base/doc/regex-posix.md`.
 
 ## Why `rtFinish` exists
 
-`fflush(NULL)` -- flush every open stdio stream. A normal `return` from
-`main()` already flushes on exit, so today this is belt-and-braces; it
-matters for a future teardown path that exits less gently, or a hook
-added here later.
+It does two things:
+
+- It drops the memoized CAFs (`doc/caf-memoization.md`): their memory is
+  freed, and the `onCollect` of a `GCPtr` that only a CAF holds runs.
+- `fflush(NULL)` -- flush every open stdio stream. A normal `return` from
+  `main()` already flushes on exit, so today this is belt-and-braces; it
+  matters for a future teardown path that exits less gently, or a hook
+  added here later.
+
+### When a thread is still running
+
+Nothing waits for a `fork`ed thread (`doc/concurrency.md`): when `main`
+ends first, the thread runs on until the process is gone. Until 2027-01-01
+`rtFinish` freed the CAFs under it, and such a program could stop with
+SIGSEGV instead of exit status 0. `rtFinish` now leaves the CAFs alone as
+long as `idris2rc2_threadsRunning()` holds; the process is about to end
+anyway.
+
+`idris2rc2_threadCreate`, which starts every thread of Idris code, keeps the
+count behind it: up by one before `pthread_create`, down by one when the
+thread's start function returns. Testing `idris2rc2_threaded` instead would
+be simpler, but that flag is never cleared, so a program that joined all its
+threads would no longer run the `onCollect`s above, which Chez does run.
+
+Threads that a C host starts itself are not counted. As before, a host calls
+`rtFinish` after they have stopped.
+
+`rc2/tests/Test235ExitWhileThreadRuns` ends `main` under a running thread.
 
 ## `--directive nomain`
 

@@ -209,9 +209,35 @@ static void threadStackInit(void) {
   threadStack = size;
 }
 
+// The threads below whose start function has not returned yet.
+static atomic_size_t threadsRunning;
+
+typedef struct {
+  void *(*start)(void *);
+  void *arg;
+} ThreadStart;
+
+static void *threadMain(void *p) {
+  ThreadStart s = *(ThreadStart *)p;
+  free(p);
+  void *result = s.start(s.arg);
+  // Release, for the acquire in idris2rc2_threadsRunning: whoever reads 0
+  // comes after everything the threads did.
+  atomic_fetch_sub_explicit(&threadsRunning, 1, memory_order_release);
+  return result;
+}
+
+bool idris2rc2_threadsRunning(void) {
+  return atomic_load_explicit(&threadsRunning, memory_order_acquire) != 0;
+}
+
 void idris2rc2_threadCreate(pthread_t *tid, void *(*start)(void *), void *arg) {
   pthread_once(&threadStackOnce, threadStackInit);
-  int err = pthread_create(tid, threadStack != 0 ? &threadAttr : NULL, start, arg);
+  ThreadStart *s = malloc(sizeof(ThreadStart));
+  IDRIS2RC2_VERIFY(s, "malloc failed");
+  *s = (ThreadStart){start, arg};
+  atomic_fetch_add_explicit(&threadsRunning, 1, memory_order_relaxed);
+  int err = pthread_create(tid, threadStack != 0 ? &threadAttr : NULL, threadMain, s);
   IDRIS2RC2_VERIFY(err == 0, "pthread_create failed: %d (thread stack: %zu bytes, see IDRIS2RC2_THREAD_STACK)", err,
                    threadStack);
 }
