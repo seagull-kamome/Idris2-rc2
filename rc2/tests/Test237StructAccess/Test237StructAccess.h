@@ -10,6 +10,9 @@
 #pragma GCC optimize("O3")
 #endif
 
+// A header may have a macro of this name. rc2 writes `__may_alias__`.
+#define may_alias test237_not_an_attribute
+
 // The cell as this header knows it: another type than the one rc2 declares.
 struct test237_own { int64_t x; int32_t done; };
 

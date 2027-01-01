@@ -470,7 +470,7 @@ that boundary, and the table is not filled from them.
 
 ### Part C: emitting the C struct definitions
 
-`header` (`Emit.idr`) writes one `typedef struct __attribute__((may_alias))
+`header` (`Emit.idr`) writes one `typedef struct __attribute__((__may_alias__))
 { <ctype> <field>; ... } name;` for every entry of `StructDefs`, in a "struct
 definitions" block ahead of all function definitions, with each field's C type
 taken from `cTypeOfCFType` (a nested struct field is a `void *`). For the
@@ -547,7 +547,9 @@ them (`tests/Test237StructAccess`):
   compiler, whatever their fields are. At `-O2` gcc moved a `setField` behind
   the function that was to read it, and the function returned the old value.
   The `typedef` that rc2 writes is therefore `may_alias`: an access through it
-  may be to memory of any type. An `externStruct` needs no such thing, as rc2
+  may be to memory of any type. This is an attribute of gcc and clang, not a
+  name of rc2's, and it is written `__may_alias__` so that a macro of an
+  included header cannot change it. An `externStruct` needs no such thing, as rc2
   and the header then use one type.
 - **A loop that reads a field until another thread or a signal handler sets
   it.** Nothing in the loop writes the field, so the C compiler may read it

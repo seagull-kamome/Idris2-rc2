@@ -1554,10 +1554,11 @@ header directiveList = do
   where
     -- `may_alias`: a header's inline function may know the same memory as a
     -- struct type of its own (doc/c-struct-support.md, "What the C compiler
-    -- may assume of a field").
+    -- may assume of a field"). With underscores, no macro of a header can
+    -- change the name.
     genStructDef : String -> List (String, CFType) -> String
     genStructDef name flds =
-      "typedef struct __attribute__((may_alias)) { "
+      "typedef struct __attribute__((__may_alias__)) { "
         ++ concat (map (\(fn, ty) => cTypeOfCFType ty ++ " " ++ fn ++ "; ") flds)
         ++ "} \{name};\n"
 
