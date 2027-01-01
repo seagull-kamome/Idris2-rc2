@@ -167,8 +167,10 @@ Not Chez: `libidris2_support` (C, from `idris2-src/support/c`) and the rc2 runti
      (`length "ab\NUL1cd" = 6` is accepted by both compilers); the string is lost
      between elaboration and code generation. (`Libraries.Data.String.Iterator`, which
      only `Core.Hash` uses, was another `char *` case that was not diverted.)
-   - The Chez-built compiler has a bug here too: it prints the denormal `5e-324` as
-     `5e-324|1` (Chez's notation), which is not C. The rc2-built one is right.
+   - The Chez-built compiler had a bug here too: it wrote the subnormal `5e-324` as
+     `5e-324|1` (Chez's notation), which C rejects or reads as an `or`. The rc2-built one
+     was right. `Emit.Util.cDouble` now drops the `|1`
+     (`Test168NumericEdge/SubnormalLiteral`).
    - Fix: the three `Data.Buffer` functions (and `Libraries.Data.String.Iterator`) are
      replaced by rc2's own length-aware ones when the program is turned into `RCDef`s
      (`Compiler/RC2/ForeignDivert.idr`). What is replaced and why is in

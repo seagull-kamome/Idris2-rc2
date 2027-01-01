@@ -566,12 +566,13 @@ boxedCmpExpr fn _ = "0 /* [rc2] unreachable boxed comparison " ++ show fn ++ " *
 ||| gives the shortest digits on both, but Chez writes `4.611686018427388e18`
 ||| where rc2 writes `4611686018427388000.0`. The digits and the power of ten
 ||| are written again as `d.ddde<n>`; what is not a plain number is left to
-||| `show` (rc2/doc/self-hosting.md, the fixed point).
+||| `show` (rc2/doc/self-hosting.md, the fixed point). Chez also marks a
+||| subnormal with its precision (`5e-324|1`), which C would read as an `or`.
 export
 cDouble : Double -> String
 cDouble x =
     let s = show x
-        (neg, body) = case unpack s of
+        (neg, body) = case takeWhile (/= '|') (unpack s) of
                            ('-' :: cs) => (True, cs)
                            cs => (False, cs)
         (mant, ex) = break (\c => c == 'e' || c == 'E') body
