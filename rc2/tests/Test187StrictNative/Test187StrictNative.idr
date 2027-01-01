@@ -63,21 +63,15 @@ PV : PK -> Type
 PV APtr = AnyPtr
 PV AStr = String
 
-%foreign "CExpr:(($1) == NULL ? 1 : 0)"
-isNullPtr : AnyPtr -> Int
-
-%foreign "CExpr:((void *)0)"
-nullp : AnyPtr
-
 use : (k : PK) -> PV k -> String
-use APtr p = show (isNullPtr p)
+use APtr p = show (prim__nullAnyPtr p)
 use AStr s = s ++ "!"
 
 run : (k : PK) -> PV k -> String
 run k v = use k v
 
 val : (k : PK) -> PV k
-val APtr = nullp
+val APtr = prim__getNullAnyPtr
 val AStr = "str"
 
 data P : Type where
@@ -97,6 +91,6 @@ main = do
   traverse_ (\k => putStrLn (text k (dflt k))) (the (List Key) [Enable, Size, Name])
   putStrLn (boxText Enable (MkBox False))
   traverse_ (\k => putStrLn (boxText k (boxDflt k))) (the (List Key) [Enable, Size, Name])
-  putStrLn (run APtr nullp)
+  putStrLn (run APtr prim__getNullAnyPtr)
   traverse_ (\k => putStrLn (run k (val k))) (the (List PK) [APtr, AStr])
   traverse_ (putStrLn . showP) ps

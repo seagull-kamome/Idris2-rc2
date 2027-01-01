@@ -11,24 +11,18 @@ V : K -> Type
 V APtr = AnyPtr
 V AStr = String
 
-%foreign "CExpr:(($1) == NULL ? 1 : 0)"
-isNullPtr : AnyPtr -> Int
-
-%foreign "CExpr:((void *)0)"
-nullp : AnyPtr
-
 use : (k : K) -> V k -> String
-use APtr p = show (isNullPtr p)
+use APtr p = show (prim__nullAnyPtr p)
 use AStr s = s ++ "!"
 
 run : (k : K) -> V k -> String
 run k v = use k v
 
 val : (k : K) -> V k
-val APtr = nullp
+val APtr = prim__getNullAnyPtr
 val AStr = "str"
 
 main : IO ()
 main = do
-  putStrLn (run APtr nullp)
+  putStrLn (run APtr prim__getNullAnyPtr)
   traverse_ (\k => putStrLn (run k (val k))) [APtr, AStr]
