@@ -343,6 +343,29 @@ What shows of it:
 Workaround: end the threads first. A program uses `forkJoin` and `join` (rc2base); a host
 stops its threads before it calls `idris2rc2_rtFinish()`.
 
+## rc2: a `String` written to a struct field is not kept alive (on purpose)
+
+`setField` on a `String` field of a `Struct` stores the address of the string's bytes and
+takes no reference. If nothing else refers to the string, it is freed right after, and
+the field points to freed memory: C code or a later `getField` may read the bytes of
+another string.
+
+This stays as it is. How long the string lives is up to the program, as in C, because rc2
+cannot know how long C uses the field:
+- A compile error, which Chez gives for every struct with a `String` field, would take
+  the write away from programs that use it safely.
+- A copy made by `setField` would leak with every write, since nobody would free it.
+
+Safe ways to write such a field (checked with valgrind, 2027-01-01):
+- Write a literal or a top-level value.
+- Write a string that the program uses again after the last read of the field. It can be
+  kept in an `IORef` that is written afterwards. An `IORef` that is not used again is
+  freed early, and the string with it.
+- Give C a copy of its own: declare the field as `AnyPtr`, write the result of a C
+  `strdup`, and `free` it when C is done with it.
+
+Issue #575, B4.
+
 ## rc2: a call into another module is still wrapped in a trampoline
 
 `Compiler.RC2.Opts.Pending` (`rc2/doc/trampoline-elision.md`) leaves `idris2rc2_trampoline` off
