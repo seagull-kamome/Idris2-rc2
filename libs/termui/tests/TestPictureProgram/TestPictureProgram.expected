@@ -1,8 +1,16 @@
 Sixel: asked, half blocks, Sixel
+  told: undecided, then Sixel 10x20 256
 kitty: asked, half blocks, sent to kitty, kitty's characters, forgotten
+  told: undecided, then kitty 10x20
 both: asked, half blocks, Sixel
+  told: undecided, then Sixel 10x20 256
 Sixel, the size of a cell unknown: asked, half blocks
+  told: undecided, then half blocks, no size of a cell
 neither: asked, half blocks
+  told: undecided, then half blocks, no protocol
 no answer: asked, half blocks
+  told: undecided
 no picture: 
+  told: undecided
 the Linux console: half blocks
+  told: half blocks, not asked

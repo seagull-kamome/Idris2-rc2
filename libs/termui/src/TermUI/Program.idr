@@ -60,6 +60,7 @@ data Sub msg
   | OnMouse (MouseEvent -> Maybe msg)  -- also turns mouse reporting on
   | MouseFocus                         -- clicks move the focus, the wheel goes to the node under the pointer; turns reporting on
   | OnResize (Len -> Len -> msg)
+  | OnPictures (PictureMode -> msg)      -- how the terminal shows pictures: at the start, and when that changes
   | Every String Nat msg               -- a key naming the timer, the period in ms, the message
   | OnTerminate msg                    -- SIGINT, SIGTERM or SIGHUP; without it they quit
   | MinSize Len Len (Len -> Len -> Node msg)  -- below these columns and rows the view gives way to this, built from the size there is; the focus waits for the view
@@ -84,6 +85,7 @@ mapSub f (OnInput g) = OnInput (map f . g)
 mapSub f (OnMouse g) = OnMouse (map f . g)
 mapSub _ MouseFocus = MouseFocus
 mapSub f (OnResize g) = OnResize (\c, r => f (g c r))
+mapSub f (OnPictures g) = OnPictures (f . g)
 mapSub f (Every k ms m) = Every k ms (f m)
 mapSub f (OnTerminate m) = OnTerminate (f m)
 mapSub f (MinSize w h n) = MinSize w h (\c, r => mapNode f (n c r))
@@ -177,6 +179,7 @@ record Env model msg where
   tasks : IORef (List (String, TaskHandle)) -- the named tasks
   depth : ColorDepth                      -- how many colours the terminal shows
   graphics : IORef Graphics               -- how it shows pictures
+  mode : IORef PictureMode                -- the same as the program was told it
   asked : IORef (Maybe Abilities)         -- what it has told of that, once the view has had a picture
   held : IORef (List Bits32)              -- the pictures kitty was given
 
@@ -197,19 +200,6 @@ leaveEnv env = do
   held <- readIORef env.held
   _ <- writeString env.output (forgetPictures held)
   closeTerminal env.term
-
--- The cells may have another size in pixels than when the terminal was asked:
--- it is asked again if it does not tell by itself.
-refreshCell : Env model msg -> IO ()
-refreshCell env = do
-  px <- cellPixels env.term
-  case px of
-    Just (w, h) =>
-      modifyIORef env.graphics (\g => case g of
-                                        Dots => Dots
-                                        Sixel _ _ n => Sixel w h n
-                                        Placeholders _ _ => Placeholders w h)
-    Nothing => writeIORef env.asked Nothing
 
 -- After a stop the terminal is as the shell left it: raw mode, the alternate
 -- screen, the mouse and the whole picture are done again.
@@ -287,6 +277,32 @@ mutual
     writeIORef env.skipResume (either (const 0) (const 2) stopped)
     resumeEnv env
     refreshSize env
+
+  -- Show pictures in another way, and tell the program if it is one.
+  setMode : Env model msg -> PictureMode -> IO ()
+  setMode env new = do
+    old <- readIORef env.mode
+    unless (old == new) $ do
+      writeIORef env.mode new
+      writeIORef env.graphics (case new of
+                                 Images g => g
+                                 _ => Dots)
+      model <- readIORef env.modelRef
+      traverse_ (\s => case s of
+                         OnPictures g => dispatch env (g new)
+                         _ => pure ()) (env.prog.subs model)
+
+  -- The cells may have another size in pixels than when the terminal was asked:
+  -- it is asked again if it does not tell by itself.
+  refreshCell : Env model msg -> IO ()
+  refreshCell env = do
+    px <- cellPixels env.term
+    mode <- readIORef env.mode
+    case (px, mode) of
+      (Nothing, _) => writeIORef env.asked Nothing
+      (Just (w, h), Images (Sixel _ _ n)) => setMode env (Images (Sixel w h n))
+      (Just (w, h), Images (Placeholders _ _)) => setMode env (Images (Placeholders w h))
+      _ => pure ()
 
   -- The terminal may have been resized while the program was stopped, when
   -- nobody told it.
@@ -487,11 +503,11 @@ draw env = do
     ask : IO ()
     ask = do
       asked <- readIORef env.asked
-      when (isNothing asked) $ do
+      mode <- readIORef env.mode
+      unless (isJust asked || mode == HalfBlocks NotAsked) $ do
         -- 256 is what terminals with Sixel have that do not tell
         writeIORef env.asked (Just (MkAbilities False 256 Nothing))
-        answers <- answersQuestions env.depth
-        when answers $ ignore (writeString env.output graphicsQuery)
+        ignore (writeString env.output graphicsQuery)
 
     -- Where the focusables are (in tree order), cut to what is visible, and where
     -- the terminal cursor goes.
@@ -623,24 +639,26 @@ onAnswer env answer =
     DeviceAttributes attributes => do
       asked <- readIORef env.asked
       told <- cellPixels env.term
-      traverse_ (\a => setGraphics (choose (elem sixelAttribute attributes) a (told <|> a.cell))) asked
+      traverse_ (\a => decide (choose (elem sixelAttribute attributes) a (told <|> a.cell))) asked
   where
     note : (Abilities -> Abilities) -> IO ()
     note f = modifyIORef env.asked (map f)
 
     -- What is on the screen for another size of the cells does not stay.
-    setGraphics : Graphics -> IO ()
-    setGraphics new = do
+    decide : PictureMode -> IO ()
+    decide new = do
       old <- readIORef env.graphics
-      writeIORef env.graphics new
-      unless (old == Dots || old == new) $ writeIORef env.prev Nothing
+      setMode env new
+      now <- readIORef env.graphics
+      unless (old == Dots || old == now) $ writeIORef env.prev Nothing
 
     -- A terminal with both may not show kitty's pictures by characters, which
     -- its answers do not tell, so Sixel comes first.
-    choose : (sixel : Bool) -> Abilities -> Maybe (Len, Len) -> Graphics
-    choose True a (Just (w, h)) = Sixel w h a.registers
-    choose False a size = if a.kitty then uncurry Placeholders (fromMaybe (10, 20) size) else Dots
-    choose _ _ _ = Dots
+    choose : (sixel : Bool) -> Abilities -> Maybe (Len, Len) -> PictureMode
+    choose True a (Just (w, h)) = Images (Sixel w h a.registers)
+    choose True _ Nothing = HalfBlocks NoCellSize
+    choose False a size =
+      if a.kitty then Images (uncurry Placeholders (fromMaybe (10, 20) size)) else HalfBlocks NoProtocol
 
 onEvent : Env model msg -> Event -> IO ()
 onEvent env (EInput i) = onInput env i
@@ -754,16 +772,20 @@ runProgramOn input output prog = do
     | Left e => closeScheduler sched >> closeLoop loop >> pure (Left e)
   let (model0, cmd0) = prog.init
   size <- terminalSize term
+  answers <- colorDepth >>= answersQuestions
+  let mode0 = if answers then Undecided else HalfBlocks NotAsked
   env <- MkEnv prog loop term output <$> newIORef model0 <*> newIORef 0 <*> newIORef []
            <*> newIORef Nothing <*> newIORef size <*> newIORef False
            <*> newIORef [] <*> newIORef 0 <*> newIORef [] <*> newIORef [] <*> newIORef [] <*> newIORef False
            <*> newIORef False <*> newIORef 0 <*> newIORef [] <*> newIORef [] <*> newIORef [] <*> newIORef Nothing <*> newIORef Nothing <*> newIORef [] <*> newIORef Nothing <*> pure sched <*> newIORef [] <*> colorDepth
-           <*> newIORef Dots <*> newIORef Nothing <*> newIORef []
+           <*> newIORef Dots <*> newIORef mode0 <*> newIORef Nothing <*> newIORef []
   batching env $ do
     runCmd env cmd0
-    -- the size is told to the program once at the start, as at every resize
+    -- the size is told to the program once at the start, as at every resize,
+    -- and so is how pictures are shown
     traverse_ (\sub => case sub of
                          OnResize g => dispatch env (uncurry g size)
+                         OnPictures g => dispatch env (g mode0)
                          _ => pure ()) (prog.subs model0)
   q <- readIORef env.quit
   when (not q) $ loopUntilQuit env

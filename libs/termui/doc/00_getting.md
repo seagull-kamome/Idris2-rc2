@@ -488,6 +488,7 @@ result back as a message; see `libs/control-async/doc/task.md`.
 | `OnMouse f` | every mouse event; turns mouse reporting on |
 | `MouseFocus` | clicks move the focus, the wheel goes to the widget under the pointer; turns reporting on |
 | `OnResize f` | the screen size, once at the start and after each change |
+| `OnPictures f` | how the terminal shows pictures, once at the start and after each change |
 | `Every key ms msg` | send `msg` every `ms` milliseconds; `key` names the timer |
 | `OnTerminate msg` | SIGINT, SIGTERM and SIGHUP arrive as a message; without it they quit the program |
 | `MinSize w h notice` | while the screen is smaller than `w` x `h`, `notice cols rows` is drawn in place of the view (`sizeNotice w h` words one in English) |

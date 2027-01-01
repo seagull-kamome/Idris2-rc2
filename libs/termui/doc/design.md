@@ -289,6 +289,11 @@ How it looks depends on the terminal (`TermUI.Graphics`):
   runtime asks the terminal (`graphicsQuery`), draws half blocks meanwhile and
   draws the image when the answers are there. A program without pictures asks
   nothing. A terminal without colours and the Linux console are not asked.
+- A program that wants to know subscribes with `OnPictures f`. It is told a
+  `PictureMode` at the start and when it changes: `Undecided` (no picture yet,
+  or no answer), `Images g` with the protocol and the size of a cell, or
+  `HalfBlocks why` (`NotAsked`, `NoProtocol` or `NoCellSize`).
+  `examples/Picture.idr` shows it on the screen.
 - A `Picture` does not change: show another one for an animation. It is known
   by a hash of its pixels, so making an equal one again costs no new output.
   `pictureFromRGB` takes a buffer of 3 bytes a pixel. Reading image files is
@@ -616,7 +621,7 @@ the terminal restored.
   so it is meant for short actions), `Batch`.
 - `Sub`: `OnInput` (keys, and pastes, that the focused node did not take),
   `OnMouse` (see below),
-  `OnResize` (the size is delivered once at the start as well), `Every key ms msg` (a periodic timer; the runtime starts, stops
+  `OnResize` (the size is delivered once at the start as well), `OnPictures` (how the terminal shows pictures, see "Pictures"; told at the start too), `Every key ms msg` (a periodic timer; the runtime starts, stops
   and retimes timers when the list returned by `subs` changes, keyed by the
   string `key`; a component wraps its subscriptions in `scopeSub name` so that
   its keys cannot meet those of another component; within a scope a key names one

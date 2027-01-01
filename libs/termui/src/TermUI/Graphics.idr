@@ -36,6 +36,34 @@ Eq Graphics where
   Placeholders w h == Placeholders w' h' = w == w' && h == h'
   _ == _ = False
 
+||| Why pictures are half blocks.
+public export
+data NoImages
+  = NotAsked       -- the terminal has no colours, or is the Linux console, which is not asked
+  | NoProtocol     -- it has neither Sixel nor kitty's protocol
+  | NoCellSize     -- it has Sixel, but does not tell how many pixels a cell has
+
+||| How the pictures of a program are shown, as `OnPictures` tells it.
+public export
+data PictureMode
+  = Undecided                 -- half blocks: no picture yet, or the terminal has not answered
+  | HalfBlocks NoImages
+  | Images Graphics           -- never `Dots`
+
+export
+Eq NoImages where
+  NotAsked == NotAsked = True
+  NoProtocol == NoProtocol = True
+  NoCellSize == NoCellSize = True
+  _ == _ = False
+
+export
+Eq PictureMode where
+  Undecided == Undecided = True
+  HalfBlocks a == HalfBlocks b = a == b
+  Images a == Images b = a == b
+  _ == _ = False
+
 ||| A picture in a frame: the one whose cells carry `key`, `cols` x `rows` of them.
 public export
 record Placed where

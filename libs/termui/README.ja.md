@@ -22,7 +22,7 @@ main = do
 
 デモ:
 - [`examples/Demo.idr`](examples/Demo.idr)
-- [`examples/Picture.idr`](examples/Picture.idr)（画像と、その上に開くメニュー）
+- [`examples/Picture.idr`](examples/Picture.idr)（画像と、その上に開くメニュー。端末が画像を表示できるかも示します）
 - [`examples/Editor.idr`](examples/Editor.idr)
 - [`examples/Chat.idr`](examples/Chat.idr)（チャットログ）
 - [`examples/LlmChat.idr`](examples/LlmChat.idr)（応答をストリーミング受信し、ブロック折りたたみ可能なMarkdownとして表示するLLMチャット。HTTPクライアントのために`web`パッケージ（`-p web`）が必要です）
