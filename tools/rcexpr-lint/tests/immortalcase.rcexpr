@@ -104,3 +104,14 @@ def LiveInNestedCase  (fun args= ["v1:Boxed", "v2:Boxed", "v3:Boxed"] ret= Boxed
         drop [v1, v2, v3]
         erased
   #0
+
+def HeapInConstDefault  (fun args= ["v1:Boxed", "v2:Boxed"] ret= Boxed)
+  let v3 : Boxed =
+    case v1 of
+      1 ->
+        drop [v1, v2]
+        erased
+      _ ->
+        drop [v1]
+        con M.A [datacon] tag= Just 0 [v2]
+  #0
