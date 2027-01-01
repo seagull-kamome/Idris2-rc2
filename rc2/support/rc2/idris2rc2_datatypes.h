@@ -373,10 +373,14 @@ IDRIS2RC2_DEFINE_CONST_CLOSURE_ARGS(20)
 // IDRIS2RC2_TAG_LAZY, and uses only `av`: a saturated closure until the
 // first force stores the value, which is written once and then only read,
 // so a forced cell is read without the lock. `header.reserved` has
-// IDRIS2RC2_HDR_FLAG once the value is stored. An IORef uses only `v`; no object mixes the two.
+// IDRIS2RC2_HDR_FLAG once the value is stored. `evaluator`, read and written
+// under `lock`, is the number of the thread that last started to evaluate it
+// (0: none), in space the alignment of `v` leaves unused. An IORef uses only
+// `v`; no object mixes the two.
 typedef struct {
   IDRIS2RC2_Header header;
   atomic_flag lock;
+  uint32_t evaluator;
   union {
     IDRIS2RC2_Value *v;
     IDRIS2RC2_Value *_Atomic av;

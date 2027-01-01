@@ -265,7 +265,7 @@ program's generated C.
 | `Test236StructReadOrder` | a struct field read before a C call, an unknown action or a finalizer changes the struct keeps the value from before (`doc/branch-sinking.md`) | saved valgrind C |
 | `Test237StructAccess` | the C compiler keeps `setField` in front of a header's inline function that reads the field, and reads a field again in a loop that waits for another thread (`doc/c-struct-support.md`) | saved valgrind C |
 | `Test193ThreadStack` | the stack of a `fork` and of a `forkJoin` thread: the stack limit, 16 MB when it is unlimited, `IDRIS2RC2_THREAD_STACK` (`doc/concurrency.md`) | saved valgrind check.sh C |
-| `Test209LazyForceFrames` | a lazy cell forcing itself is found through any nesting depth: chains of 1, 64, 65 and 1,024 cells evaluate each thunk once, a cycle of 257 stops the program (cells built in C, `doc/lazy-memoization.md`) | saved |
+| `Test209LazyForceFrames` | a lazy cell forcing itself is found at any nesting depth: chains of 1 to 10,000 cells evaluate each thunk once; cells that lead into a cycle, directly or through a new cell at each step, stop the program before one is entered twice (cells built in C, `doc/lazy-memoization.md`) | saved |
 
 ## Benchmarks
 

@@ -818,25 +818,19 @@ IDRIS2RC2_Value *idris2rc2_mkLazy(IDRIS2RC2_Value *thunk) {
   IDRIS2RC2_IORef *c = IDRIS2RC2_NEW_CELL(IDRIS2RC2_IORef);
   c->header.tag = IDRIS2RC2_TAG_LAZY;
   atomic_flag_clear(&c->lock);
+  c->evaluator = 0;
   atomic_init(&c->av, thunk);
   return (IDRIS2RC2_Value *)c;
 }
 
-// The cells this thread is evaluating, innermost first: a cell found here
-// is forcing itself. Each frame lives in the idris2rc2_force call that
-// evaluates its cell, so no nesting depth allocates.
-typedef struct IDRIS2RC2_ForceFrame {
-  IDRIS2RC2_IORef *cell;
-  struct IDRIS2RC2_ForceFrame *previous;
-} IDRIS2RC2_ForceFrame;
-
-static _Thread_local IDRIS2RC2_ForceFrame *tl_forcing = NULL;
-
-static bool forcingHere(IDRIS2RC2_IORef *c) {
-  for (IDRIS2RC2_ForceFrame *f = tl_forcing; f; f = f->previous)
-    if (f->cell == c)
-      return true;
-  return false;
+// This thread's number for IDRIS2RC2_IORef's `evaluator`, given out on the
+// first force that evaluates. Never 0, and not reused by a later thread.
+static uint32_t threadNumber(void) {
+  static atomic_uint_least32_t last = 0;
+  static _Thread_local uint32_t mine = 0;
+  while (mine == 0)
+    mine = atomic_fetch_add_explicit(&last, 1, memory_order_relaxed) + 1;
+  return mine;
 }
 
 IDRIS2RC2_Value *idris2rc2_force(IDRIS2RC2_Value *v) {
@@ -849,12 +843,6 @@ IDRIS2RC2_Value *idris2rc2_force(IDRIS2RC2_Value *v) {
   if (__atomic_load_n(&c->header.reserved, __ATOMIC_ACQUIRE) & IDRIS2RC2_HDR_FLAG)
     return idris2rc2_dup(atomic_load_explicit(&c->av, memory_order_relaxed));
 
-  if (forcingHere(c)) {
-    // Its own message, without a source line, so a test can expect it.
-    fprintf(stderr, "idris2rc2: a lazy value forces itself\n");
-    exit(1);
-  }
-
   // Take our own reference to the closure under the lock: once the lock is
   // released another thread may store a result and drop the cell's.
   idris2rc2_spin_lock(&c->lock);
@@ -864,16 +852,24 @@ IDRIS2RC2_Value *idris2rc2_force(IDRIS2RC2_Value *v) {
     idris2rc2_spin_unlock(&c->lock);
     return r;
   }
+  // A thread that started on this cell stores a value before it goes on, so
+  // one that finds its own number here is still evaluating it. Another
+  // thread can write its number in between; the cell is then entered once
+  // more and found the next time round.
+  uint32_t const me = threadNumber();
+  if (c->evaluator == me) {
+    // Its own message, without a source line, so a test can expect it.
+    fprintf(stderr, "idris2rc2: a lazy value forces itself\n");
+    exit(1);
+  }
+  c->evaluator = me;
   idris2rc2_dup(x);
   idris2rc2_spin_unlock(&c->lock);
 
-  IDRIS2RC2_ForceFrame frame = {c, tl_forcing};
-  tl_forcing = &frame;
   IDRIS2RC2_Closure *k = (IDRIS2RC2_Closure *)x;
   for (int i = 0; i < k->filled; ++i)
     idris2rc2_dup(k->args[i]);
   IDRIS2RC2_Value *r = idris2rc2_trampoline(idris2rc2_dispatchFn(k->fn, k->arity, k->args));
-  tl_forcing = frame.previous;
 
   idris2rc2_spin_lock(&c->lock);
   if (!(c->header.reserved & IDRIS2RC2_HDR_FLAG)) {

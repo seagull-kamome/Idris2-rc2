@@ -100,7 +100,11 @@ only ever read and written through `av`, an IORef only through `v`.
   (`constructor-layout.md`, "The reserved byte"). Whether a cell is
   evaluated is decided by this flag, never by looking at `v`: an
   unevaluated `v` is a closure another thread may free at any moment.
-  The cell stays the size of an IORef.
+- `evaluator` is the number of the thread that last started to evaluate
+  the cell, 0 when none has. It is read and written only under the lock,
+  and it is how a cell that forces itself is found ("`Force`", step 3).
+  It sits between the lock and `v`, in space the alignment of `v` leaves
+  unused, so the cell stays the size of an IORef.
 
 ## `Force`
 
@@ -112,21 +116,27 @@ only ever read and written through `av`, an IORef only through `v`.
    `v` dup'd, without the lock. A value is written once and never
    replaced while the cell lives.
 3. A cell whose `v` is a saturated closure:
-   - If the cell is on this thread's stack of cells being evaluated,
-     stop with "idris2rc2: a lazy value forces itself" on stderr and exit
-     status 1. The stack is only searched
-     here, on the way to evaluating, which costs far more.
-   - Otherwise, under the lock, re-read `v` and, if it is still the
-     closure, dup the closure itself (not just its captures: another
-     thread may store a result and drop the cell's reference to the
-     closure at any moment after the lock is released). Release the
-     lock, push the cell on this thread's stack, and evaluate through
-     that reference: dup the captures and call
-     the function, as `idris2rc2_dispatchWithExtra` does for a shared
-     closure, then trampoline, then drop the reference. The closure
-     stays in the cell, so another thread can evaluate it at the same
-     time.
-   - Pop, take the lock. If the flag is still clear, store the result
+   - Under the lock, re-read `v` and the flag: if another thread has
+     stored a value meanwhile, return it as in step 2.
+   - If `evaluator` is this thread's own number, stop with "idris2rc2: a
+     lazy value forces itself" on stderr and exit status 1. A thread that
+     has started on a cell stores a value there before it goes on, so an
+     unevaluated cell with its number is one it is still evaluating. The
+     numbers are given out once per thread and never reused. This costs
+     the same at any nesting depth; searching the cells being evaluated
+     would make a chain of n nested forces take n^2 steps.
+   - Otherwise write this thread's number, and dup the closure itself (not
+     just its captures: another thread may store a result and drop the
+     cell's reference to the closure at any moment after the lock is
+     released). Release the lock and evaluate through that reference: dup
+     the captures and call the function, as `idris2rc2_dispatchWithExtra`
+     does for a shared closure, then trampoline, then drop the reference.
+     The closure stays in the cell, so another thread can evaluate it at
+     the same time. That thread then writes its own number over the first
+     one. If the cell does force itself, the first thread no longer finds
+     its number, enters the cell once more, writes the number again, and
+     finds it the next time round.
+   - Take the lock. If the flag is still clear, store the result
      with one dup, so the cell and the caller each own a reference, set
      the flag (an atomic OR with release order, which keeps the byte's
      other bit), and drop the cell's reference to the
