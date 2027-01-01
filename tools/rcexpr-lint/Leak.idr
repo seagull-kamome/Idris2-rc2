@@ -644,10 +644,13 @@ mutual
   walk env m st RErasedNode = leaf env m st "erased" []
   walk _ _ _ (RCrashNode _) = MkRes Nothing []
   walk env m st (RDupNode v n body) = case v of
-      RVar i => let r = walk env m (addRefs i (cast n) st) body
-                in if env.events && isJust (lookup i st.owned)
-                      then { finds := MkAnomaly env.defName (Duped (cast n) env.inLoop) i "" :: r.finds } r
-                      else r
+      RVar i =>
+          let r = walk env m (addRefs i (cast n) st) body
+          in if contains i env.nativeFields
+                then { finds := MkAnomaly env.defName NativeFieldDup i "dup" :: r.finds } r
+                else if env.events && isJust (lookup i st.owned)
+                        then { finds := MkAnomaly env.defName (Duped (cast n) env.inLoop) i "" :: r.finds } r
+                        else r
       _ => walk env m st body
   walk env m st (RDropNode vs body) =
       let (st', fs) = consumeAll env "drop" ByDrop st vs

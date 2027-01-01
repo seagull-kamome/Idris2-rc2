@@ -47,3 +47,14 @@ def BadDrop  (fun args= ["v1:Ret2:1=Int,Boxed"] ret= Boxed)
     Main.Left [datacon] tag= Just 1 args= [v2, v3] ->
       drop [v2]
       v3
+
+def BadDup  (fun args= ["v1:Ret2:1=Int,Boxed:2=Boxed,Int"] ret= Boxed)
+  case v1 of
+    Main.Left [datacon] tag= Just 1 args= [v2, v3] ->
+      dup v2
+      v3
+    Main.Right [datacon] tag= Just 2 args= [v4, v5] ->
+      dup v4
+      drop [v4]
+      dup v5 x3
+      v4

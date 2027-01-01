@@ -108,7 +108,7 @@ check "immcast.rcexpr (a Boxed local bound to a cast to a small type is an immed
 check "emptycase.rcexpr (a case with no alternative, with or without a default, is an anomaly; the other shapes are not)" "$TESTS_DIR/emptycase.rcexpr" 1
 check "joinedge.rcexpr (a jump whose arguments do not match its join's parameters, or outside its scope, and a shadowing join are anomalies)" "$TESTS_DIR/joinedge.rcexpr" 1
 check "memos.rcexpr (one memoize per CAF, including moved and nested sites)" "$TESTS_DIR/memos.rcexpr" 1
-check "retwidth.rcexpr (check RetN widths and reject drops of native fields by tag and position)" "$TESTS_DIR/retwidth.rcexpr" 1
+check "retwidth.rcexpr (check RetN widths and reject dup and drop of native fields by tag and position)" "$TESTS_DIR/retwidth.rcexpr" 1
 check "leak.rcexpr (every leak-check finding fires)" "$TESTS_DIR/leak.rcexpr" 1
 check "borrowed.rcexpr (a Borrowed local is never dropped or handed over, and its lender still drops it)" "$TESTS_DIR/borrowed.rcexpr" 1
 check "borrow.rcexpr (borrow statistics, hand-counted)" "$TESTS_DIR/borrow.rcexpr" 0 --borrow-stats
