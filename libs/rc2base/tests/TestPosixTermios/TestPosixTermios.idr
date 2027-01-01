@@ -295,6 +295,8 @@ testWinSize master slave = do
   ok "setWinSize" =<< setWinSize master 100 31
   r <- getWinSize slave
   putStrLn ("getWinSize: " ++ either (\e => "error " ++ show e) show r)
+  px <- getWinSizePixels slave
+  putStrLn ("getWinSizePixels, which nobody set: " ++ either (\e => "error " ++ show e) show px)
 
 main : IO ()
 main = do

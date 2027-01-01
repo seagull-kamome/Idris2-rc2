@@ -57,6 +57,23 @@ export
 writeString : FileDesc -> String -> IO (Either Errno ())
 writeString fd s = writeBytes fd (encode (unpack s))
 
+||| Write all of a buffer, going on after a partial write.
+export
+writeBuffer : FileDesc -> Buffer -> IO (Either Errno ())
+writeBuffer fd b = do
+  size <- rawSize b
+  if size == 0 then pure (Right ()) else do
+    r <- write fd b
+    case r of
+      Left e => if e == EINTR then writeBuffer fd b else pure (Left e)
+      Right n =>
+        let left = size - cast n in
+        if left <= 0 then pure (Right ()) else do
+          Just rest <- newBuffer left
+            | Nothing => pure (Left (MkErrno 12))
+          copyData b (cast n) left rest 0
+          writeBuffer fd rest
+
 ||| Read what is available (at most 4096 bytes). Blocks if nothing is; call it
 ||| when the descriptor was reported readable. An empty result is end of file.
 export
@@ -120,6 +137,23 @@ outputSize output = do
 export
 terminalSize : Terminal -> IO (Len, Len)
 terminalSize t = outputSize t.output
+
+||| The width and height of a cell in pixels, if the terminal tells its size in
+||| pixels. A border that it counts is less than a pixel a cell.
+export
+cellPixels : Terminal -> IO (Maybe (Len, Len))
+cellPixels t = do
+  Right (w, h) <- getWinSizePixels t.output
+    | Left _ => pure Nothing
+  (cols, rows) <- terminalSize t
+  let (cw, ch) = (cast w `div` cols, cast h `div` rows)
+  pure (if cw > 0 && ch > 0 then Just (cw, ch) else Nothing)
+
+||| Whether the terminal may be asked what it can do: not one without colours,
+||| and not the Linux console, some versions of which show the question.
+export
+answersQuestions : ColorDepth -> IO Bool
+answersQuestions depth = (\t => depth /= Mono && t /= Just "linux") <$> getEnv "TERM"
 
 ||| Ask the terminal to report mouse buttons, drags and the wheel (SGR
 ||| encoding), or stop doing so. Mouse reporting takes the mouse away from

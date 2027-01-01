@@ -606,6 +606,8 @@ tcgetsid fd = do
 
 %inline %foreign "CExpr:(({ struct winsize w; memset(&w, 0, sizeof(w)); ioctl($1, TIOCGWINSZ, &w) < 0 ? -1 : (int)(w.ws_col | ((unsigned)w.ws_row << 16)); })),libc,sys/ioctl.h;string.h"
 prim__tiocgwinsz : Int32 -> PrimIO Int32
+%inline %foreign "CExpr:(({ struct winsize w; memset(&w, 0, sizeof(w)); ioctl($1, TIOCGWINSZ, &w) < 0 ? (int64_t)-1 : (int64_t)(w.ws_xpixel | ((unsigned)w.ws_ypixel << 16)); })),libc,sys/ioctl.h;string.h;stdint.h"
+prim__tiocgwinszPixels : Int32 -> PrimIO Int64
 %inline %foreign "CExpr:(({ struct winsize w; memset(&w, 0, sizeof(w)); w.ws_col = $2; w.ws_row = $3; ioctl($1, TIOCSWINSZ, &w); })),libc,sys/ioctl.h;string.h"
 prim__tiocswinsz : Int32 -> Bits32 -> Bits32 -> PrimIO Int32
 
@@ -615,6 +617,16 @@ public export
 getWinSize : FileDesc -> IO (Either Errno (Nat, Nat))
 getWinSize fd = do
   r <- primIO (prim__tiocgwinsz fd.rawfd)
+  if r < 0
+     then Left <$> errno
+     else let v = cast {to = Nat} r in pure (Right (mod v 65536, div v 65536))
+
+||| The size of the terminal in pixels: (width, height). Many terminals do not
+||| report it, which gives (0, 0), and some count a border around the cells.
+public export
+getWinSizePixels : FileDesc -> IO (Either Errno (Nat, Nat))
+getWinSizePixels fd = do
+  r <- primIO (prim__tiocgwinszPixels fd.rawfd)
   if r < 0
      then Left <$> errno
      else let v = cast {to = Nat} r in pure (Right (mod v 65536, div v 65536))

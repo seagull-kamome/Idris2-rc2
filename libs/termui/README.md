@@ -25,7 +25,9 @@ terminal runtime (raw mode, key and mouse input, resize, timers, signals) and th
 Elm-style program model with runtime-managed focus are implemented, with
 widgets (text field, multi-line editor, list, scroll view, spinner, progress bar,
 table), styled text (with a pretty-printer `Doc` as a source), a Markdown reader with themes and a viewer whose blocks fold, labels with styles of
-their own and a canvas for painting single cells. Demos: [`examples/Demo.idr`](examples/Demo.idr),
+their own, a canvas for painting single cells, and pictures (images with Sixel or kitty's protocol,
+half blocks elsewhere). Demos: [`examples/Demo.idr`](examples/Demo.idr),
+[`examples/Picture.idr`](examples/Picture.idr) (a picture with a menu over it),
 [`examples/Editor.idr`](examples/Editor.idr),
 [`examples/Chat.idr`](examples/Chat.idr) (a chat log),
 [`examples/LlmChat.idr`](examples/LlmChat.idr) (a chat with a language model that streams its reply, shown as Markdown with blocks that fold). It needs the `web` package (`-p web`) for the HTTP client.

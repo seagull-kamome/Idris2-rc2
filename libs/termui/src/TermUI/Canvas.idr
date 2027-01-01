@@ -107,6 +107,7 @@ cellAt c x y =
 -- bottom one. A pixel of the terminal's own colour (`Default`) is left to the
 -- background, so the cell uses the lower half block, or a blank, instead.
 
+export
 upperHalf, lowerHalf : Char
 upperHalf = '\x2580'
 lowerHalf = '\x2584'

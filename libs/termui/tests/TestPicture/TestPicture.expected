@@ -1,0 +1,58 @@
+-- size
+[(0, (0, 0)), (1, (1, 1)), (4, (2, 1)), (10, (5, 1))]
+((4, 4), ((3, 3), ((10, 2), (0, 0))))
+(0, (0, (0, 0)))
+-- scaling: means when smaller, the nearest when larger
+(2, 1) [5, 50, 7, 25, 50, 7]
+(1, 2) [15, 0, 7, 15, 100, 7]
+(8, 1) [0, 50, 7, 0, 50, 7, 10, 50, 7, 10, 50, 7, 20, 50, 7, 20, 50, 7, 30, 50, 7, 30, 50, 7]
+-- the same pixels have the same key
+(True, (True, False))
+False
+-- dots, in the middle of 6 x 3 cells
+|rr rr rr gg gg gg   |
+|rb rb rb gw gw gw   |
+|bb bb bb ww ww ww   |
+|                    |
+-- dots on a coloured box: what the picture leaves keeps its background
+|   rb gw   |
+-- cells of a picture, with a menu over it
+|## ## ## ## ## ##   |
+|## ## aa bb ## ##   |
+|## ## ## ## ## ##   |
+|                    |
+-- Sixel leaves the last row of the screen to dots, kitty does not
+|## ## ## ## ## ##   |
+|## ## ## ## ## ##   |
+|bb bb bb ww ww ww   |
+|## ## ## ## ## ##   |
+|## ## ## ## ## ##   |
+|## ## ## ## ## ##   |
+-- what is drawn: all of it, nothing, what the menu covered
+["6x3 at 0,0 from 0,0"]
+["6x1 at 0,0 from 0,0", "2x1 at 0,1 from 0,1", "2x1 at 4,1 from 4,1", "6x1 at 0,2 from 0,2"]
+[]
+["2x1 at 2,1 from 2,1"]
+["6x1 at 0,1 from 0,1"]
+-- a cell of kitty's: the character, its row, its column, the rest of the key
+True
+<1109742><773><781><782> <1109742><119364><119364><773>
+-- a picture sent to kitty
+<ESC>_Ga=T,U=1,q=2,i=7,f=24,s=2,v=2,c=2,r=1,m=0;/wAAAP8AAAD/////<ESC>\
+[4096, 4096, 1408] of 9600
+<ESC>_Ga=T,U=1,q=2,i=7,f=24,s=30,v=20,c=3,r=1,m=0
+<ESC>_Ga=d,d=I,q=2,i=7<ESC>\<ESC>_Ga=d,d=I,q=2,i=8<ESC>\
+-- Sixel: a whole picture, then its lower right cell
+<ESC>[2;4H<ESC>P0;1;0q"1;1;4;8#999;2;100;100;100#999??oo$#90;2;0;100;0#90??NN$#9;2;0;0;100#9oo$#900;2;100;0;0#900NN-#999??BB$#9BB<ESC>\
+<ESC>[3;5H<ESC>P0;1;0q"1;1;2;4#999;2;100;100;100#999NN<ESC>\
+-- Sixel: half grey with 8 colours is every other dot
+<ESC>[1;1H<ESC>P0;1;0q"1;1;8;6#7;2;100;100;100#7iTiTiTiT$#0;2;0;0;0#0TiTiTiTi<ESC>\
+-- Sixel: a side over 1000 pixels is cut in two
+<ESC>[1;1H<ESC>P0;1;0q"1;1;1000;6#0;2;0;0;0#0!1000~<ESC>\<ESC>[1;101H<ESC>P0;1;0q"1;1;200;6#0;2;0;0;0#0!200~<ESC>\
+-- answers
+<ESC>_Gi=31;OK<ESC>\ -> KittyGraphics True; keys: 0
+<ESC>_Gi=31;EINVAL:bad<ESC>\x -> KittyGraphics False, KChar 'x'; keys: 1
+<ESC>[6;18;9t<ESC>[?1;0;256S<ESC>[?62;4;22c -> CellPixels 9 18, ColourRegisters 256, DeviceAttributes [4, 22]; keys: 0
+<ESC>[?1;3Sq -> KChar 'q'; keys: 1
+<ESC>_Gi=31;O ->  +9 waiting; keys: 0
+<ESC>_x -> Alt+KChar '_', KChar 'x'; keys: 2

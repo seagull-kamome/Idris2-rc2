@@ -16,10 +16,12 @@ import Data.List
 import Data.Maybe
 import Data.SortedMap
 import TermUI.Canvas
+import TermUI.Graphics
 import public TermUI.Cell
 import TermUI.Layout
 import TermUI.Len
 import TermUI.Node
+import TermUI.Picture
 import TermUI.Style
 import TermUI.Width
 
@@ -50,6 +52,7 @@ record Frame where
   frameWidth, frameHeight : Len
   buf : Buffer
   marks : IORef (SortedMap Int (List Char))
+  pictures : IORef (List Placed)    -- the pictures painted, each size once
 
 export
 newFrame : Len -> Len -> IO Frame
@@ -57,7 +60,7 @@ newFrame w h = do
   let w' = nonneg w
       h' = nonneg h
   b <- newGrid w' h'
-  MkFrame w' h' b <$> newIORef empty
+  MkFrame w' h' b <$> newIORef empty <*> newIORef []
 
 within : Frame -> Len -> Len -> Bool
 within f = inGrid f.frameWidth f.frameHeight
@@ -78,6 +81,17 @@ getCell f x y =
        ms <- if (a .&. markedBit) /= 0 then fromMaybe [] . lookup at <$> readIORef f.marks else pure []
        pure (MkCell (unpackGlyph g) (unpackStyle fg bg a) ms)
      else pure blank
+
+||| What picture a cell shows and where in it; `Nothing` for a cell of text.
+export
+pictureCellAt : Frame -> Len -> Len -> IO (Maybe PictureCell)
+pictureCellAt f x y = do
+  let at = offset f x y
+  a <- getBits32 f.buf (at + 12)
+  if (a .&. pictureBit) == 0 then pure Nothing else do
+    key <- getBits32 f.buf (at + 4)
+    let (col, row) = pictureWordPlace a
+    pure (Just (MkPictureCell x y key col row))
 
 ||| The glyph of a cell, without building the cell.
 export
@@ -166,7 +180,7 @@ dropMarks : Frame -> Int -> IO ()
 dropMarks f at = do
   a <- getBits32 f.buf (at + 12)
   when ((a .&. markedBit) /= 0) $ do
-    setBits32 f.buf (at + 12) (a .&. 0xff)
+    setBits32 f.buf (at + 12) (a .&. complement markedBit)
     modifyIORef f.marks (delete at)
 
 setCell : Frame -> Len -> Len -> Char -> (fg, bg, attrs : Bits32) -> IO ()
@@ -248,9 +262,61 @@ blitCanvas f clip r c = do
       lastG <- glyphAt f (x1 - 1) y
       when (charWidth lastG == 2) $ blankGlyphAt (x1 - 1) y
 
+-- A picture shown in `cols` x `rows` cells, of which those in the clip are
+-- painted. What it leaves of its box keeps what is there. On the last row of
+-- the screen it is always dots: a terminal scrolls when a Sixel image ends there.
+paintPicture : Graphics -> Frame -> Clip -> Rect -> (cols, rows : Len) -> Picture -> IO ()
+paintPicture g f clip r cols rows p = do
+  let placed = placedAt cols rows p
+      c = intersect clip (intersect (clipRect r) (MkClip r.x r.y (r.x + cols) (r.y + rows)))
+      xs = span c.x0 c.x1
+      ys = span c.y0 c.y1
+  unless (null xs || null ys) $
+    modifyIORef f.pictures (\ps => if any (\q => q.key == placed.key) ps then ps else placed :: ps)
+  case g of
+    Dots => dots xs ys
+    Sixel cw ch _ => do
+      let (last, above) = partition (== f.frameHeight - 1) ys
+      image placed cw ch xs above
+      dots xs last
+    Placeholders cw ch => image placed cw ch xs ys
+  where
+    bgAt : Len -> Len -> IO Bits32
+    bgAt x y = getBits32 f.buf (offset f x y + 8)
+
+    image : Placed -> (cw, ch : Len) -> (xs, ys : List Len) -> IO ()
+    image placed cw ch xs ys = do
+      let (left, top, w, h) = placeIn p (cols * cw) (rows * ch)
+          covers = \from, size, cell, i => (i + 1) * cell > from && i * cell < from + size
+      traverse_ (\y => when (covers top h ch (y - r.y)) $
+                         traverse_ (\x => when (covers left w cw (x - r.x)) $ do
+                                            bg <- bgAt x y
+                                            setCell f x y ' ' placed.key bg (pictureWord (x - r.x) (y - r.y))) xs) ys
+
+    dots : (xs, ys : List Len) -> IO ()
+    dots xs ys = do
+      let (left, top, w, h) = placeIn p cols (2 * rows)
+      when (w > 0 && h > 0 && not (null ys)) $ do
+        px <- scaledTo p w h
+        let dot : Len -> Len -> IO (Maybe Bits32)
+            dot x y =
+              if x < left || x >= left + w || y < top || y >= top + h then pure Nothing else do
+                let at = 3 * (cast (y - top) * cast w + cast (x - left))
+                Just . packColor <$> [| RGB (getBits8 px at) (getBits8 px (at + 1)) (getBits8 px (at + 2)) |]
+        traverse_ (\y => traverse_ (\x => do
+                    upper <- dot (x - r.x) (2 * (y - r.y))
+                    lower <- dot (x - r.x) (2 * (y - r.y) + 1)
+                    case (upper, lower) of
+                      (Nothing, Nothing) => pure ()
+                      (Nothing, Just l) => do bg <- bgAt x y
+                                              setCell f x y lowerHalf l bg 0
+                      (Just u, Nothing) => do bg <- bgAt x y
+                                              setCell f x y upperHalf u bg 0
+                      (Just u, Just l) => setCell f x y upperHalf u l 0) xs) ys
+
 -- Children are clipped to the content box of their parent.
-paintLaid : Frame -> Clip -> Style -> Laid -> IO ()
-paintLaid f c inherited (LText r s ls) = do
+paintLaid : Graphics -> Frame -> Clip -> Style -> Laid -> IO ()
+paintLaid _ f c inherited (LText r s ls) = do
   let st = s `over` inherited
       cl = intersect c (clipRect r)
   traverse_ (\(i, l) => paintLine cl r.x (r.y + i) st (unpack l)) (zip [0 .. count ls] ls)
@@ -275,14 +341,15 @@ paintLaid f c inherited (LText r s ls) = do
              else put f c x y ' ' s
           paintLine c (x + 2) y s rest
         _ => put f c x y ch s >> paintLine c (x + 1) y s rest
-paintLaid f c _ (LCanvas r cv) = blitCanvas f (intersect c (clipRect r)) r cv
-paintLaid f c inherited (LBox r p kids) = do
+paintLaid _ f c _ (LCanvas r cv) = blitCanvas f (intersect c (clipRect r)) r cv
+paintLaid g f c _ (LPicture r (cols, rows) p) = paintPicture g f c r cols rows p
+paintLaid g f c inherited (LBox r p kids) = do
   let st = p.pStyle `over` inherited
       cl = intersect c (clipRect r)
   when (st /= inherited || hasBorder p.pBorder) $ fillRect cl r st
   paintBorder cl r p.pBorder (p.pBorderStyle `over` st)
   let inner = intersect cl (clipRect (innerRect p r))
-  traverse_ (paintLaid f inner st) kids
+  traverse_ (paintLaid g f inner st) kids
   where
     hasBorder : Border -> Bool
     hasBorder NoBorder = False
@@ -320,14 +387,20 @@ paintLaid f c inherited (LBox r p kids) = do
         put f c right bottom br s
 
 ||| Lay out `view` in `w` x `h` cells and paint it into a fresh frame; the
-||| layout is returned too, for finding where nodes ended up.
+||| layout is returned too, for finding where nodes ended up. Pictures are
+||| painted as the terminal shows them.
 export
-renderLaid : Node msg -> (w : Len) -> (h : Len) -> IO (Frame, Laid)
-renderLaid view w h = do
+renderLaidFor : Graphics -> Node msg -> (w : Len) -> (h : Len) -> IO (Frame, Laid)
+renderLaidFor g view w h = do
   f <- newFrame w h
   let laid = layout view w h
-  paintLaid f (MkClip 0 0 w h) plain laid
+  paintLaid g f (MkClip 0 0 w h) plain laid
   pure (f, laid)
+
+||| `renderLaidFor Dots`.
+export
+renderLaid : Node msg -> (w : Len) -> (h : Len) -> IO (Frame, Laid)
+renderLaid = renderLaidFor Dots
 
 ||| Lay out `view` in `w` x `h` cells and paint it into a fresh frame.
 export

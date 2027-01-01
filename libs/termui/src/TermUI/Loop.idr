@@ -48,6 +48,7 @@ Show TimerId where
 public export
 data Event
   = EInput Input
+  | EAnswer Answer           -- what the terminal says when asked
   | EResize Len Len          -- columns, rows
   | ETimer TimerId           -- the timer that fired
   | ETerminate               -- SIGINT, SIGTERM or SIGHUP
@@ -59,6 +60,7 @@ data Event
 export
 Show Event where
   show (EInput i) = "EInput " ++ show i
+  show (EAnswer a) = "EAnswer " ++ show a
   show (EResize c r) = "EResize " ++ show c ++ " " ++ show r
   show (ETimer n) = "ETimer " ++ show n
   show ETerminate = "ETerminate"
@@ -194,6 +196,9 @@ waitEvents l timeoutMs = do
     Left e => pure (if e == EINTR then [] else [EEndOfInput])
     Right ready => concat <$> traverse handle ready
   where
+    heard : Either Answer Input -> Event
+    heard = either EAnswer EInput
+
     sameSignal : Signal -> Signal -> Bool
     sameSignal (MkSignal a) (MkSignal b) = a == b
 
@@ -227,20 +232,20 @@ waitEvents l timeoutMs = do
         Just st => feedPaste st new
         Nothing => do
           old <- readIORef l.pending
-          let (inputs, rest) = parseInput False (old ++ new)
+          let (found, rest) = parseTerminal False (old ++ new)
           if isPrefixOf pasteStart rest
              then do
                writeIORef l.pending []
                cancelTimer l EscapeKey
                writeIORef l.paste (Just ([], []))
                more <- feedPaste ([], []) (drop (length pasteStart) rest)
-               pure (map EInput inputs ++ more)
+               pure (map heard found ++ more)
              else do
                writeIORef l.pending rest
                if null rest
                   then cancelTimer l EscapeKey
                   else ignore (armTimer l EscapeKey 30 False)
-               pure (map EInput inputs)
+               pure (map heard found)
       where
         feedPaste : (List (List Bits8), List Bits8) -> List Bits8 -> IO (List Event)
         feedPaste (chunks, hold) new = do
@@ -274,7 +279,7 @@ waitEvents l timeoutMs = do
         Nothing => do
           held <- readIORef l.pending
           writeIORef l.pending []
-          pure (map EInput (fst (parseInput True held)))
+          pure (map heard (fst (parseTerminal True held)))
 
     fireTimer : Int32 -> IO (List Event)
     fireTimer raw = do

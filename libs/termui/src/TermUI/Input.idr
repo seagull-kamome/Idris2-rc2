@@ -1,12 +1,13 @@
 ||| Decoding of the bytes a terminal sends into key and paste events.
 ||| The parser is pure and incremental: bytes that may be the beginning of
 ||| a longer sequence are handed back to be completed by the next read.
-||| Mouse reports and other unknown sequences are dropped.
+||| Unknown sequences are dropped.
 |||
 ||| Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
 ||| Licensed under the BSD 3-Clause License.
 module TermUI.Input
 
+import Data.Either
 import Data.List
 import Data.Maybe
 import Data.String
@@ -50,6 +51,14 @@ record MouseEvent where
   column, row : Len
   mouseMods : Mods
   clicks : Nat   -- 1, 2 or 3 for a press of the left button in a run of quick presses at one cell
+
+||| What the terminal answers to `graphicsQuery` (`TermUI.Graphics`).
+public export
+data Answer
+  = KittyGraphics Bool              -- whether it took the picture of the question
+  | CellPixels Len Len              -- the width and height of a cell
+  | ColourRegisters Nat             -- of Sixel
+  | DeviceAttributes (List Nat)
 
 public export
 data Input
@@ -104,6 +113,21 @@ Eq MouseEvent where
       tagA ButtonUp = 1
       tagA Drag = 2
       tagA Move = 3
+
+export
+Eq Answer where
+  KittyGraphics a == KittyGraphics b = a == b
+  CellPixels w h == CellPixels w' h' = w == w' && h == h'
+  ColourRegisters a == ColourRegisters b = a == b
+  DeviceAttributes a == DeviceAttributes b = a == b
+  _ == _ = False
+
+export
+Show Answer where
+  show (KittyGraphics ok) = "KittyGraphics " ++ show ok
+  show (CellPixels w h) = "CellPixels " ++ show w ++ " " ++ show h
+  show (ColourRegisters n) = "ColourRegisters " ++ show n
+  show (DeviceAttributes as) = "DeviceAttributes " ++ show as
 
 export
 Eq Input where
@@ -203,6 +227,7 @@ Show Input where
 data Step
   = Need                                -- more bytes are needed
   | Got (Maybe Input) Nat               -- an event (or none for ignored bytes) and how many bytes it took
+  | Heard Answer Nat                    -- an answer of the terminal and how many bytes it took
 
 ||| The bytes that open a bracketed paste: ESC [ 2 0 0 ~.
 export
@@ -226,13 +251,13 @@ export
 pasteEnd : List Bits8
 pasteEnd = [27, 91, 50, 48, 49, 126]
 
-||| Decode as many events as `bytes` holds. `final` says no more bytes are
+||| Decode as many events and answers as `bytes` holds. `final` says no more bytes are
 ||| coming right now, so a lone ESC is the Escape key; otherwise it may start
 ||| a sequence. The second component is the incomplete tail to prepend to the
 ||| next read.
 export
-parseInput : (final : Bool) -> List Bits8 -> (List Input, List Bits8)
-parseInput final bytes = loop (map cast bytes) 0 []
+parseTerminal : (final : Bool) -> List Bits8 -> (List (Either Answer Input), List Bits8)
+parseTerminal final bytes = loop (map cast bytes) 0 []
   where
     utf8Length : Int -> Nat
     utf8Length b =
@@ -331,6 +356,26 @@ parseInput final bytes = loop (map cast bytes) 0 []
          else Just (Mouse (MkMouseEvent button action (cast (col `minus` 1)) (cast (r `minus` 1)) mods 1))
     sgrMouse _ _ = Nothing
 
+    -- ESC [ parameters final: the answers, whose parameters begin with ?
+    -- but for the size of a cell.
+    csiAnswer : Int -> List Int -> Maybe Answer
+    csiAnswer 99 pb = Just (DeviceAttributes (drop 1 (numbers pb)))
+    csiAnswer 83 pb = case numbers pb of
+                        [1, 0, n] => Just (ColourRegisters n)
+                        _ => Nothing
+    csiAnswer 116 pb = case numbers pb of
+                         [6, h, w] => Just (CellPixels (cast w) (cast h))
+                         _ => Nothing
+    csiAnswer _ _ = Nothing
+
+    -- `bs` follows ESC _ G: up to ESC \, the answer to a command of kitty's protocol.
+    kittyStep : Bool -> List Int -> Step
+    kittyStep final bs =
+      case splitAtMarker [27, 92] (map cast bs) of
+        Just (body, after) =>
+          Heard (KittyGraphics (isSuffixOf (encode [';', 'O', 'K']) body)) (length bs `minus` length after)
+        Nothing => if final then Got Nothing (length bs) else Need
+
     -- `bs` follows ESC [; the bytes it takes are counted from there.
     csiStep : Bool -> List Int -> Step
     csiStep final bs =
@@ -346,6 +391,7 @@ parseInput final bytes = loop (map cast bytes) 0 []
             then case splitPaste after of
                    Just (text, post) => Got (Just (Paste (pack (decodeBytes text)))) (length bs `minus` length post)
                    Nothing => if final then Got (Just (Paste (pack (decodeBytes after)))) (length bs) else Need
+          else if head' pb == Just 63 || f == 116 then maybe (Got Nothing) Heard (csiAnswer f pb) (S upto)
             else Got (csiKey f (numbers pb)) (S upto)
 
     step : Bool -> List Int -> Step
@@ -356,13 +402,20 @@ parseInput final bytes = loop (map cast bytes) 0 []
         (91 :: more) =>
           case csiStep final more of
             Got ev taken => Got ev (taken + 2)
+            Heard a taken => Heard a (taken + 2)
             Need => Need
         [79] => if final then Got Nothing 2 else Need
         (79 :: c :: _) => Got (csiKey c []) 3
+        (95 :: 71 :: more) =>
+          case kittyStep final more of
+            Got ev taken => Got ev (taken + 3)
+            Heard a taken => Heard a (taken + 3)
+            Need => Need
         (27 :: _) => Got (Just (Press KEscape (MkMods False False True))) 2
         _ => case step final rest of
                Got (Just (Press k m)) taken => Got (Just (Press k ({ alt := True } m))) (S taken)
                Got ev taken => Got ev (S taken)
+               Heard a taken => Heard a (S taken)
                Need => Need
     step final (b :: rest) =
       if b < 0x80 then Got (Just (asciiKey b)) 1
@@ -385,10 +438,17 @@ parseInput final bytes = loop (map cast bytes) 0 []
 
     -- Walks the bytes once; `skip` of them still belong to the event begun
     -- before, and a byte with none left begins the next.
-    loop : List Int -> (skip : Nat) -> List Input -> (List Input, List Bits8)
+    loop : List Int -> (skip : Nat) -> List (Either Answer Input) -> (List (Either Answer Input), List Bits8)
     loop [] _ acc = (reverse acc, [])
     loop (_ :: xs) (S k) acc = loop xs k acc
     loop bs@(_ :: xs) Z acc =
       case step final bs of
         Need => (reverse acc, map cast bs)
-        Got ev taken => loop xs (taken `minus` 1) (maybe acc (:: acc) ev)
+        Got ev taken => loop xs (taken `minus` 1) (maybe acc (\e => Right e :: acc) ev)
+        Heard a taken => loop xs (taken `minus` 1) (Left a :: acc)
+
+||| `parseTerminal` for a program that has asked the terminal nothing: answers
+||| are dropped.
+export
+parseInput : (final : Bool) -> List Bits8 -> (List Input, List Bits8)
+parseInput final bytes = let (found, rest) = parseTerminal final bytes in (mapMaybe getRight found, rest)

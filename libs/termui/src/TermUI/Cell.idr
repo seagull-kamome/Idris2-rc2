@@ -28,6 +28,23 @@ export
 markedBit : Bits32
 markedBit = 0x100
 
+||| Bit 9 of the attribute word: the cell is part of a picture. Its column and
+||| row in the picture are in the bits above, and the foreground word is the
+||| key of the picture.
+export
+pictureBit : Bits32
+pictureBit = 0x200
+
+||| The attribute word of the cell (`col`, `row`) of a picture, both below 2048.
+export
+pictureWord : (col, row : Len) -> Bits32
+pictureWord col row = pictureBit .|. shiftL (cast col) 10 .|. shiftL (cast row) 21
+
+||| The column and row in an attribute word that has `pictureBit`.
+export
+pictureWordPlace : Bits32 -> (Len, Len)
+pictureWordPlace a = (cast (shiftR a 10 .&. 0x7ff), cast (shiftR a 21))
+
 export
 packGlyph : Char -> Bits32
 packGlyph g = cast (ord g) `xor` 0x20
@@ -69,7 +86,7 @@ newGrid w h = do
 ||| The style of a cell from its colour and attribute words.
 export
 unpackStyle : (fg, bg, attrs : Bits32) -> Style
-unpackStyle fg bg a = MkStyle (unpackColor fg) (unpackColor bg) (cast (a .&. 0xff)) 0
+unpackStyle fg bg a = MkStyle (if (a .&. pictureBit) /= 0 then Default else unpackColor fg) (unpackColor bg) (cast (a .&. 0xff)) 0
 
 ||| Whether (x, y) is a cell of a `w` x `h` grid.
 export

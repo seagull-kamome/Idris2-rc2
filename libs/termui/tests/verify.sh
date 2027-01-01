@@ -40,6 +40,8 @@ TESTS=(
     "TestControls|rc2base contrib|check box, buttons and menu bar"
     "TestCanvas|rc2base contrib|canvas: drawing, clipping and wide characters"
     "TestPixels|rc2base contrib|pixels: two to a cell with half blocks, the terminal's own colour left to the background"
+    "TestPicture|rc2base contrib|pictures: sizes, scaling, half blocks, the cells and rectangles drawn, Sixel and kitty's bytes, answers"
+    "TestPictureProgram|rc2base contrib|pictures in a program: the terminal is asked, and shows them the way it answers"
     "TestStyledText|rc2base contrib|styled text: wrapping, prefixes, styles and a pretty-printer Doc"
     "TestLogView|rc2base contrib|log view: following the end, scrolling and resizing"
     "TestLabels|rc2base contrib|labels with styles of their own on the button, check box, tabs, menu bar and key guide"
@@ -54,7 +56,7 @@ TESTS=(
 )
 
 # Tests built with IDRIS2_CFLAGS=-D_GNU_SOURCE (posix_openpt is hidden otherwise).
-NEEDS_GNU_SOURCE=" TestRuntime TestProgram TestApp TestFocusKey TestSuspend TestMinSize TestClickable TestColorDepth "
+NEEDS_GNU_SOURCE=" TestRuntime TestProgram TestApp TestFocusKey TestSuspend TestMinSize TestClickable TestColorDepth TestPictureProgram "
 
 echo "=== Check TESTS against the tests/*/ directories ==="
 listed=()
@@ -97,6 +99,11 @@ rm -f "$PKG_DIR/examples/build/exec/chat"
 ( cd "$PKG_DIR/examples" && ulimit -v 12000000 && timeout 600 \
     "$IDRIS2RC2" --cg rc2 -p termui -p control-async -p rc2base -p contrib -o chat Chat.idr )
 [[ -x "$PKG_DIR/examples/build/exec/chat" ]] || fail "examples/Chat.idr did not build"
+echo "=== rc2 backend: build examples/Picture.idr (build only) ==="
+rm -f "$PKG_DIR/examples/build/exec/picture"
+( cd "$PKG_DIR/examples" && ulimit -v 12000000 && timeout 600 \
+    "$IDRIS2RC2" --cg rc2 -p termui -p control-async -p rc2base -p contrib -o picture Picture.idr )
+[[ -x "$PKG_DIR/examples/build/exec/picture" ]] || fail "examples/Picture.idr did not build"
 
 for entry in "${TESTS[@]}"; do
     IFS='|' read -r t extra desc <<< "$entry"

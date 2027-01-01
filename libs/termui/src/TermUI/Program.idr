@@ -9,6 +9,7 @@
 ||| Licensed under the BSD 3-Clause License.
 module TermUI.Program
 
+import Data.Buffer
 import Data.IORef
 import TermUI.Len
 import Data.List
@@ -23,6 +24,7 @@ import System.Posix.FileDesc
 import System.Posix.Termios
 import System.Posix.Time
 import TermUI.Frame
+import TermUI.Graphics
 import TermUI.Input
 import TermUI.Layout
 import TermUI.Loop
@@ -137,6 +139,13 @@ record Program model msg where
 -------------------------------------------------------------------------------
 -- Runtime
 
+-- What the terminal has answered to `graphicsQuery` so far.
+record Abilities where
+  constructor MkAbilities
+  kitty : Bool
+  registers : Nat
+  cell : Maybe (Len, Len)
+
 record Env model msg where
   constructor MkEnv
   prog : Program model msg
@@ -167,6 +176,9 @@ record Env model msg where
   sched : Scheduler                       -- runs the tasks of `RunTask`
   tasks : IORef (List (String, TaskHandle)) -- the named tasks
   depth : ColorDepth                      -- how many colours the terminal shows
+  graphics : IORef Graphics               -- how it shows pictures
+  asked : IORef (Maybe Abilities)         -- what it has told of that, once the view has had a picture
+  held : IORef (List Bits32)              -- the pictures kitty was given
 
 -- The timer id of an `Every` key, the same for as long as the program runs.
 everyId : Env model msg -> String -> IO Nat
@@ -179,11 +191,32 @@ everyId env key = do
       writeIORef env.keyIds (ids ++ [(key, i)])
       pure i
 
+-- Leave the terminal to others, without the pictures it was given.
+leaveEnv : Env model msg -> IO ()
+leaveEnv env = do
+  held <- readIORef env.held
+  _ <- writeString env.output (forgetPictures held)
+  closeTerminal env.term
+
+-- The cells may have another size in pixels than when the terminal was asked:
+-- it is asked again if it does not tell by itself.
+refreshCell : Env model msg -> IO ()
+refreshCell env = do
+  px <- cellPixels env.term
+  case px of
+    Just (w, h) =>
+      modifyIORef env.graphics (\g => case g of
+                                        Dots => Dots
+                                        Sixel _ _ n => Sixel w h n
+                                        Placeholders _ _ => Placeholders w h)
+    Nothing => writeIORef env.asked Nothing
+
 -- After a stop the terminal is as the shell left it: raw mode, the alternate
 -- screen, the mouse and the whole picture are done again.
 resumeEnv : Env model msg -> IO ()
 resumeEnv env = do
   resumeTerminal env.term
+  writeIORef env.held []
   writeIORef env.mouseOn False
   writeIORef env.prev Nothing
   writeIORef env.shownCursor Nothing
@@ -246,7 +279,7 @@ mutual
     ignore (addOneShot env.loop n ms)
   runCmd env (Perform io) = io >>= dispatch env
   runCmd env Suspend = do
-    closeTerminal env.term
+    leaveEnv env
     -- the whole process group, as the terminal's Ctrl-Z would: a program started by
     -- another one (`--exec`, a shell script) stops with it, and the shell sees the job stop
     stopped <- kill (MkProcessID 0) SIGSTOP
@@ -266,6 +299,7 @@ mutual
   applyResize : Env model msg -> Len -> Len -> IO ()
   applyResize env c r = do
     writeIORef env.size (c, r)
+    refreshCell env
     writeIORef env.prev Nothing
     writeIORef env.shownCursor Nothing
     model <- readIORef env.modelRef
@@ -356,6 +390,7 @@ currentView env = do
           go : Nat -> Node msg -> (Node msg, List (Input -> Maybe msg), List (Maybe String), Nat)
           go i n@(Text _ _ _) = (n, [], [], i)
           go i n@(CanvasView _) = (n, [], [], i)
+          go i n@(PictureView _ _ _) = (n, [], [], i)
           go i n@(WithWidth _) = (n, [], [], i)
           go i (Focusable key body h) =
             let (inner, hs, ks, next) = go (i + 1) (body (i == focus)) in
@@ -397,29 +432,73 @@ draw : Env model msg -> IO ()
 draw env = do
   node <- currentView env
   (w, h) <- readIORef env.size
-  (frame, laid) <- renderLaid node w h
+  graphics <- readIORef env.graphics
+  (frame, laid) <- renderLaidFor graphics node w h
   let (rects, clickRects, cursor) = scan (MkRect 0 0 w h) laid
       (x, y) = fromMaybe (0, h `monus` 1) cursor
       target = (isJust cursor, x, y)
   writeIORef env.rects rects
   writeIORef env.clickRects clickRects
   old <- readIORef env.prev
-  out <- diffFramesFor env.depth old frame
+  update <- frameUpdate graphics env.depth old frame
+  pictures <- readIORef frame.pictures
+  let out = update.erase ++ update.cells
   shown <- readIORef env.shownCursor
   -- the diff leaves the cursor wherever it wrote last; an input method puts its
   -- window at the cursor, so it is put back where the user is typing
   if out == "" && shown == Just target
      then writeIORef env.prev (Just frame)
      else do
-       r <- writeString env.output (out ++ cursorSequence target)
+       r <- write graphics update pictures (cursorSequence target)
        writeIORef env.prev (either (const Nothing) (const (Just frame)) r)
        writeIORef env.shownCursor (either (const Nothing) (const (Just target)) r)
+  unless (null pictures) ask
   where
+    inOrder : List (IO (Either Errno ())) -> IO (Either Errno ())
+    inOrder [] = pure (Right ())
+    inOrder (a :: rest) = a >>= either (pure . Left) (const (inOrder rest))
+
+    -- The text of the update and its pictures, in the order the way of showing
+    -- them needs: kitty has to have a picture before the characters that show it
+    -- (and may drop it when the screen is erased), Sixel draws on top of blanks.
+    write : Graphics -> Update -> List Placed -> (cursor : String) -> IO (Either Errno ())
+    write Dots u _ cursor = writeString env.output (u.erase ++ u.cells ++ cursor)
+    write (Sixel cw ch registers) u pictures cursor = do
+      bytes <- newBytes
+      traverse_ (\patch => traverse_ (\p => drawPatch bytes cw ch registers p patch)
+                                     (find (\p => p.key == patch.corner.key) pictures))
+                (patches u.pictured)
+      inOrder [ writeString env.output (u.erase ++ u.cells)
+              , contents bytes >>= writeBuffer env.output
+              , writeString env.output cursor ]
+    write (Placeholders cw ch) u pictures cursor = do
+      held <- readIORef env.held
+      let keys = map key pictures
+          gone = filter (\k => not (elem k keys)) held
+          there = if u.erase == "" then held else []
+      bytes <- newBytes
+      traverse_ (sendPicture bytes cw ch) (filter (\p => not (elem p.key there)) pictures)
+      writeIORef env.held keys
+      inOrder [ writeString env.output u.erase
+              , contents bytes >>= writeBuffer env.output
+              , writeString env.output (u.cells ++ forgetPictures gone ++ cursor) ]
+
+    -- The first picture is what makes the terminal worth asking.
+    ask : IO ()
+    ask = do
+      asked <- readIORef env.asked
+      when (isNothing asked) $ do
+        -- 256 is what terminals with Sixel have that do not tell
+        writeIORef env.asked (Just (MkAbilities False 256 Nothing))
+        answers <- answersQuestions env.depth
+        when answers $ ignore (writeString env.output graphicsQuery)
+
     -- Where the focusables are (in tree order), cut to what is visible, and where
     -- the terminal cursor goes.
     scan : Rect -> Laid -> (List (Nat, Rect), List (Nat, Rect), Maybe (Len, Len))
     scan _ (LText _ _ _) = ([], [], Nothing)
     scan _ (LCanvas _ _) = ([], [], Nothing)
+    scan _ (LPicture _ _ _) = ([], [], Nothing)
     scan clip (LBox r p kids) =
       let own = maybe [] (\i => [(i, within r clip)]) p.pTag
           ownClick = maybe [] (\i => [(i, within r clip)]) p.pClick
@@ -534,8 +613,38 @@ onInput env inp = do
       when (n > 0) $
         setFocus env (if forward then (if f + 1 >= n then 0 else f + 1) else (if f == 0 then n `minus` 1 else f `minus` 1))
 
+onAnswer : Env model msg -> Answer -> IO ()
+onAnswer env answer =
+  case answer of
+    KittyGraphics ok => note { kitty := ok }
+    CellPixels w h => note { cell := if w > 0 && h > 0 then Just (w, h) else Nothing }
+    ColourRegisters n => note { registers := n }
+    -- the last answer: the terminal shows pictures the best way it has told of
+    DeviceAttributes attributes => do
+      asked <- readIORef env.asked
+      told <- cellPixels env.term
+      traverse_ (\a => setGraphics (choose (elem sixelAttribute attributes) a (told <|> a.cell))) asked
+  where
+    note : (Abilities -> Abilities) -> IO ()
+    note f = modifyIORef env.asked (map f)
+
+    -- What is on the screen for another size of the cells does not stay.
+    setGraphics : Graphics -> IO ()
+    setGraphics new = do
+      old <- readIORef env.graphics
+      writeIORef env.graphics new
+      unless (old == Dots || old == new) $ writeIORef env.prev Nothing
+
+    -- A terminal with both may not show kitty's pictures by characters, which
+    -- its answers do not tell, so Sixel comes first.
+    choose : (sixel : Bool) -> Abilities -> Maybe (Len, Len) -> Graphics
+    choose True a (Just (w, h)) = Sixel w h a.registers
+    choose False a size = if a.kitty then uncurry Placeholders (fromMaybe (10, 20) size) else Dots
+    choose _ _ _ = Dots
+
 onEvent : Env model msg -> Event -> IO ()
 onEvent env (EInput i) = onInput env i
+onEvent env (EAnswer a) = onAnswer env a
 onEvent env (EResize c r) = applyResize env c r
 onEvent env (ETimer (Ticker ident)) = do
   model <- readIORef env.modelRef
@@ -649,6 +758,7 @@ runProgramOn input output prog = do
            <*> newIORef Nothing <*> newIORef size <*> newIORef False
            <*> newIORef [] <*> newIORef 0 <*> newIORef [] <*> newIORef [] <*> newIORef [] <*> newIORef False
            <*> newIORef False <*> newIORef 0 <*> newIORef [] <*> newIORef [] <*> newIORef [] <*> newIORef Nothing <*> newIORef Nothing <*> newIORef [] <*> newIORef Nothing <*> pure sched <*> newIORef [] <*> colorDepth
+           <*> newIORef Dots <*> newIORef Nothing <*> newIORef []
   batching env $ do
     runCmd env cmd0
     -- the size is told to the program once at the start, as at every resize
@@ -657,7 +767,7 @@ runProgramOn input output prog = do
                          _ => pure ()) (prog.subs model0)
   q <- readIORef env.quit
   when (not q) $ loopUntilQuit env
-  closeTerminal term
+  leaveEnv env
   closeScheduler sched
   closeLoop loop
   Right <$> readIORef env.modelRef

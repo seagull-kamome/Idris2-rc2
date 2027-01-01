@@ -11,7 +11,9 @@ module TermUI.Node
 
 import TermUI.Canvas
 import TermUI.Input
+import TermUI.Graphics
 import public TermUI.Len
+import TermUI.Picture
 import TermUI.Style
 
 %default total
@@ -88,6 +90,8 @@ data Node : Type -> Type where
   Box : Props -> List (Node msg) -> Node msg
   ||| The cells of a `Canvas`, at its size.
   CanvasView : Canvas -> Node msg
+  ||| A picture in as many columns and rows of cells.
+  PictureView : (cols, rows : Len) -> Picture -> Node msg
   ||| A node built knowing the width it is given: the width of the border box
   ||| it is placed in. For what depends on the width, as wrapped text does.
   ||| The body is built several times per layout, so it should be cheap. If it
@@ -140,6 +144,17 @@ column = box
 public export
 canvas : Canvas -> Node msg
 canvas = CanvasView
+
+||| A picture shown in `cols` x `rows` cells (at most 297 each way), as large
+||| as fits there without being distorted, in the middle. Give the box around
+||| it a size to cut it. `pictureRows` tells the rows a width needs, as in
+||| `withWidth (\w => picture w (pictureRows w p) p)`.
+public export
+picture : (cols, rows : Len) -> Picture -> Node msg
+picture cols rows = PictureView (bound cols) (bound rows)
+  where
+    bound : Len -> Len
+    bound = min maxPictureCells . nonneg
 
 ||| A node built from the width it is placed in; see `WithWidth`.
 public export
@@ -279,6 +294,7 @@ export covering
 mapNode : (a -> b) -> Node a -> Node b
 mapNode _ (Text s w str) = Text s w str
 mapNode _ (CanvasView c) = CanvasView c
+mapNode _ (PictureView c r p) = PictureView c r p
 mapNode f (WithWidth body) = WithWidth (\w => mapNode f (body w))
 mapNode f (Box p kids) = Box p (map (mapNode f) kids)
 mapNode f (Focusable k body h) = Focusable k (\b => mapNode f (body b)) (\i => map f (h i))

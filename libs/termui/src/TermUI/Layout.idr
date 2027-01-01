@@ -14,6 +14,7 @@ import TermUI.Kinsoku
 import TermUI.Len
 import Data.String
 import TermUI.Node
+import TermUI.Picture
 import TermUI.Style
 import TermUI.Width
 
@@ -34,6 +35,7 @@ data Laid
   = LText Rect Style (List String)
   | LBox Rect Props (List Laid)
   | LCanvas Rect Canvas
+  | LPicture Rect (Len, Len) Picture   -- with the size in cells it is shown at, which `Rect` may cut
 
 -------------------------------------------------------------------------------
 -- Helpers
@@ -269,6 +271,7 @@ bodyOf n = n
 kidOf : (pw : Len) -> Node msg -> Kid msg
 kidOf _ k@(Text _ _ _) = MkKid k noEdges Auto Auto 0 1 id id
 kidOf _ k@(CanvasView _) = MkKid k noEdges Auto Auto 0 1 id id
+kidOf _ k@(PictureView _ _ _) = MkKid k noEdges Auto Auto 0 1 id id
 kidOf _ k@(WithWidth _) = MkKid k noEdges Auto Auto 0 1 id id
 kidOf pw k@(Box p _) =
   MkKid k (MkEdges (pct p.pMargin.top p.pMarginPct.top) (pct p.pMargin.right p.pMarginPct.right)
@@ -295,6 +298,7 @@ maxContent : Node msg -> Len
 maxContent (Focusable _ body _) = maxContent (body False)
 maxContent (Clickable _ n) = maxContent n
 maxContent (CanvasView c) = c.canvasWidth
+maxContent (PictureView cols _ _) = cols
 maxContent (WithWidth body) = maxContent (bodyOf (body unboundedWidth))
 maxContent (Text _ _ s) = foldl max 0 (map stringWidth (textLines s))
 maxContent (Box p kids) =
@@ -402,6 +406,7 @@ mutual
   natural (Clickable _ n) maxW = natural n maxW
   natural (WithWidth body) maxW = natural (bodyOf (body maxW)) maxW
   natural (CanvasView c) maxW = (min maxW c.canvasWidth, c.canvasHeight)
+  natural (PictureView cols rows _) maxW = (min maxW cols, rows)
   natural (Text _ wrap s) maxW =
     let ls = wrapText wrap maxW s in
     (foldl max 0 (map stringWidth ls), count ls)
@@ -493,6 +498,7 @@ mutual
   export
   place : Node msg -> Rect -> Laid
   place (CanvasView c) r = LCanvas r c
+  place (PictureView cols rows p) r = LPicture r (cols, rows) p
   place (WithWidth body) r = place (bodyOf (body r.w)) r
   place (Text s wrap str) r = LText r s (wrapText wrap r.w str)
   place (Focusable _ body _) r = place (body False) r
