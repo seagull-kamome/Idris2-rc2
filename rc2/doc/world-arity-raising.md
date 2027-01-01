@@ -103,16 +103,18 @@ foreign functions returning `IORes`, applications of unknown closures and
 calls to definitions missing from the current module. The bodies of delayed
 expressions and lambdas do not run when their closures are built.
 
-After lowering, a call or application needs an argument that could be the
-world. Native values and locals used as numbers or compared with constants
-are excluded. Erased arguments still count. `FoldrLoop` shares the closure
+After lowering, a named call needs an argument that could carry the world.
+Native values and locals used as numbers or compared with constants are
+excluded. Erased arguments still count. An unknown closure may already hold
+the world. Applying it, even to a number, can perform IO. Both passes therefore
+treat the application as potentially effectful. `FoldrLoop` shares the closure
 analysis and checks its step's accumulator separately (`foldr-loop.md`).
 
 The regression tests are in `rc2/tests/Test171ArityRaiseCases`:
 `ArityRaiseWorldParam` (a cut-down `Control.Task`: the callback called in the
 lambda, through a named function, and through a local action),
 `ArityRaiseCancelWorld` (a lambda in tail position that is the result) and
-`ArityRaiseResultWorld` (the token is a field of the last parameter).
+`ArityRaiseResultWorld` (the token is in a field or captured by a closure).
 `libs/control-async/tests/TestTask` hits the first through the library.
 
 The following measurements predate the change to `Acting`.

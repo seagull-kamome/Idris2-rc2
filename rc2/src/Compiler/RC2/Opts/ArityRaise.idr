@@ -89,7 +89,9 @@ closurePlan check defs =
 ||| Only raise a closure when its prefix can move with it.
 export
 raisePlan : List (Name, RCDef) -> SortedSet Name
-raisePlan defs = closurePlan (mayAct (quietFunctions defs)) defs
+raisePlan defs =
+    let quiet : SortedSet Name := quietFunctions defs
+    in closurePlan (mayAct quiet) defs
 
 ||| `f`'s body is exactly `partial g missing= 1 [its parameters]`: its
 ||| callers can call `g` directly, no raised version needed.

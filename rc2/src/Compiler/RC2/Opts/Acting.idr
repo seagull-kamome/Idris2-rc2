@@ -8,10 +8,9 @@
 ||| function that reaches one of these. A function that is not in the program at
 ||| hand (an import, in a build by modules) may do anything.
 |||
-||| Something acts only when it is handed the world. A constant that is not the
-||| world, a machine number, and a local that is also compared, computed with or
-||| branched on as a constant is not one, so a call with only such arguments
-||| does not act, whatever it calls.
+||| For a named call, rule out arguments that cannot carry the world, such
+||| as machine numbers. An unknown closure may already hold the world even
+||| when its only argument is a number.
 |||
 ||| Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
 ||| Licensed under the BSD 3-Clause License.
@@ -102,7 +101,7 @@ handsWorld plain e = go [] e
 
     go acc (RAppName _ Nothing n args) = Just (if any (mayBeWorld plain) args then n :: acc else acc)
     go acc (RAppName _ (Just _) _ _) = Just acc
-    go acc (RApp _ _ _ args) = if any (mayBeWorld plain) (forget args) then Nothing else Just acc
+    go acc (RApp {}) = Nothing
     go acc (RV _ _) = Just acc
     go acc (RUnderApp {}) = Just acc
     go acc (RDelay {}) = Just acc

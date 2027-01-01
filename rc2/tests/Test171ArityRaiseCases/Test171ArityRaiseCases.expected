@@ -8,3 +8,7 @@ Right 6
 after registering: ["registered 3"]
 after withdrawing twice: ["registered 3", "withdrawn 3", "withdrawn 3"]
 never withdrawn: ["registered 3", "withdrawn 3", "withdrawn 3", "next", "registered 9", "refused", "failed"]
+captured: ["registered 3"]
+withdrawn twice: ["registered 3", "withdrawn 3", "withdrawn 3"]
+captured: ["signed 3"]
+withdrawn twice: ["signed 3", "withdrawn 3", "withdrawn 3"]

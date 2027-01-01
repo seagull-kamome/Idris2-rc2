@@ -47,6 +47,25 @@ shown r when = do
   xs <- readIORef r
   putStrLn (when ++ show (reverse xs))
 
+-- The only argument of p is an Int. The closure already holds the world.
+settleWith : IORef (List String) -> (1 p : Int -> Out Int) -> Int -> Out (Act ())
+settleWith r p n =
+  if n > 100 then settleWith r p (n - 1) else
+    let Give k w := p n
+     in Give (note r ("withdrawn " ++ show k)) w
+
+start : String -> IORef (List String) -> (1 w : %World) -> Int -> Out Int
+start s r w n = let Give _ w := note r (s ++ show n) w in Give n w
+
+captured : IO ()
+captured = for_ [start "registered ", start "signed "] $ \f => do
+  r <- newIORef []
+  withdraw <- run' (\w => settleWith r (f r w) 3)
+  shown r "captured: "
+  run' withdraw
+  run' withdraw
+  shown r "withdrawn twice: "
+
 export
 run : IO ()
 run = do
@@ -59,3 +78,4 @@ run = do
   _ <- run' (registerNext r 4)
   _ <- run' (register r 0)
   shown r "never withdrawn: "
+  captured
