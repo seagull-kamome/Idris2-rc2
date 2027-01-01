@@ -100,6 +100,7 @@ the GMP expressions that need rc2's `Integer` calling convention.
 | `Test169Strings/Utf8Invalid` | each invalid UTF-8 sequence decodes to one U+FFFD | saved valgrind |
 | `Test169Strings/StrBufLen` | a payload of `UINT32_MAX` bytes asks for a buffer of 2^32 bytes, NUL included (checked in C, no such String built) | saved valgrind |
 | `Test169Strings/SubstrRange` | `strSubstr` with a negative or too large start or length gives the type checker's answer, stated as proofs | saved valgrind |
+| `Test161StringOpConsume` | consuming string operations preserve characters, embedded NULs and shared operands | saved valgrind check.sh |
 | `Test215StringPositions` | long Strings read by position and from the front: contrib's parser, two readers of one String, `strUncons`, `substr`, the rest of a String iterator, `++` after a tail (`doc/string-positions.md`), with the output Chez prints; the `char *` C gets of short, long, sliced and appended Strings | saved valgrind C |
 | `Test122LiftOrigin` | lambda lifting records where each lifted definition came from: parent, lambda or `Lazy`/`Inf` delay (`doc/lambda-lifting.md`) | refc valgrind check.sh |
 
@@ -114,6 +115,7 @@ the GMP expressions that need rc2's `Integer` calling convention.
 | `Test112Numeric/SmallIntPromotion` | `Int8`/`Int16`/`Bits8`/`Bits16` arithmetic narrows again after C's promotion to `int` | refc valgrind |
 | `Test112Numeric/SignedOverflowWrap` | `+ - *` and `negate` on signed fixed-width integers wrap (computed unsigned), native and boxed | refc valgrind |
 | `Test112Numeric/BoxedCompare` | `case` on an `Integer`/`String`/`Nat` comparison fused into one `cmp` branch over Boxed operands (`doc/native-type-inference.md`); `check.sh` asserts the `cmp` nodes and `_raw` C conditions | refc valgrind |
+| `Test151IntModDivNative` | folding keeps native division and modulo, including negative exact multiples | saved check.sh |
 | `Test168NumericEdge/CastMatrix` | the `Cast` matrix for `Double` and `Char` that refc-suite's `integers` leaves out | saved |
 | `Test168NumericEdge/EuclidModNegative` | `div`/`mod` are Euclidean for every signed type, native and boxed | saved valgrind |
 | `Test168NumericEdge/IntMinDivMinusOne` | `minBound `div` (-1)` wraps instead of trapping; a `minBound` divisor | saved valgrind |
@@ -135,7 +137,7 @@ the GMP expressions that need rc2's `Integer` calling convention.
 
 | test | what it covers | checked |
 |---|---|---|
-| `Test174OwnershipLeaks/DualABILeak` | a wrapper reading a boxed parameter natively leaked it (`doc/dual-abi.md`) | refc valgrind |
+| `Test174OwnershipLeaks/DualABILeak` | a wrapper reading a boxed parameter natively leaked it (`doc/dual-abi.md`) | saved valgrind |
 | `Test13NativeArgChain` | a parameter reached through a chain of native lets still gets a native worker | refc valgrind check.sh |
 | `Test117ConAltNative/ConAltNative` | native shadows of destructured fields (`doc/con-alt-native.md`) | refc valgrind |
 | `Test117ConAltNative/ConAltNativeLeadingDup` | a shadowed field whose first read had a `dup` right after the reuse offer | refc valgrind |
@@ -223,9 +225,9 @@ the GMP expressions that need rc2's `Integer` calling convention.
 | `Test226SinkCalls` | a call whose result one branch reads moves into it when the callee can do nothing but return it, and stays in front when it is an action, may trap or applies an unknown function (`doc/branch-sinking.md`, "Calls"); `check.sh` asserts the place of every call | refc valgrind check.sh |
 | `Test79DupMerge` | adjacent `dup`s merged, `dup`/`drop` and `dup`/`postDrop` pairs cancelled (not against a consuming Integer op), alias `let x = w; drop [x]` renamed, unused constructor fields blanked by `DeadVars` (Section 7) | refc valgrind check.sh |
 | `Test36ReuseOfferUniqueLeak` | reuse offer dropping an unreferenced field on the unique path | refc valgrind |
-| `Test174OwnershipLeaks/IORefExtPrimLeak` | `RExtPrim` arguments annotated (IORef leak) | refc valgrind |
-| `Test174OwnershipLeaks/ExtPrimLiteral` | a native operand of an external primitive is boxed and dropped without a leak per call | refc valgrind |
-| `Test174OwnershipLeaks/ReuseOpInlineOperand` | a boxed operand read inline and then consumed by a boxed op does not leak (`doc/rop-reuse.md`) | refc valgrind |
+| `Test174OwnershipLeaks/IORefExtPrimLeak` | `RExtPrim` arguments annotated (IORef leak) | saved valgrind |
+| `Test174OwnershipLeaks/ExtPrimLiteral` | a native operand of an external primitive is boxed and dropped without a leak per call | saved valgrind |
+| `Test174OwnershipLeaks/ReuseOpInlineOperand` | a boxed operand read inline and then consumed by a boxed op does not leak (`doc/rop-reuse.md`) | saved valgrind |
 | `Test86CafMemoization` | one shared top-level counter, separate per-call allocations and reads (`doc/caf-memoization.md`) | saved valgrind |
 | `Test225KnownForces` | a known literal needs no force and a shared delay runs once (`doc/lazy-memoization.md`) | saved valgrind check.sh |
 | `Test89CafDualABI` | a memoized CAF's body still gets DualABI, FFI inlining and Sink | refc valgrind check.sh |

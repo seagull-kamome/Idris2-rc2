@@ -481,6 +481,12 @@ echo "=== Smoke tests ==="
 # Test238CNames has names that RefC gives one C name, so its C doesn't compile.
 NO_REFC_DIFF_TESTS="Test238CNames Test173DataRep Test168NumericEdge Test17ConstFold Test27FFIDualABI Test28Utf8Strings Test35NetworkLoopback Test42SupportMisc Test49IntegerOpReuse Test59Export Test66ClosureFastPath Test82RuntimeLocale Test86CafMemoization Test119FFINoRefc Test121CgRuntime Test24CStructSupport Test120CStruct Test169Strings Test125LazyMemo Test126LazySelfForce Test136NetBufLength Test138ExportWideIO Test148TargetOs Test149StrLiteralFold Test192SmallFolds Test193ThreadStack Test196GetLineOwnership Test200NamedFold Test202DeadTargetBranch Test209LazyForceFrames Test211IntegerLiteralAlts Test213FoldrLoop Test215StringPositions Test234RefcountSaturation Test235ExitWhileThreadRuns Test236StructReadOrder Test237StructAccess"
 
+# As in Test168NumericEdge, RefC gives 5 for (-10 : Int32) mod 5
+# (Test151) and traps on the minimum Int divided by -1 (Test174).
+# Test161 counts UTF-8 characters and keeps an embedded NUL, as in
+# Test28Utf8Strings. Chez agrees with all three saved outputs.
+NO_REFC_DIFF_TESTS+=" Test151IntModDivNative Test161StringOpConsume Test174OwnershipLeaks"
+
 # Test201CafEval updates counter and then reads it. rc2 memoizes the IORef
 # and prints 4. RefC creates a second IORef and prints its initial 3.
 NO_REFC_DIFF_TESTS+=" Test201CafEval"
