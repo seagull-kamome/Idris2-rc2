@@ -37,7 +37,7 @@ static IDRIS2RC2_Value *idris2rc2_test209_step(void) {
   }
   IDRIS2RC2_Value *cell = idris2rc2_test209_cells[next];
   if (!idris2rc2_test209_fresh) return idris2rc2_force(cell);
-  IDRIS2RC2_Closure *k = idris2rc2_mkClosure(idris2rc2_test209_through, 1, 1);
+  IDRIS2RC2_Closure *k = idris2rc2_mkClosure((void *)idris2rc2_test209_through, 1, 1);
   k->args[0] = idris2rc2_dup(cell);
   IDRIS2RC2_Value *new = idris2rc2_mkLazy((IDRIS2RC2_Value *)k);
   IDRIS2RC2_Value *r = idris2rc2_force(new);
