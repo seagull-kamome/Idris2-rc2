@@ -319,6 +319,30 @@ holds at that point, and keep the batch of released cells flushing there too. Th
 of `PTHREAD_DESTRUCTOR_ITERATIONS` cannot be told from inside a destructor, so this
 needs a mark of the thread that says the exit has begun.
 
+## rc2: top-level values are not freed at exit while a thread still runs (on purpose)
+
+When `main` ends, `idris2rc2_rtFinish` frees the memoized top-level values (CAFs),
+unless a thread started by `fork` or `forkJoin` still runs Idris code. Then nothing frees
+them later either, not even the last thread when it ends. This is deliberate
+(`rc2/doc/runtime-lifecycle.md`, "When a thread is still running"):
+- The thread may be reading the values. Freeing them under it stopped the program with
+  SIGSEGV.
+- The generated `main` returns right after that step. The process ends, which cuts off
+  the remaining threads and gives the memory back, so there is normally no last thread
+  that could do it.
+- If the last thread freed them, it would race with the end of the process, and an
+  `onCollect` could be cut off halfway.
+- If `main` waited for the threads, a program with an endless thread would never end.
+
+What shows of it:
+- The `onCollect` of a `GCPtr` that only a top-level value holds does not run if a
+  thread is still running when `main` ends. On Chez it runs.
+- A C host that calls `idris2rc2_rtFinish()` while such a thread runs, and then goes on,
+  keeps the memory until its process ends.
+
+Workaround: end the threads first. A program uses `forkJoin` and `join` (rc2base); a host
+stops its threads before it calls `idris2rc2_rtFinish()`.
+
 ## rc2: a call into another module is still wrapped in a trampoline
 
 `Compiler.RC2.Opts.Pending` (`rc2/doc/trampoline-elision.md`) leaves `idris2rc2_trampoline` off
