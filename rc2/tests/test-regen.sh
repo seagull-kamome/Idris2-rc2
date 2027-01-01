@@ -12,7 +12,8 @@ touch ../../env.sh TestRegen/TestRegen.idr
 cat > ../build/exec/idris2 <<'EOF'
 #!/usr/bin/env bash
 # --cg BACKEND ... -o PROGRAM
-cp "$2.sh" "${!#}" && chmod +x "${!#}"
+cp "$2.sh" "${!#}" && chmod +x "${!#}" || exit 1
+[ ! -f "$2.fail" ]
 EOF
 chmod +x ../build/exec/idris2
 ln -s idris2 ../build/exec/idris2-rc2
@@ -46,6 +47,29 @@ reject 'echo new; echo diagnostic >&2' 'echo new' 'unexpected rc2 stderr'
 reject 'echo new' 'echo other' 'output mismatch'
 reject 'echo new' 'printf new' 'output mismatch'
 reject 'printf "a\0b"' 'printf ab' 'output mismatch'
+
+# A compiler may leave an executable even when it fails.
+for backend in rc2 refc; do
+    touch "$backend.fail"
+    reject 'echo new' 'echo new' "$backend compile error"
+    rm "$backend.fail"
+done
+
+# Matching output does not excuse a script that stopped partway through.
+printf '#!/usr/bin/env bash\nexit 7\n' > TestRegen/check.sh
+chmod +x TestRegen/check.sh
+reject 'echo new' 'echo new' 'check.sh exited 7'
+printf '#!/usr/bin/env bash\necho "FAIL  TestRegen (reported)"\nexit 7\n' > TestRegen/check.sh
+reject 'echo new' 'echo new' 'reported'
+[ "$(grep -c '^FAIL  ' run.log)" -eq 1 ]
+rm TestRegen/check.sh
+
+lint=../../tools/rcexpr-lint/build/exec/rcexpr-lint
+mkdir -p "$(dirname "$lint")"
+printf '#!/usr/bin/env bash\necho anomaly\nexit 1\n' > "$lint"
+chmod +x "$lint"
+reject 'echo new' 'echo new' 'rcexpr-lint'
+rm "$lint"
 
 # A failed rename must also leave the old file and no partial copy.
 printf '#!/usr/bin/env bash\nexit 1\n' > ../build/exec/mv

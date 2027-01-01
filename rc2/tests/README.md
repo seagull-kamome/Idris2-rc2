@@ -44,6 +44,11 @@ Inspect `build/TestN_{rc2,refc}.{out,err}` and `build/TestN.diff` on failure.
 A failure leaves the old file intact and does not prevent other tests from
 updating theirs.
 
+The runner counts each `FAIL  ` line from a `check.sh` or suite script.
+If a script exits unsuccessfully without reporting a failure, the runner
+counts one failure for that script. A failed `check.sh` prevents its own
+test's saved answer from being replaced.
+
 Other marks in the tables below:
 
 | mark | meaning |
