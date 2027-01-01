@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 // Every one-line wrapper (unbox, apply a C operator or a
 // single library call, box the result) lives as `static inline` in
@@ -199,93 +200,218 @@ double idris2rc2_integerToDoubleSlow(IDRIS2RC2_Value *x) {
   return mpz_sgn(v) < 0 ? -d : d;
 }
 
-// Parse a bare decimal (no sign, no leading space) starting at `p` into
-// (`sig` * 10^`*dexp`). Returns the position past the number, or `p`
-// unchanged if there were no mantissa digits. Accepts
-//   digits [ '.' digits ] [ (e|E) [+|-] digits ]
-// -- the shape Parser.Lexer.Source's `doubleLit` and
-// Data.String.parseDouble both produce.
-static const char *idris2rc2_scan_decimal(const char *p, mpz_t sig, long *dexp) {
-  const char *start = p;
-  long de = 0;
-  int any = 0;
-  mpz_set_ui(sig, 0);
-  for (; *p >= '0' && *p <= '9'; p++) {
-    mpz_mul_ui(sig, sig, 10);
-    mpz_add_ui(sig, sig, (unsigned long)(*p - '0'));
-    any = 1;
+// ---- String -> number ----
+// The type checker works out a cast from String with the cast of the system
+// the compiler runs on, which is string->number of Chez Scheme, and a proof
+// by Refl can rest on the answer. So a cast at run time has to give the
+// same one. string->number reads, besides
+// [+|-] digits [. digits] [e [+|-] digits],
+//   1/2   1/2e3   1d3 1s3 1f3 1l3   1## (100.0)   1.5|24   +inf.0   -nan.0
+// and the complex forms 1+0i and 1@0 when the value is real. Any other
+// string is 0. So is a number that is not real or, for an integer type, not
+// finite: there the type checker stops with an error.
+
+// num * 10^dexp, or num / den * 10^dexp when `ratio` is set, or `special`
+// when that is not 0. An exact number has no '.', '#', '|' or exponent in
+// it; the others are doubles on Chez.
+typedef struct {
+  mpz_t num, den;
+  long dexp;
+  int neg, exact, ratio;
+  int hash;                             // a '#' stands for a digit
+  double special;
+} idris2rc2_Real;
+
+static void idris2rc2_realInit(idris2rc2_Real *r) {
+  memset(r, 0, sizeof *r);
+  mpz_inits(r->num, r->den, NULL);
+  r->exact = 1;
+}
+
+static void idris2rc2_realClear(idris2rc2_Real *r) {
+  mpz_clears(r->num, r->den, NULL);
+}
+
+static int idris2rc2_realIsExactZero(const idris2rc2_Real *r) {
+  return r->exact && mpz_sgn(r->num) == 0;
+}
+
+static int idris2rc2_isDigit(char c) { return c >= '0' && c <= '9'; }
+
+// Append the digits at `*p` to `v`. After the first digit of a number, `n`
+// of which are read already, a '#' stands for an unknown digit, read as 0;
+// no other digit follows it. Returns the new number of digits.
+static long idris2rc2_scanDigits(const char **p, mpz_t v, long n, int *hash) {
+  for (; idris2rc2_isDigit(**p) && !*hash; (*p)++, n++) {
+    mpz_mul_ui(v, v, 10);
+    mpz_add_ui(v, v, (unsigned long)(**p - '0'));
   }
-  if (*p == '.') {
+  for (; n > 0 && **p == '#'; (*p)++, n++) {
+    mpz_mul_ui(v, v, 10);
+    *hash = 1;
+  }
+  return n;
+}
+
+// Read one real number at `p` into `r`, which realInit has set up. The
+// position after it, or NULL when there is none.
+static const char *idris2rc2_scanReal(const char *p, idris2rc2_Real *r) {
+  if (*p == '+' || *p == '-') {
+    r->neg = *p++ == '-';
+    if (strncasecmp(p, "inf.0", 5) == 0 || strncasecmp(p, "nan.0", 5) == 0) {
+      r->special = *p == 'i' || *p == 'I' ? HUGE_VAL : NAN;
+      r->exact = 0;
+      return p + 5;
+    }
+  }
+
+  int denHash = 0, expo = 0;
+  long n = idris2rc2_scanDigits(&p, r->num, 0, &r->hash);
+  if (*p == '/' && n > 0) {
     p++;
-    for (; *p >= '0' && *p <= '9'; p++) {
-      mpz_mul_ui(sig, sig, 10);
-      mpz_add_ui(sig, sig, (unsigned long)(*p - '0'));
-      de -= 1;
-      any = 1;
+    r->ratio = 1;
+    if (idris2rc2_scanDigits(&p, r->den, 0, &denHash) == 0) return NULL;
+  } else if (*p == '.') {
+    p++;
+    r->exact = 0;
+    long all = idris2rc2_scanDigits(&p, r->num, n, &r->hash);
+    r->dexp = n - all;
+    n = all;
+  }
+  if (n == 0) return NULL;
+
+  if (*p != '\0' && strchr("esfdlESFDL", *p)) {
+    int esign = *++p == '-';
+    if (*p == '+' || *p == '-') p++;
+    if (!idris2rc2_isDigit(*p)) return NULL;
+    long ev = 0;
+    for (; idris2rc2_isDigit(*p); p++) {
+      ev = ev * 10 + (*p - '0');
+      if (ev > 2046) ev = 2047;
+    }
+    r->dexp += esign ? -ev : ev;
+    expo = 1;
+    // Chez takes such an exponent for 0 or infinity, whatever the digits.
+    if (ev > 2046) {
+      if (esign) { mpz_set_ui(r->num, 0); mpz_set_ui(r->den, 1); }
+      else if (r->ratio || mpz_sgn(r->num) != 0) r->special = HUGE_VAL;
     }
   }
-  if (!any) return start;
-  if (*p == 'e' || *p == 'E') {
-    const char *ep = p + 1;
-    int esign = 0;
-    if (*ep == '+' || *ep == '-') { esign = (*ep == '-'); ep++; }
-    if (*ep >= '0' && *ep <= '9') {
-      long ev = 0;
-      for (; *ep >= '0' && *ep <= '9'; ep++) {
-        ev = ev * 10 + (*ep - '0');
-        if (ev > 1000000000L) ev = 1000000000L;   // any larger just means inf/0
-      }
-      de += esign ? -ev : ev;
-      p = ep;
-    }
-    // a bare 'e' with no exponent digits stays unconsumed, like strtod
-  }
-  *dexp = de;
+  // '|' and a number of bits of precision, which change nothing here
+  int bits = *p == '|' && idris2rc2_isDigit(p[1]) && (expo || !(r->ratio || r->hash));
+  if (bits)
+    for (p++; idris2rc2_isDigit(*p); p++) {}
+
+  if (r->ratio && mpz_sgn(r->den) == 0 && !denHash && !expo) return NULL;   // exact
+  r->hash |= denHash;
+  if (r->hash || expo || bits) r->exact = 0;
   return p;
 }
 
-// The core: C-string -> double, locale-independent, correctly rounded.
-// Reused by the shortest-string formatter for its round-trip check, and
-// (declared in numeric.h) by libs/rc2base's Data.Double.Convert as the
-// exact fallback its Eisel-Lemire fast path defers to on any input its
-// own table-driven approximation can't resolve unambiguously.
-double idris2rc2_parse_double(const char *p) {
-  while (*p == ' ' || (*p >= '\t' && *p <= '\r')) p++;
-  int neg = 0;
-  if (*p == '+' || *p == '-') { neg = (*p == '-'); p++; }
+// Read the whole of `s` as one number with a real value.
+static int idris2rc2_scanNumber(const char *s, idris2rc2_Real *r) {
+  const char *p = idris2rc2_scanReal(s, r);
+  if (p == NULL) return 0;
+  if (*p == '\0') return 1;
 
-  mpz_t sig;
-  mpz_init(sig);
-  long dexp = 0;
-  const char *end = idris2rc2_scan_decimal(p, sig, &dexp);
-
-  double out;
-  if (end == p || mpz_sgn(sig) == 0) {
-    out = 0.0;                          // nothing parsed, or all-zero mantissa
-  } else {
-    long mag = (long)mpz_sizeinbase(sig, 10) + dexp;   // ~ log10 of the value
-    if (mag > 340) {
-      out = HUGE_VAL;                   // beyond DBL_MAX
-    } else if (mag < -340) {
-      out = 0.0;                        // below the smallest subnormal
-    } else {
-      mpz_t num, den, ten;
-      mpz_inits(num, den, ten, NULL);
-      mpz_set(num, sig);
-      mpz_set_ui(den, 1);
-      mpz_ui_pow_ui(ten, 10, (unsigned long)(dexp >= 0 ? dexp : -dexp));
-      if (dexp >= 0) mpz_mul(num, num, ten);
-      else           mpz_set(den, ten);
-      out = idris2rc2_ratio_to_double(num, den);
-      mpz_clears(num, den, ten, NULL);
-    }
+  // Real + imaginary part, or magnitude @ angle
+  int ok = 0;
+  idris2rc2_Real t;
+  idris2rc2_realInit(&t);
+  if ((*p == 'i' || *p == 'I') && (*s == '+' || *s == '-')) {
+    ok = p[1] == '\0' && idris2rc2_realIsExactZero(r);
+  } else if (*p == '+' || *p == '-' || *p == '@') {
+    int polar = *p == '@';
+    p = idris2rc2_scanReal(polar ? p + 1 : p, &t);
+    if (p != NULL && !polar) p = *p == 'i' || *p == 'I' ? p + 1 : NULL;
+    if (p != NULL && *p == '\0')
+      ok = idris2rc2_realIsExactZero(&t) || (polar && idris2rc2_realIsExactZero(r));
   }
-  mpz_clear(sig);
-  return neg ? -out : out;
+  idris2rc2_realClear(&t);
+  return ok;
+}
+
+// num / den * 10^dexp, correctly rounded. `den` is not 0.
+static double idris2rc2_scaledToDouble(mpz_srcptr num, mpz_srcptr den, long dexp) {
+  if (mpz_sgn(num) == 0) return 0.0;
+  // ~ log10 of the value
+  long mag = (long)mpz_sizeinbase(num, 10) - (long)mpz_sizeinbase(den, 10) + 1 + dexp;
+  if (mag > 340) return HUGE_VAL;       // beyond DBL_MAX
+  if (mag < -340) return 0.0;           // below the smallest subnormal
+  mpz_t n, d;
+  mpz_inits(n, d, NULL);
+  mpz_ui_pow_ui(d, 10, (unsigned long)(dexp >= 0 ? dexp : -dexp));
+  if (dexp >= 0) { mpz_mul(n, num, d); mpz_set(d, den); }
+  else           { mpz_mul(d, den, d); mpz_set(n, num); }
+  double out = idris2rc2_ratio_to_double(n, d);
+  mpz_clears(n, d, NULL);
+  return out;
+}
+
+// A ratio with an exponent or a '#' in it. Chez rounds num, den and their
+// quotient before it scales that, so the last bit can differ from a correct
+// rounding of the whole. Not every answer is Chez's when num or den itself
+// is beyond DBL_MAX.
+static double idris2rc2_ratioToDouble(const idris2rc2_Real *r, mpz_srcptr one) {
+  if (mpz_sgn(r->den) == 0) return mpz_sgn(r->num) == 0 ? NAN : HUGE_VAL;
+  double n = idris2rc2_scaledToDouble(r->num, one, 0), d = idris2rc2_scaledToDouble(r->den, one, 0);
+  double q = n / d;
+  if (isinf(n) && isfinite(d) && !r->hash)
+    q = idris2rc2_scaledToDouble(r->num, r->den, 0);
+  if (r->dexp >= -308 && r->dexp <= 307)
+    return q * idris2rc2_scaledToDouble(one, one, r->dexp);
+  if (q == 0.0 || !isfinite(q)) return q;
+  // Past that the product is exact until its own rounding.
+  // q = m * 2^(e - 53)
+  int e;
+  double frac = frexp(q, &e);
+  mpz_t m, two;
+  mpz_init_set_d(m, ldexp(frac, 53));
+  mpz_init_set_ui(two, 1);
+  if (e > 53) mpz_mul_2exp(m, m, (mp_bitcnt_t)(e - 53));
+  else        mpz_mul_2exp(two, two, (mp_bitcnt_t)(53 - e));
+  q = idris2rc2_scaledToDouble(m, two, r->dexp);
+  mpz_clears(m, two, NULL);
+  return q;
+}
+
+static double idris2rc2_realToDouble(const idris2rc2_Real *r) {
+  double out;
+  mpz_t one;
+  mpz_init_set_ui(one, 1);
+  if (r->special != 0.0)
+    out = r->special;
+  else if (r->ratio && !r->exact)
+    out = idris2rc2_ratioToDouble(r, one);
+  else
+    out = idris2rc2_scaledToDouble(r->num, r->ratio ? r->den : one, r->dexp);
+  mpz_clear(one);
+  // "-0" is the integer 0, and only "-0.0" is -0.0.
+  return r->neg && !idris2rc2_realIsExactZero(r) ? -out : out;
+}
+
+// C-string -> double, locale-independent, correctly rounded; 0.0 when the
+// string is no number. Reused by the shortest-string formatter for its
+// round-trip check, and (declared in numeric.h) by libs/rc2base's
+// Data.Double.Convert as the exact fallback its Eisel-Lemire fast path
+// defers to on any input its own table-driven approximation can't resolve
+// unambiguously.
+double idris2rc2_parse_double(const char *p) {
+  idris2rc2_Real r;
+  idris2rc2_realInit(&r);
+  double d = idris2rc2_scanNumber(p, &r) ? idris2rc2_realToDouble(&r) : 0.0;
+  idris2rc2_realClear(&r);
+  return d;
+}
+
+// A NUL inside a String is no part of a number, but would end the C string.
+static int idris2rc2_hasNul(const IDRIS2RC2_String *s) {
+  return strlen(s->str) != s->len;
 }
 
 IDRIS2RC2_Value *idris2rc2_cast_string_to_Double(IDRIS2RC2_Value *x) {
-  return idris2rc2_mkDouble(idris2rc2_parse_double(((IDRIS2RC2_String *)x)->str));
+  IDRIS2RC2_String *s = (IDRIS2RC2_String *)x;
+  return idris2rc2_mkDouble(idris2rc2_hasNul(s) ? 0.0 : idris2rc2_parse_double(s->str));
 }
 
 // Place a decimal point in the significant-digit string `ds` (length
@@ -469,10 +595,57 @@ IDRIS2RC2_Value *idris2rc2_cast_Integer_to_string(IDRIS2RC2_Value *x) {
 }
 
 // ---- string ----
+// Whether the whole of `s` is digits, with a sign in front or none.
+// `*out` is then its value modulo 2^64.
+static int idris2rc2_plainInteger(const IDRIS2RC2_String *s, uint64_t *out) {
+  const char *p = s->str, *end = p + s->len;
+  int neg = p < end && *p == '-';
+  if (neg || (p < end && *p == '+')) p++;
+  if (p == end) return 0;
+  uint64_t v = 0;
+  for (; p < end; p++) {
+    unsigned d = (unsigned)(unsigned char)*p - '0';
+    if (d > 9) return 0;
+    v = v * 10 + d;
+  }
+  *out = neg ? 0 - v : v;
+  return 1;
+}
+
 IDRIS2RC2_Value *idris2rc2_cast_string_to_Integer(IDRIS2RC2_Value *x) {
-  IDRIS2RC2_Integer *r = idris2rc2_mkInteger();
-  mpz_set_str(r->v, ((IDRIS2RC2_String *)x)->str, 10);
-  return idris2rc2_integerNormalize(r);
+  IDRIS2RC2_String *s = (IDRIS2RC2_String *)x;
+  uint64_t v;
+  if (idris2rc2_plainInteger(s, &v)) {
+    if (s->len <= 18) return idris2rc2_mkIntegerI64((int64_t)v);
+    IDRIS2RC2_Integer *z = idris2rc2_mkInteger();
+    mpz_set_str(z->v, s->str + (s->str[0] == '+'), 10);   // it takes no '+'
+    return idris2rc2_integerNormalize(z);
+  }
+  IDRIS2RC2_Value *out = IDRIS2RC2_IMM_INT64(0);
+  idris2rc2_Real r;
+  idris2rc2_realInit(&r);
+  if (!idris2rc2_hasNul(s) && idris2rc2_scanNumber(s->str, &r)) {
+    if (r.exact) {
+      IDRIS2RC2_Integer *z = idris2rc2_mkInteger();
+      if (r.ratio) mpz_tdiv_q(z->v, r.num, r.den);
+      else         mpz_set(z->v, r.num);
+      if (r.neg) mpz_neg(z->v, z->v);
+      out = idris2rc2_integerNormalize(z);
+    } else {
+      out = idris2rc2_doubleToInteger(idris2rc2_realToDouble(&r));
+    }
+  }
+  idris2rc2_realClear(&r);
+  return out;
+}
+
+uint64_t idris2rc2_stringToWrapped(IDRIS2RC2_Value *x) {
+  uint64_t v;
+  if (idris2rc2_plainInteger((IDRIS2RC2_String *)x, &v)) return v;
+  IDRIS2RC2_Value *z = idris2rc2_cast_string_to_Integer(x);
+  v = (uint64_t)idris2rc2_integerLsb(z, 64);
+  idris2rc2_drop(z);
+  return v;
 }
 IDRIS2RC2_Value *idris2rc2_cast_string_to_Char(IDRIS2RC2_Value *x) {
   char const *s = ((IDRIS2RC2_String *)x)->str;

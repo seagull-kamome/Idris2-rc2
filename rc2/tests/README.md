@@ -115,6 +115,7 @@ program's generated C.
 | `Test168NumericEdge/DoubleString` | locale-independent `Double` <-> `String` | saved |
 | `Test168NumericEdge/DoubleEq` | `==` on `Double` is exact for every pair of 14 values (neighbours, signed zeros, infinities, NaN): at run time, through a field, a `Maybe` and a closure, against a literal, in a constant `case` and folded | saved valgrind |
 | `Test168NumericEdge/SubnormalLiteral` | a `Double` literal below the smallest normal number keeps its value: boxed, in arithmetic, on either side of a comparison, through a top-level constant and in a constant `case` | saved valgrind |
+| `Test168NumericEdge/StringToNumber` | a cast from `String` to every number type gives what the type checker computes: numbers, strings that are none, Scheme's other number syntax | saved valgrind |
 | `Test91IntConstFold` | `Int` folded like `Int64`, large `Integer` literals read at compile time | refc valgrind check.sh |
 | `Test210StaticInteger` | an `Integer` literal outside the immediate range is a read-only GMP static (one, two and three limbs, negative), no operation writes into it, and a list of them is a constant constructor; `check.sh` asserts the commented statics, the constructors and no run-time parse | refc valgrind check.sh |
 | `Test211IntegerLiteralAlts` | a `case` alternative on a wide `Integer` literal compares the scrutinee with the literal's static; `check.sh` asserts the comparisons | saved valgrind check.sh |

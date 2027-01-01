@@ -10,13 +10,10 @@ module Test168NumericEdge.CastMatrix
 -- is a real Cast instance except Char<->Double (neither direction
 -- exists in the Prelude) -- this covers exactly the rest of that
 -- matrix, at values chosen to stay within each target's representable
--- range (an out-of-range Double-to-int or String-to-int cast is
--- undefined behaviour in C, not a specific contract either backend
--- defines an answer for -- note rc2's own String->Int64/Bits64
--- deliberately parse via `atoll` rather than reproducing RefC's
--- `atoi`-based -- and therefore 32-bit-limited -- version of the same
--- cast, so String source values here are also kept within `atoi`'s
--- range to stay comparable rather than showcase that divergence).
+-- range (an out-of-range Double-to-int cast is undefined behaviour in
+-- C; DoubleToIntWrap has rc2's answer). String source values are kept
+-- within `atoi`'s range, which is what RefC's casts read; what rc2 reads
+-- is StringToNumber's subject.
 --
 -- Output verified correct by hand (truncation/wraparound arithmetic,
 -- UTF-8 encoding of boundary codepoints, GMP precision loss casting a

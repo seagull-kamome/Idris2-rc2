@@ -87,6 +87,9 @@ main = do
   printLn (fastParse "-1.5" == -1.5)
   printLn (fastParse "1e10" == 1.0e10)
   printLn (fastParse "1.5e-10" == 1.5e-10)
+  -- What is no plain decimal number, and the two zeros: the same as cast.
+  printLn (all (\s => fastShow (fastParse s) == fastShow (cast s))
+    ["", " 5", "5 ", "1 2", "12abc", "12e", "+5", "-0", "-0.0", "-0e1", ".", "1/2", "1d2", "1#", "+inf.0", "-nan.0", "1@0"])
 
   let big = the Double 1.7976931348623157e308
   printLn (fastParse (fastShow big) == big)

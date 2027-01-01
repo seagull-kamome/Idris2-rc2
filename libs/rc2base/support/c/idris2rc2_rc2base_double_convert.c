@@ -64,6 +64,7 @@ static int try_fast_parse(const char *s, double *out) {
         else too_many = 1;
         p++;
     }
+    int plain = *p == '\0'; // digits alone: "-0" is the integer 0, so 0.0
     if (*p == '.') {
         p++;
         while (isdigit((unsigned char)*p)) {
@@ -91,7 +92,7 @@ static int try_fast_parse(const char *s, double *out) {
     }
     if (*p != '\0') return 0; // trailing garbage -- slow path handles whatever it means
 
-    if (w == 0) { *out = neg ? -0.0 : 0.0; return 1; }
+    if (w == 0) { *out = neg && !plain ? -0.0 : 0.0; return 1; }
 
     long q = exp10 - frac_digits;
     if (q < POW5_QMIN || q > POW5_QMAX) return 0;

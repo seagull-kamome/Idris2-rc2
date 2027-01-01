@@ -555,14 +555,16 @@ IDRIS2RC2_CAST_DOUBLE_TO_INT(Bits32, uint32_t, idris2rc2_mkBits32)
 IDRIS2RC2_CAST_DOUBLE_TO_INT(Bits64, uint64_t, idris2rc2_mkBits64)
 // mpz_set_d truncates toward zero but raises SIGFPE on NaN and the
 // infinities, which have no integer value: they give 0.
-static inline IDRIS2RC2_Value *idris2rc2_cast_Double_to_Integer(IDRIS2RC2_Value *x) {
-  double d = idris2rc2_to_double(x);
+static inline IDRIS2RC2_Value *idris2rc2_doubleToInteger(double d) {
   if (!isfinite(d)) return IDRIS2RC2_IMM_INT64(0);
   if (d > -0x1p62 && d < 0x1p62)
     return IDRIS2RC2_IMM_INT64((int64_t)d);
   IDRIS2RC2_Integer *r = idris2rc2_mkInteger();
   mpz_set_d(r->v, d);
   return idris2rc2_integerNormalize(r);
+}
+static inline IDRIS2RC2_Value *idris2rc2_cast_Double_to_Integer(IDRIS2RC2_Value *x) {
+  return idris2rc2_doubleToInteger(idris2rc2_to_double(x));
 }
 static inline IDRIS2RC2_Value *idris2rc2_cast_Double_to_Char(IDRIS2RC2_Value *x) { return idris2rc2_mkChar(idris2rc2_charFromCodepoint((int64_t)idris2rc2_double_to_wrapped(idris2rc2_to_double(x)))); }
 // idris2rc2_cast_Double_to_string stays in numeric.c (multi-statement).
@@ -605,12 +607,15 @@ static inline IDRIS2RC2_Value *idris2rc2_cast_Integer_to_Double(IDRIS2RC2_Value 
 IDRIS2RC2_Value *idris2rc2_cast_Integer_to_string(IDRIS2RC2_Value *);
 
 // ---- string ----
-// idris2rc2_cast_string_to_<Char/Integer/Double> stay in numeric.c
-// (multi-statement UTF-8 decode / GMP parse); the integer ones are
-// one-liners around atoi/atoll, except Bits64: strtoull, since atoll stops
-// at INT64_MAX. Double is NOT atof: it uses a
-// locale-independent, correctly-rounded GMP parser matching the
-// frontend's literal syntax (see numeric.c).
+// A cast to a number gives what the type checker computes for the same
+// string: the whole string is one number, or the answer is 0 (numeric.c has
+// the syntax). An integer type drops the fraction; a fixed-width one then
+// wraps.
+//
+// idris2rc2_cast_string_to_<Char/Integer/Double> and the parse behind the
+// fixed-width ones, idris2rc2_stringToWrapped (the value modulo 2^64), are
+// in numeric.c. Double is NOT atof: it uses a locale-independent,
+// correctly-rounded GMP parser matching the frontend's literal syntax.
 //
 // The two raw (non-Value-boxed) helpers behind the Double<->string casts
 // are exposed here (not just used internally by numeric.c) so that
@@ -622,14 +627,15 @@ IDRIS2RC2_Value *idris2rc2_cast_Integer_to_string(IDRIS2RC2_Value *);
 // uses for real `mpz_*` symbols.
 double idris2rc2_parse_double(const char *p);
 void idris2rc2_shortest_double(double v, char *buf);
-static inline IDRIS2RC2_Value *idris2rc2_cast_string_to_Int8(IDRIS2RC2_Value *x) { return idris2rc2_mkInt8((int8_t)atoi(((IDRIS2RC2_String *)x)->str)); }
-static inline IDRIS2RC2_Value *idris2rc2_cast_string_to_Int16(IDRIS2RC2_Value *x) { return idris2rc2_mkInt16((int16_t)atoi(((IDRIS2RC2_String *)x)->str)); }
-static inline IDRIS2RC2_Value *idris2rc2_cast_string_to_Int32(IDRIS2RC2_Value *x) { return idris2rc2_mkInt32((int32_t)atoi(((IDRIS2RC2_String *)x)->str)); }
-static inline IDRIS2RC2_Value *idris2rc2_cast_string_to_Int64(IDRIS2RC2_Value *x) { return idris2rc2_mkInt64((int64_t)atoll(((IDRIS2RC2_String *)x)->str)); }
-static inline IDRIS2RC2_Value *idris2rc2_cast_string_to_Bits8(IDRIS2RC2_Value *x) { return idris2rc2_mkBits8((uint8_t)atoi(((IDRIS2RC2_String *)x)->str)); }
-static inline IDRIS2RC2_Value *idris2rc2_cast_string_to_Bits16(IDRIS2RC2_Value *x) { return idris2rc2_mkBits16((uint16_t)atoi(((IDRIS2RC2_String *)x)->str)); }
-static inline IDRIS2RC2_Value *idris2rc2_cast_string_to_Bits32(IDRIS2RC2_Value *x) { return idris2rc2_mkBits32((uint32_t)atoi(((IDRIS2RC2_String *)x)->str)); }
-static inline IDRIS2RC2_Value *idris2rc2_cast_string_to_Bits64(IDRIS2RC2_Value *x) { return idris2rc2_mkBits64((uint64_t)strtoull(((IDRIS2RC2_String *)x)->str, NULL, 10)); }
+uint64_t idris2rc2_stringToWrapped(IDRIS2RC2_Value *x);
+static inline IDRIS2RC2_Value *idris2rc2_cast_string_to_Int8(IDRIS2RC2_Value *x) { return idris2rc2_mkInt8((int8_t)idris2rc2_stringToWrapped(x)); }
+static inline IDRIS2RC2_Value *idris2rc2_cast_string_to_Int16(IDRIS2RC2_Value *x) { return idris2rc2_mkInt16((int16_t)idris2rc2_stringToWrapped(x)); }
+static inline IDRIS2RC2_Value *idris2rc2_cast_string_to_Int32(IDRIS2RC2_Value *x) { return idris2rc2_mkInt32((int32_t)idris2rc2_stringToWrapped(x)); }
+static inline IDRIS2RC2_Value *idris2rc2_cast_string_to_Int64(IDRIS2RC2_Value *x) { return idris2rc2_mkInt64((int64_t)idris2rc2_stringToWrapped(x)); }
+static inline IDRIS2RC2_Value *idris2rc2_cast_string_to_Bits8(IDRIS2RC2_Value *x) { return idris2rc2_mkBits8((uint8_t)idris2rc2_stringToWrapped(x)); }
+static inline IDRIS2RC2_Value *idris2rc2_cast_string_to_Bits16(IDRIS2RC2_Value *x) { return idris2rc2_mkBits16((uint16_t)idris2rc2_stringToWrapped(x)); }
+static inline IDRIS2RC2_Value *idris2rc2_cast_string_to_Bits32(IDRIS2RC2_Value *x) { return idris2rc2_mkBits32((uint32_t)idris2rc2_stringToWrapped(x)); }
+static inline IDRIS2RC2_Value *idris2rc2_cast_string_to_Bits64(IDRIS2RC2_Value *x) { return idris2rc2_mkBits64((uint64_t)idris2rc2_stringToWrapped(x)); }
 IDRIS2RC2_Value *idris2rc2_cast_string_to_Double(IDRIS2RC2_Value *);
 IDRIS2RC2_Value *idris2rc2_cast_string_to_Integer(IDRIS2RC2_Value *);
 IDRIS2RC2_Value *idris2rc2_cast_string_to_Char(IDRIS2RC2_Value *); // first UTF-8 codepoint, or NUL for ""

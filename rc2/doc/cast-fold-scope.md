@@ -145,28 +145,52 @@ scrutinee a constant (`const-caf-fold.md`, "Constant-case alts") and
 `2.5 > 1.0` was then left in the IR. `safeConst` itself, and so
 `InlineCExp`'s guard, is unchanged.
 
-## `String` as `Cast`'s source (either direction): parser semantics unverified
+## `String` as `Cast`'s source: the same answer, still not folded
 
 `Core.Primitives.getOp`'s `Cast` dispatch also admits `String` as a
 *source* for several targets -- `castInteger`/`castInt`/`castDouble`
 (`Primitives.idr:58,73,140`) all have a `Str` case that parses the
 string via the host's own `Prelude.Cast String X` instance
-(`prim__cast_StringInteger` etc., a backend-defined primitive).
-Whether that parser agrees byte-for-byte with rc2's own runtime parser
-(`support/rc2/numeric.c`'s `mpz_set_str`/`atoll`/`atof`-based `String
--> Integer/Int*/Double` casts, none of which do explicit error
-handling on malformed input) is unverified -- and there's existing,
-concrete evidence the parsers in this ecosystem *don't* always agree:
-`rc2/tests/Test168NumericEdge/CastMatrix.idr`'s own header comment (lines 15-19)
-notes that rc2's `String -> Int64/Bits64` casts deliberately parse via
-`atoll` rather than reproducing RefC's `atoi`-based (and therefore
-32-bit-limited) version of the same cast, and keeps its own test
-values within `atoi`'s range specifically to stay comparable across
-backends rather than exercise that divergence. If two *runtime*
-C-side implementations (rc2's own, RefC's) already disagree on range,
-there's no reason to assume the host Idris2 compiler's own evaluator
-(whatever backend built it, typically Chez) agrees with either at
-compile time.
+(`prim__cast_StringInteger` etc., a backend-defined primitive). The type
+checker uses the same `getOp`, so a proof can rest on its answer:
+
+```idris
+prf : the Integer (cast "1 2") = 0
+prf = Refl
+```
+
+rc2's runtime used `mpz_set_str`, `atoi`/`atoll` and a parser of its own
+for these casts, and the program with this proof printed 12. So the
+runtime casts now keep to one rule before all others: **they give what
+the type checker computes**. That is the cast of the host, Chez's
+`string->number`, and `rc2/support/rc2/idris2rc2_numeric.c` reads its
+syntax:
+
+| String | `Integer`, `Int` ... | `Double` |
+| --- | --- | --- |
+| `"12"`, `"+12"`, `"0012"` | 12 | 12.0 |
+| `"3.7"`, `"3."`, `"1e3"` | 3, 3, 1000 | 3.7, 3.0, 1000.0 |
+| `"1/2"`, `"7/2"`, `"1/2e3"` | 0, 3, 500 | 0.5, 3.5, 500.0 |
+| `"1d3"` (also `s`, `f`, `l`), `"1##"`, `"1.5\|24"` | 1000, 100, 1 | 1000.0, 100.0, 1.5 |
+| `"1+0i"`, `"1@0"` | 1 | 1.0 |
+| `"+inf.0"`, `"-inf.0"`, `"+nan.0"`, `"1e400"` | 0, the type checker stops | inf, -inf, nan, inf |
+| `"1+2i"`, `"1@1"` (not real) | 0, the type checker stops | 0.0, not a `Double` in the type checker |
+| anything else: `""`, `" 5"`, `"5 "`, `"1 2"`, `"12abc"`, `"1_000"`, `"0x10"`, `"nan"` | 0 | 0.0 |
+
+An integer type drops the fraction and wraps; the type checker does not
+compute a cast from `String` to a type other than `Integer`, `Int` and
+`Double`. An `Int` past its range wraps too (`atoll` stopped at its ends).
+
+- RefC and node have their own rules, so there the type checker and the
+  program can still disagree.
+- A compiler that rc2 itself built computes casts with this runtime, so
+  the two agree whatever the rule is. With the old casts it accepted
+  `the Integer (cast "1 2") = 12`, which the Chez-built compiler rejects.
+- Known to differ still: a ratio with an exponent or a `#` whose
+  numerator or denominator is over about 1.8e308 (309 digits). Chez's
+  rounding of those is not copied in full.
+- `Data.Double.Convert.fastParse` of `libs/rc2base` gives the same, except
+  that it is handed a C string, which ends at a NUL.
 
 Also note `getOp`'s own `castBits8`/`castInt8`/etc. (the fixed-width
 integer targets, via `constantIntegerValue`,
@@ -197,12 +221,13 @@ Test: `castStringToIntegerNotFolded` in `Test17ConstFold.idr`.
 - `idris2-src/libs/prelude/Prelude/Show.idr` -- `Show Char`'s own
   multi-character escaping (`showLitChar`).
 - `idris2-src/src/Libraries/Utils/String.idr` -- `stripQuotes`.
-- `rc2/support/rc2/numeric.c` -- rc2's own runtime Cast
+- `rc2/support/rc2/idris2rc2_numeric.c` -- rc2's own runtime Cast
   implementations (`idris2rc2_cast_Char_to_string`, the shortest-form
-  `Double -> String` formatter and GMP-exact `String -> Double` parser,
-  `String -> Integer/Int*` parsers).
-- `rc2/tests/Test168NumericEdge/CastMatrix.idr` -- header comment documents the
-  `atoll`-vs-`atoi` String-source divergence and three unrelated
+  `Double -> String` formatter, and the `String -> Integer/Int*/Double`
+  casts, which share one parser).
+- `rc2/tests/Test168NumericEdge/StringToNumber.idr` -- the table above, for
+  every target type, with the type checker's own answers as proofs.
+- `rc2/tests/Test168NumericEdge/CastMatrix.idr` -- header comment documents three
   upstream RefC-runtime bugs found while investigating this area
   (`idris2_cast_Double_to_Int8` missing entirely, `idris2_cast_String_to_*`
   defined with a capital S while RefC's own compiler emits calls to
@@ -234,13 +259,12 @@ Test: `castStringToIntegerNotFolded` in `Test17ConstFold.idr`.
    The arithmetic/comparison/`Sqrt`/`Floor`/`Ceiling`/`int -> Double`
    subset needs no such sweep (IEEE-exact both sides); the
    transcendentals do (host `libm` vs target `libm`).
-3. **`String -> Integer`**: write a repro exercising both rc2's
-   `mpz_set_str`-based runtime parse and a compile-time `getOp` fold of
-   the same literal, across malformed/edge-case inputs (leading `+`,
-   whitespace, leading zeros, empty string, overflow) -- not just
-   well-formed decimal integers -- and confirm they agree before
-   trusting the general `intKind`-based exclusion to keep working if
-   `intKind`'s definition ever changes.
+3. **`String -> Integer/Int/Double`**: the two answers now agree, but a
+   fold would stop the compiler where the type checker stops
+   (`cast "1e400"` to `Integer`), and in a compiler built by another
+   backend it would use that backend's rule. To check a change to the
+   parser, compare it with `string->number` on random strings, as
+   `StringToNumber` does for a fixed list.
 4. `--directive dumprcexpr` (see `rc2/doc/reading-the-ir.md`) on any
    repro confirms whether a given `Cast` folded (`RPrimVal`) or stayed
    a runtime `op cast-...` -- the fastest way to check `foldableOp`'s

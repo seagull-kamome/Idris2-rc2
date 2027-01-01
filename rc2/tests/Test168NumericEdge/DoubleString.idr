@@ -60,7 +60,7 @@ run = do
 
   putStrLn "--- parse ---"
   printLn (cast {to = Double} "3.14159" == 3.14159)
-  printLn (cast {to = Double} "  +2.5 " == 2.5)
+  printLn (cast {to = Double} "+2.5" == 2.5)
   printLn (cast {to = Double} "1e10" == 1.0e10)
   printLn (cast {to = Double} "1E10" == 1.0e10)
   printLn (the (Maybe Double) (parseDouble "-123.5e2") == Just (-12350.0))

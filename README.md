@@ -401,6 +401,8 @@ rc2's generated `main()` invokes lifecycle hooks `idris2rc2_rtInit()` and `idris
 
 Number conversions (`Double <-> String`) employ a custom decimal converter that outputs exact, minimal round-trip strings, remaining entirely independent of locale decimal point conventions (`LC_NUMERIC`).
 
+A cast from `String` to a number gives what the type checker computes for the same string, so that a proof such as `the Integer (cast "1 2") = 0` by `Refl` holds in the running program too. The whole string has to be one number, and anything else is 0, for every target type: `cast " 5"` and `cast "12abc"` are 0, `cast "3.7"` is 3 as an `Integer`, and `cast "1/2"` is 0.5 as a `Double`, because the type checker runs on Chez Scheme and reads what it reads. RefC uses C's conversions, which read as far as they can and differ from type to type. `rc2/doc/cast-fold-scope.md` has the full table.
+
 ### 6. CAF and Lazy / Inf Memoization
 
 In upstream RefC, zero-argument top-level definitions (CAFs) were re-evaluated on every reference. For example, `counter = unsafePerformIO (newIORef 0)` generated separate IORef instances upon each access. rc2 inserts `RMemoize` IR nodes after constant folding to atomically evaluate, cache, and share results across all references (producing the expected `0 1 2` output matching Chez Scheme).

@@ -477,7 +477,7 @@ entry named the fix: rc2's own `cast {to=Double}`/`cast {to=String}`
 `idris2rc2_shortest_double`) are correct and locale-independent but pay
 for GMP bignum temporaries on every call. `fastParse`/`fastShow` are an
 **opt-in** drop-in replacement for those two casts specifically (same
-total semantics -- unparseable input becomes `0.0`, same
+total semantics -- input that is no number as a whole becomes `0.0`, same
 `nan`/`inf`/`-inf`/`-0.0`/shortest-round-trip-decimal output shape) --
 not a change to `cast` itself, which stays on the always-correct slow
 path unconditionally.

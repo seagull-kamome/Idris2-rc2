@@ -13,7 +13,7 @@ module Data.Double.Convert
 -- `fastParse`/`fastShow` are drop-in replacements for
 -- `cast {to=Double}`/`cast {to=String}` specifically for `Double`,
 -- not a general string-parsing library -- same total semantics
--- (unparseable input -> 0.0), same output shape (`nan`/`inf`/`-inf`/
+-- (input that is no number as a whole -> 0.0), same output shape (`nan`/`inf`/`-inf`/
 -- `-0.0`/shortest-round-trip decimal), just faster on the inputs its
 -- own table-driven fast paths can resolve with full confidence.
 --
@@ -28,8 +28,10 @@ module Data.Double.Convert
 %foreign "C:idris2rc2_fastParseDouble, libidris2rc2base, idris2rc2_rc2base_double_convert.h"
 prim__fastParseDouble : String -> PrimIO Double
 
-||| Same total semantics as `cast {to=Double}` (unparseable input
-||| becomes 0.0), same result for every input -- just faster.
+||| Same total semantics as `cast {to=Double}` (input that is no number
+||| as a whole becomes 0.0), same result for every input -- just faster.
+||| Only a NUL in the string differs: it ends the input here, while
+||| `cast` gives 0.0.
 export
 fastParse : String -> Double
 fastParse s = unsafePerformIO (primIO (prim__fastParseDouble s))

@@ -181,7 +181,8 @@ It runs arithmetic, shifts, bit operations, comparisons and casts on
 each, and compares against Chez's output.
 
 It also found an older bug: `cast {to = Bits64}` of a `String` used
-`atoll`, which stops at `INT64_MAX`. It now uses `strtoull`.
+`atoll`, which stops at `INT64_MAX`. It is now read in full, and wraps
+past 64 bits (`rc2/doc/cast-fold-scope.md`).
 
 ## Results (2026-09-27)
 
