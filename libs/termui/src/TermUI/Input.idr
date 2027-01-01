@@ -406,6 +406,8 @@ parseTerminal final bytes = loop (map cast bytes) 0 []
             Need => Need
         [79] => if final then Got Nothing 2 else Need
         (79 :: c :: _) => Got (csiKey c []) 3
+        -- Alt+_, or the beginning of an answer
+        [95] => if final then Got (Just (Press (KChar '_') (MkMods False False True))) 2 else Need
         (95 :: 71 :: more) =>
           case kittyStep final more of
             Got ev taken => Got ev (taken + 3)

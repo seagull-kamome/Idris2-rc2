@@ -56,3 +56,7 @@ True
 <ESC>[?1;3Sq -> KChar 'q'; keys: 1
 <ESC>_Gi=31;O ->  +9 waiting; keys: 0
 <ESC>_x -> Alt+KChar '_', KChar 'x'; keys: 2
+-- answers cut in two at every place by the reads
+[]
+-- a lone Alt+_, once nothing has followed it
+["Alt+KChar '_'"]

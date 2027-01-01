@@ -82,12 +82,22 @@ showPatch p =
   let c = p.corner in
   show p.w ++ "x" ++ show p.h ++ " at " ++ show c.x ++ "," ++ show c.y ++ " from " ++ show c.col ++ "," ++ show c.row
 
+bytesOf : String -> List Bits8
+bytesOf = map (cast . ord) . unpack
+
 answers : String -> IO ()
 answers s =
-  let (found, rest) = parseTerminal False (map (cast . ord) (unpack s))
-      (keys, _) = parseInput False (map (cast . ord) (unpack s))
+  let (found, rest) = parseTerminal False (bytesOf s)
+      (keys, _) = parseInput False (bytesOf s)
   in putStrLn (visible s ++ " -> " ++ joinBy ", " (map (either show show) found)
                ++ (if null rest then "" else " +" ++ show (length rest) ++ " waiting") ++ "; keys: " ++ show (length keys))
+
+-- What two reads give that divide the bytes after the first `n`.
+inTwo : Nat -> String -> List String
+inTwo n s =
+  let (first, rest) = parseTerminal False (take n (bytesOf s))
+      (second, left) = parseTerminal False (rest ++ drop n (bytesOf s))
+  in map (either show show) (first ++ second) ++ map show left
 
 main : IO ()
 main = do
@@ -191,3 +201,8 @@ main = do
   answers "\ESC[?1;3Sq"
   answers "\ESC_Gi=31;O"
   answers "\ESC_x"
+  putStrLn "-- answers cut in two at every place by the reads"
+  let whole = "\ESC_Gi=31;OK\ESC\\\ESC[6;18;9t\ESC[?1;0;256S\ESC[?62;4;22c"
+  putStrLn (show (filter (\n => inTwo n whole /= inTwo 0 whole) [0 .. length whole]))
+  putStrLn "-- a lone Alt+_, once nothing has followed it"
+  putStrLn (show (map (either show show) (fst (parseTerminal True (bytesOf "\ESC_")))))
