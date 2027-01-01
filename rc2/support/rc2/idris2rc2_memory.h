@@ -121,31 +121,47 @@ static inline bool idris2rc2_rc_releasePlain(IDRIS2RC2_Header *h) {
 // Drops one reference; true if it was the last, so the caller tears the
 // object down. Once threaded, the acquire before that is a load, not
 // atomic_thread_fence: ThreadSanitizer does not model fences and reports
-// every such teardown as a race.
+// every such teardown as a race. The subtract is a compare-and-swap for the
+// same reason as in idris2rc2_rc_acquireShared.
 static inline bool idris2rc2_rc_release(IDRIS2RC2_Header *h) {
   if (__builtin_expect(idris2rc2_threaded, 0)) {
-    uint16_t c = atomic_load_explicit(&h->refCount, memory_order_relaxed);
-    if (c == IDRIS2RC2_REFCOUNT_MAX ||
-	atomic_fetch_sub_explicit(&h->refCount, 1, memory_order_release) != 1)
-      return false;
+    uint16_t cur = atomic_load_explicit(&h->refCount, memory_order_relaxed);
+    do {
+      if (cur == IDRIS2RC2_REFCOUNT_MAX) return false;
+    } while (!atomic_compare_exchange_weak_explicit(
+	&h->refCount, &cur, (uint16_t)(cur - 1), memory_order_release,
+	memory_order_relaxed));
+    if (cur != 1) return false;
     (void)atomic_load_explicit(&h->refCount, memory_order_acquire);
     return true;
   }
   return idris2rc2_rc_releasePlain(h);
 }
 
+// Adds `n` references (n >= 1) once threaded. A compare-and-swap, not a
+// fetch_add after the REFCOUNT_MAX check: other threads may move the count
+// between the two, and the add would then wrap it or unfreeze an immortal
+// (rc2/doc/concurrency.md, "The count at REFCOUNT_MAX").
+static inline void idris2rc2_rc_acquireShared(IDRIS2RC2_Header *h, int n) {
+  uint16_t cur = atomic_load_explicit(&h->refCount, memory_order_relaxed);
+  while (cur != IDRIS2RC2_REFCOUNT_MAX) {
+    uint16_t next = cur > IDRIS2RC2_REFCOUNT_MAX - n ? IDRIS2RC2_REFCOUNT_MAX
+						     : (uint16_t)(cur + n);
+    if (atomic_compare_exchange_weak_explicit(&h->refCount, &cur, next,
+					      memory_order_relaxed,
+					      memory_order_relaxed))
+      break;
+  }
+}
+
 // Increments the refcount of `v` (a no-op for unboxed/NULL/immortal values)
 // and returns it, so it can be used inline: `x = idris2rc2_dup(y);`
 static inline IDRIS2RC2_Value *idris2rc2_dup(IDRIS2RC2_Value *v) {
   if (v && !idris2rc2_is_unboxed(v)) {
-    if (__builtin_expect(idris2rc2_threaded, 0)) {
-      uint16_t c =
-	  atomic_load_explicit(&v->header.refCount, memory_order_relaxed);
-      if (c != IDRIS2RC2_REFCOUNT_MAX)
-	atomic_fetch_add_explicit(&v->header.refCount, 1, memory_order_relaxed);
-      return v;
-    }
-    idris2rc2_rc_acquirePlain(&v->header);
+    if (__builtin_expect(idris2rc2_threaded, 0))
+      idris2rc2_rc_acquireShared(&v->header, 1);
+    else
+      idris2rc2_rc_acquirePlain(&v->header);
   }
 
   return v;
@@ -164,35 +180,20 @@ static inline void idris2rc2_dropPlain(IDRIS2RC2_Value *v) {
 }
 
 // Batched form of idris2rc2_dup: increments v's refcount by `n` (n >= 1)
-// in a single atomic add, equivalent in effect to n separate
+// in a single atomic update, equivalent in effect to n separate
 // idris2rc2_dup(v) calls but without their repeated per-call branch and
 // atomic-op overhead. Same no-op conditions as idris2rc2_dup (unboxed/
 // NULL/immortal). See Compiler.RC2.RCExp's RDup and its own `extra`
 // field for the IR-level source of a batched increment.
 static inline IDRIS2RC2_Value *idris2rc2_dup_n(IDRIS2RC2_Value *v, int n) {
   if (v && !idris2rc2_is_unboxed(v)) {
-    // Unlike idris2rc2_dup's own single +1 (which can only ever land
-    // exactly on REFCOUNT_MAX before freezing there, never past it), a
-    // plain atomic_fetch_add(n) here could overshoot REFCOUNT_MAX and
-    // wrap the uint16_t back to a small value, silently losing the
-    // object's immortal/shared status -- a CAS loop clamps to
-    // REFCOUNT_MAX instead of ever adding past it.
-    if (!idris2rc2_threaded) {
+    if (idris2rc2_threaded) {
+      idris2rc2_rc_acquireShared(&v->header, n);
+    } else {
       uint16_t cur = v->header.rc;
       if (cur != IDRIS2RC2_REFCOUNT_MAX)
 	v->header.rc = cur > IDRIS2RC2_REFCOUNT_MAX - n ? IDRIS2RC2_REFCOUNT_MAX
 							: (uint16_t)(cur + n);
-      return v;
-    }
-    uint16_t cur =
-	atomic_load_explicit(&v->header.refCount, memory_order_relaxed);
-    while (cur != IDRIS2RC2_REFCOUNT_MAX) {
-      uint16_t next = cur > IDRIS2RC2_REFCOUNT_MAX - n ? IDRIS2RC2_REFCOUNT_MAX
-						       : (uint16_t)(cur + n);
-      if (atomic_compare_exchange_weak_explicit(&v->header.refCount, &cur, next,
-						memory_order_relaxed,
-						memory_order_relaxed))
-	break;
     }
   }
   return v;

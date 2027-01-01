@@ -37,6 +37,7 @@ TSAN_CFLAGS="-O1 -g -fsanitize=thread -D_GNU_SOURCE"
 PROGRAMS=(
     "Test102MultiThreadSwitch|$SCRIPT_DIR/Test102MultiThreadSwitch/Test102MultiThreadSwitch.idr"
     "Test104ThreadStress|$SCRIPT_DIR/Test104ThreadStress/Test104ThreadStress.idr"
+    "Test234RefcountSaturation|$SCRIPT_DIR/Test234RefcountSaturation/Test234RefcountSaturation.idr"
     "TestConcurrency|$REPO_DIR/libs/rc2base/tests/TestConcurrency/TestConcurrency.idr"
     "TestMVar|$REPO_DIR/libs/rc2base/tests/TestMVar/TestMVar.idr"
     "TestMultiThreadRC2|$REPO_DIR/libs/rc2base/tests/TestMultiThreadRC2/TestMultiThreadRC2.idr"

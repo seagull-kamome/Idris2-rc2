@@ -93,14 +93,17 @@ combine or reorder accesses to an `_Atomic` object, even relaxed ones.
 
 ### Runtime operations
 
-Two helpers in `idris2rc2_datatypes.h` carry the check. Each tests the
+Two helpers in `idris2rc2_memory.h` carry the check. Each tests the
 flag once, then does the whole update, `REFCOUNT_MAX` check included,
 either plainly or atomically:
 
 | Helper | Once the flag is up |
 |---|---|
-| `idris2rc2_rc_retain(h)` | relaxed load, relaxed add |
-| `idris2rc2_rc_release(h)` | relaxed load, release subtract, acquire load at zero; true if it was the last reference |
+| `idris2rc2_dup(v)` | relaxed load, relaxed compare-and-swap |
+| `idris2rc2_rc_release(h)` | relaxed load, release compare-and-swap, acquire load at zero; true if it was the last reference |
+
+Why a compare-and-swap and not an add or a subtract: `concurrency.md`, "The
+count at REFCOUNT_MAX".
 
 Every refcount update in the runtime goes through them, including
 `rt.c`'s:
@@ -118,7 +121,7 @@ directly, each on an object no other thread can reach:
 - the small-integer cache's one-time initialisation;
 - the `VERIFY`s on a value already proven unique.
 
-`dup_n`'s CAS loop runs only when the flag is up. `isUnique` does an
+The CAS loops run only when the flag is up. `isUnique` does an
 acquire load when the flag is up, and a plain load otherwise.
 
 **The acquire before a teardown is a load, not a fence.** It used to be
@@ -133,6 +136,20 @@ in cache, and TSan understands it: 0 warnings over 50 runs.
 read `rc` directly there. Once other threads were running,
 those plain reads raced with the atomic updates: TSan reported 1,289
 races in one run of rc2base's `TestMVar`.
+
+**What the compare-and-swap costs (2027-01-01).** Against `fetch_add` and
+`fetch_sub` after a load, nothing that stands out of the noise (4 cores,
+gcc 13, medians or means of pairs run side by side):
+- the self-built compiler building `rc2.ipkg` without the C compiler, flag
+  down: 188.7 s before, 188.9 s after (3 pairs, each within 3.4%);
+- the same with the flag up from the start: 281.5 s and 281.5 s (3 pairs, each
+  within 2.1%);
+- a `dup` and a `drop` of one string: 19.5 ns and 19.5 ns on one thread, 478 ns
+  and 502 ns with four threads on the same string (runs spread from 296 to 534).
+
+With several threads on one value, both versions spend their time moving its
+cache line between cores; both already loaded the count before the update. The
+text of the compiler grows by 1.4%.
 
 ## Measurements (2026-09-27)
 

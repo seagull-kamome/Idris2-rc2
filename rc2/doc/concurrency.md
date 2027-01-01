@@ -71,17 +71,16 @@ time, and what changed once real thread spawning landed).
   `uint16_t` to `_Atomic uint16_t` (`<stdatomic.h>` now included). The
   header's own top-of-file comment, which used to describe "a
   non-atomic reference count," is updated to match.
-- **`memory.c`, `idris2rc2_dup`**: the increment is now
-  `atomic_fetch_add_explicit(&v->header.refCount, 1,
-  memory_order_relaxed)`. `relaxed` is enough here because incrementing
+- **`memory.c`, `idris2rc2_dup`**: the increment is now an atomic
+  read-modify-write with `memory_order_relaxed`. `relaxed` is enough
+  here because incrementing
   a count that's already known to be live (the caller already holds a
   reference) doesn't need to publish or observe any other memory --
   it's the *decrement that reaches zero* that has to synchronize with
   every prior reader, not the increment.
-- **`memory.c`, `idris2rc2_drop`**: the decrement is now
-  `atomic_fetch_sub_explicit(&v->header.refCount, 1,
-  memory_order_release)`. Its return value (the count *before* the
-  decrement) is checked for `1`; only then does an
+- **`memory.c`, `idris2rc2_drop`**: the decrement is now an atomic
+  read-modify-write with `memory_order_release`. The count *before* the
+  decrement is checked for `1`; only then does an
   `atomic_thread_fence(memory_order_acquire)` run, immediately before
   calling `idris2rc2_teardown`. This is the standard release-decrement
   +  acquire-fence-on-zero pattern: the `release` on every decrement
@@ -93,13 +92,8 @@ time, and what changed once real thread spawning landed).
   Paying the acquire fence unconditionally on every drop (instead of
   only the teardown path) would be correct too, just needlessly
   expensive on the overwhelmingly common non-final-drop case.
-  The immortal check (`refCount == IDRIS2RC2_REFCOUNT_MAX`) right above
-  the decrement is left as a plain, non-atomic comparison -- safe
-  because a value that has reached immortal status never has its
-  `refCount` written again by anything (see `idris2rc2_dup`'s own
-  `!= IDRIS2RC2_REFCOUNT_MAX` guard and the then small-integer-cache
-  initialization in `idris2rc2_getSmallInteger`), so there is no write
-  for a concurrent reader of that field to race with.
+  Both updates are compare-and-swap loops, see "The count at
+  REFCOUNT_MAX" below.
 - **`runtime.h`, `idris2rc2_isUnique`**: now
   `atomic_load_explicit(&(x)->header.refCount, memory_order_acquire) ==
   1`. `acquire` is required, not just convenience: observing `refCount
@@ -114,6 +108,34 @@ time, and what changed once real thread spawning landed).
   with an `IDRIS2RC2_Header header` field (matching every call site's
   own concrete pointer type, e.g. `IDRIS2RC2_Constructor *`), the same
   reasoning the macro already had before this change.
+
+### The count at REFCOUNT_MAX
+
+The count has 16 bits. A value whose count reaches `REFCOUNT_MAX` (65,535)
+is *immortal*: nothing counts it any more and it is never freed. Constants
+start that way; a value the program shares 65,535 times gets there by
+counting, and then leaks on purpose instead of wrapping to zero.
+
+This needs "is it `REFCOUNT_MAX`?" and the update to be one atomic step.
+With a load, the test and then a `fetch_add` or `fetch_sub`, another thread
+can move the count in between:
+
+- two threads read 65,534 and both add: the count wraps to 0 and starts over,
+  so the value is freed while it is still in use;
+- a thread reads 65,534 and subtracts after another has made it 65,535: the
+  immortal value counts again, short of every `dup` skipped meanwhile.
+
+So `idris2rc2_rc_acquireShared` (`dup`, `dup_n`) and `idris2rc2_rc_release`
+(`drop`) are compare-and-swap loops: the swap succeeds only if the count is
+still the one that was tested.
+
+A cheaper-looking alternative is to stop adding at one value and subtracting
+at a lower one, keeping `fetch_add` and `fetch_sub`. It only holds while fewer
+threads than the gap between the two can sit between their load and their
+update, so it bounds the number of threads instead of removing the race.
+
+`rc2/tests/Test234RefcountSaturation` shares one string 80,000 times from
+four threads.
 
 ## Design: real thread spawning (`refc_fork`)
 
