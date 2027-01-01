@@ -45,6 +45,8 @@ import Data.List
 import Data.SortedMap
 import Data.Vect
 
+import Libraries.Data.WithDefault
+
 %default covering
 
 ||| Which arguments of a `map` are the function and the list, and the tag of a node that holds an element.
@@ -278,6 +280,10 @@ applyPowers defs = do
         Nothing => do
             Just def <- lookupCtxtExact m (gamma !(get Ctxt))
                 | Nothing => pure (m, Nothing)
+            -- Changing an export's body alone need not rebuild this module.
+            -- Match only bodies in the provider's interface hash (TTImp.ProcessDef).
+            let True = collapseDefault (visibility def) == Public || (Inline `elem` flags def)
+                | False => pure (m, Nothing)
             let Just compiled = compexpr def
                 | Nothing => pure (m, Nothing)
             pure (m, mapping m (forgetDef compiled))

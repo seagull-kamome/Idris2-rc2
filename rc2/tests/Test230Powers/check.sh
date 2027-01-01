@@ -79,3 +79,32 @@ if [ "$ready" -eq 1 ]; then
         fail "large input"
     fi
 fi
+
+# A change to an ordinary export's body need not rebuild Series. A public
+# export includes the body in its interface hash, so Powers can use it.
+checkMap() (
+    set -u
+    mode=$1
+    cd "$(mktemp -d "$tmp/powers.XXXXXX")" || exit 1
+    cp "$here"/incremental/*.idr . || exit 1
+    if [ "$mode" = public ]; then
+        sed 's/^export %noinline/public export %noinline/' "$here/incremental/Provider.idr" > Provider.idr || exit 1
+    fi
+    "$rc2" --cg rc2 --inc rc2 --no-prelude --directive dumprcexpr --check Series.idr || exit 1
+    cd build/ttc/* || exit 1
+    test -s Provider.o && test -s Series.o || exit 1
+    grep -q '^def Series.series ' Series.rcexpr || exit 1
+    if [ "$mode" = public ]; then
+        grep -q 'loop ' Series.rcexpr || exit 1
+        if grep -q 'call Provider.transform ' Series.rcexpr; then exit 1; fi
+    else
+        grep -q 'call Provider.transform ' Series.rcexpr || exit 1
+    fi
+)
+for mode in export public; do
+    if checkMap "$mode" > "$on.$mode.log" 2>&1; then
+        pass "imported map ($mode)"
+    else
+        fail "imported map ($mode), see $on.$mode.log"
+    fi
+done

@@ -23,8 +23,12 @@ The cost of each application still depends on the function and its input.
 `Compiler.RC2.Opts.Powers` runs before `InlineCExp` in both whole-program
 and incremental compilation. At this point the callee and the argument
 that contains the self-call are still visible. The pass recognises a
-structural map by its definition, including one imported from another
-module. It also recognises the Prelude's `mapAppend [<]` form directly,
+structural map by its definition. In incremental builds, a map from
+another module must be `public export` or `%inline`. Idris includes these
+bodies in the module's interface hash. A plain `export` can change its
+body without rebuilding the caller, which must keep calling it.
+
+The pass also recognises the Prelude's `mapAppend [<]` form directly,
 as in [ListDivert](list-divert.md). Any initial elements would change
 the result. This rule works with the default directives.
 
