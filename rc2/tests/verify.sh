@@ -504,6 +504,10 @@ LEAK_SENSITIVE_TESTS+=" Test230Powers"
 
 LEAK_SENSITIVE_TESTS+=" Test225KnownForces"
 
+# Test179 checks how rc2 inlines the CExpr bindings for errno and SIGCONT.
+# RefC cannot compile those bindings.
+NO_REFC_DIFF_TESTS+=" Test179PassThrough"
+
 # Like Test213FoldrLoop, these exhaust RefC's stack at their full
 # input sizes. Keep the deep runs and check the outputs verified with Chez.
 NO_REFC_DIFF_TESTS+=" Test99DeadArgs Test113DeepRecursion Test178ListDivert Test214BorrowParams"

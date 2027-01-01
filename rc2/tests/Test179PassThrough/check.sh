@@ -13,13 +13,21 @@ c="$TMP/${name}_rc2.c"
 w="$(grep -c 'worker_System_Posix_Errno_errno' "$c" || true)"
 if [ "$w" = "0" ]; then pass "errno worker spliced at every call"; else fail "$w mentions of the errno worker in $c"; fi
 s="$(grep -c 'prim__SIGCONT' "$c" || true)"
-if [ "$s" = "0" ]; then pass "unused prim__SIGCONT wrapper not emitted"; else fail "$s mentions of prim__SIGCONT in $c"; fi
+if ! grep -qw SIGCONT "$c"; then
+    fail "no inlined SIGCONT in $c"
+elif [ "$s" = "0" ]; then
+    pass "SIGCONT inlined without its wrapper"
+else
+    fail "$s mentions of prim__SIGCONT in $c"
+fi
 if grep -q '#include <signal.h>' "$c"; then pass "its header is still included"; else fail "signal.h not included in $c"; fi
 # the spliced wrapper leaves no `let v = (let w = <call>; w)`: no line of just a local follows the inlined errno call
 ir="$TMP/${name}_rc2.rcexpr"
-if [ -f "$ir" ]; then
+if [ ! -f "$ir" ]; then
+    fail "no IR dump $ir"
+elif ! grep -q 'callFFIInline.*(errno)' "$ir"; then
+    fail "no inlined errno call in $ir"
+else
     twice="$(awk '/callFFIInline.*errno/ { getline nxt; if (nxt ~ /^ *v[0-9]+$/) n++ } END { print n+0 }' "$ir")"
     if [ "$twice" = "0" ]; then pass "no let that only returns the inlined call"; else fail "$twice inlined errno calls followed by a bare local in $ir"; fi
-else
-    fail "no IR dump $ir"
 fi
