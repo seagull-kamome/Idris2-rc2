@@ -472,6 +472,10 @@ NO_REFC_DIFF_TESTS+=" Test201CafEval"
 # and prints each trace once. RefC prints each trace twice.
 NO_REFC_DIFF_TESTS+=" Test129NullParams Test225KnownForces"
 
+# Tests 102 and 103 query rc2's reference counting mode with isMultiThreaded.
+# Test104 uses forkJoin and join. RefC has no implementations of these calls.
+NO_REFC_DIFF_TESTS+=" Test102MultiThreadSwitch Test103MultiThreadedDirective Test104ThreadStress"
+
 # Leak-sensitive by design (reference-counting/reuse/native-shadow
 # regression tests) -- checked with valgrind by default even without
 # --valgrind-all. Test59Export's own CFInteger and CFString sections

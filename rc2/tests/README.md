@@ -248,7 +248,7 @@ program's generated C.
 | `Test30CgPragma` | `%cg rc2 <directive>` in source takes effect | refc check.sh |
 | `Test121CgRuntime/CgExtraRuntime` | `%cg rc2 extraRuntime=<path>` | saved |
 | `Test121CgRuntime/CgInlineRuntime` | `%cg rc2 inlineRuntime=<code>` | saved |
-| `Test103MultiThreadedDirective` | `%cg rc2 multithreaded` makes refcounts atomic from the start | refc |
+| `Test103MultiThreadedDirective` | `%cg rc2 multithreaded` makes refcounts atomic from the start | saved |
 
 ## Runtime and system libraries
 
@@ -258,8 +258,8 @@ program's generated C.
 | `Test35NetworkLoopback` | rc2's `idrnet_*` port behind the `network` package | saved valgrind |
 | `Test37SystemMisc` | `System.Directory`, signals, terminal, processes, extra `System.File` calls | refc valgrind |
 | `Test42SupportMisc` | environment variables, PID, sleep, `System.Info` | saved valgrind |
-| `Test102MultiThreadSwitch` | refcounts switch to atomic when the first thread starts (`doc/hybrid-refcount.md`) | refc valgrind tsan |
-| `Test104ThreadStress` | values crossing eight threads | refc valgrind tsan |
+| `Test102MultiThreadSwitch` | refcounts switch to atomic when the first thread starts (`doc/hybrid-refcount.md`) | saved valgrind tsan |
+| `Test104ThreadStress` | values crossing eight threads | saved valgrind tsan |
 | `Test234RefcountSaturation` | one value referenced more than 65,535 times from four threads stays alive (`doc/concurrency.md`) | saved tsan |
 | `Test235ExitWhileThreadRuns` | `main` ends while a `fork`ed thread still reads a top-level value (`doc/runtime-lifecycle.md`) | saved |
 | `Test236StructReadOrder` | a struct field read before a C call, an unknown action or a finalizer changes the struct keeps the value from before (`doc/branch-sinking.md`) | saved valgrind C |
