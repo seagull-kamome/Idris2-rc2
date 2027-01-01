@@ -470,10 +470,11 @@ that boundary, and the table is not filled from them.
 
 ### Part C: emitting the C struct definitions
 
-`header` (`Emit.idr`) writes one `typedef struct { <ctype> <field>; ... }
-name;` for every entry of `StructDefs`, in a "struct definitions" block
-ahead of all function definitions, with each field's C type taken from
-`cTypeOfCFType` (a nested struct field is a `void *`). Names given as
+`header` (`Emit.idr`) writes one `typedef struct __attribute__((may_alias))
+{ <ctype> <field>; ... } name;` for every entry of `StructDefs`, in a "struct
+definitions" block ahead of all function definitions, with each field's C type
+taken from `cTypeOfCFType` (a nested struct field is a `void *`). For the
+attribute, see "What the C compiler may assume of a field" below. Names given as
 `%cg rc2 externStruct=<name>` (`doc/directives.md`, section 5) are
 filtered out of the emission only, because an included header already
 `typedef`s them. `StructDefs` itself is not filtered, and field access to
@@ -492,7 +493,7 @@ Tm = Struct "struct tm" [("tm_year", Int32), ("tm_mday", Int32)]
 ```
 
 The name is used as written, so the field access becomes
-`((struct tm*)ptr)->tm_year`; `externStruct` keeps Part C from emitting
+`((volatile struct tm*)ptr)->tm_year`; `externStruct` keeps Part C from emitting
 `typedef struct { ... } struct tm;` (a syntax error, not just a clash). The
 header that declares the struct must be among the `%foreign` headers or
 otherwise included (`<time.h>` here), and, as for every external struct, the
@@ -510,7 +511,7 @@ longer lists them.
 
 - `RStructGet`: the struct pointer is read from its Boxed local
   (`rcVarToBoxedC`) and unwrapped with `extractValue CLangC CFPtr`. The
-  expression `((sn*)ptr)->field` is cast to `cTypeOfCFType` of the
+  expression `((volatile sn*)ptr)->field` (`structFieldC`) is cast to `cTypeOfCFType` of the
   field's type, because the real declaration (for an `externStruct`
   struct, a header's) may carry qualifiers such as `const char *`, and
   packed with `packCFType` (and a further `(IDRIS2RC2_Value*)` cast,
@@ -519,7 +520,7 @@ longer lists them.
   `packCFType CFInteger` expects an out-parameter, so it is copied with
   `idris2rc2_mkIntegerFromMpz`. The `postDrop` operands are then
   dropped (`finalizeSinkWithDrop`).
-- `RStructSet`: emits the statement `((sn*)ptr)->field = value;`, drops
+- `RStructSet`: emits the statement `((volatile sn*)ptr)->field = value;`, drops
   the `postDrop` operands, and evaluates to `(IDRIS2RC2_Value *)NULL`.
   A field of a type `cfTypeNative` maps reads `value` natively
   (`rcVarToNativeC`; `(char)`-cast for `CFChar`), so a constant is
@@ -531,6 +532,34 @@ longer lists them.
 
 `postDrop` is computed by Phase 2, so `Emit` only discharges it and does
 not derive ownership itself.
+
+### What the C compiler may assume of a field
+
+rc2 keeps every `setField` where the program has it, and a `getField` in front
+of C code that may write the field (`doc/branch-sinking.md`, "Not sinking a
+struct read past C code"). The C compiler then optimizes rc2's C. It cannot
+look into a C function of another file, so it keeps the accesses on the right
+side of such a call. In two cases it knows more, and it used to move or drop
+them (`tests/Test237StructAccess`):
+
+- **A `static inline` function of a header that has a struct type of its own
+  for the same memory.** Two struct types are different memory to the C
+  compiler, whatever their fields are. At `-O2` gcc moved a `setField` behind
+  the function that was to read it, and the function returned the old value.
+  The `typedef` that rc2 writes is therefore `may_alias`: an access through it
+  may be to memory of any type. An `externStruct` needs no such thing, as rc2
+  and the header then use one type.
+- **A loop that reads a field until another thread or a signal handler sets
+  it.** Nothing in the loop writes the field, so the C compiler may read it
+  once, in front of the loop, and the loop never ends. gcc and clang do so at
+  `-O3`. Every access is therefore `volatile`: each `getField` is a read and
+  each `setField` a write, as on Chez.
+
+Neither does the work of the other: `volatile` says nothing about the order
+next to the plain accesses of an inline function, and `may_alias` does not make
+a repeated read happen. And neither makes a field safe to share between
+threads: for the order of other memory around it, the C side needs a function
+with an atomic operation or a lock.
 
 ### What can actually be ported from upstream, concretely
 

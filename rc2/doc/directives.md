@@ -340,13 +340,13 @@ in `header`'s own typedef-emission step -- `StructDefs` (the field
 name/type table `RStructGet`/`RStructSet` resolve a field against) is
 never filtered, so `getField`/`setField` on a `Struct` of that name
 keep working exactly as normal, compiling to the same
-`((name*)ptr)->field` C expression as any other struct.
+`((volatile name*)ptr)->field` C expression as any other struct.
 
 **The Idris-side field list becomes purely nominal for a name in this
 set.** Ordinarily (no `externStruct`), that field list is
 authoritative -- it *is* rc2's own generated struct's real field order
 and layout, byte for byte. Once a name is marked `externStruct`, rc2
-emits no typedef of its own for it at all, so `((name*)ptr)->field`
+emits no typedef of its own for it at all, so `((volatile name*)ptr)->field`
 compiles against whichever real definition the included header
 actually provides -- the C compiler resolves that field's offset from
 *that* definition, never from the Idris declaration's own order. So a
@@ -368,7 +368,7 @@ Dirent : Type
 Dirent = Struct "struct dirent" [("d_ino", Bits64), ("d_name", String)]
 ```
 
-The name is used verbatim in the generated cast (`((struct dirent*)ptr)->d_name`),
+The name is used verbatim in the generated cast (`((volatile struct dirent*)ptr)->d_name`),
 and the directive's value is everything after the `=`, so the space needs no
 quoting. Without the directive rc2 would emit `typedef struct { ... } struct
 dirent;`, which is a syntax error. `Test120CStruct/CgSpacedStructName.idr` is

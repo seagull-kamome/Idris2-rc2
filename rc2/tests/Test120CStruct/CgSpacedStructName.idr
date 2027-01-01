@@ -6,7 +6,7 @@ module Test120CStruct.CgSpacedStructName
 -- A struct that C only knows by its tag (`struct tm`, no typedef):
 -- the name has a space in it. `%cg rc2 externStruct=struct tm` and
 -- `Struct "struct tm" [...]` use that name verbatim, so the generated
--- code reads `((struct tm*)ptr)->tm_year` and no `typedef struct { ... }
+-- code reads `((volatile struct tm*)ptr)->tm_year` and no `typedef struct { ... }
 -- struct tm;` is emitted (rc2/doc/directives.md, section 5, and
 -- doc/c-struct-support.md, "Tips"). As with every extern struct the
 -- field list is nominal: names and C-compatible types must match the

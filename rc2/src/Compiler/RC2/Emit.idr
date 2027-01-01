@@ -1235,7 +1235,7 @@ emitRC sink (RExtPrim fc _ p args postDrop) _ = do
 emitRC sink (RStructGet fc structVar (MkStructField sn _ fn ty _) postDrop) _ = do
     (ptrBoxed, pending) <- rcVarToBoxedC structVar
     let ptrC = extractValue CLangC CFPtr ptrBoxed
-    let rawFieldExpr = "((\{sn}*)\{ptrC})->\{fn}"
+    let rawFieldExpr = structFieldC sn ptrC fn
     -- `sn`'s own real field declaration (curl/curl.h's, for an
     -- `externStruct`-declared name -- rc2/doc/directives.md) can be
     -- more specifically qualified than `ty` alone says (a `const
@@ -1256,7 +1256,7 @@ emitRC sink (RStructGet fc structVar (MkStructField sn _ fn ty _) postDrop) _ = 
     -- already applies (its own `packCFType` call, just above this
     -- one in this file) is needed here too.
     let packed = case ty of
-                      CFInteger => "idris2rc2_mkIntegerFromMpz(\{rawFieldExpr})"
+                      CFInteger => "idris2rc2_mkIntegerFromMpz((mpz_srcptr)\{rawFieldExpr})"
                       _         => "(IDRIS2RC2_Value*)" ++ packCFType ty "(\{cTypeOfCFType ty})(\{rawFieldExpr})"
     finalizeSinkWithDrop fc sink packed (map idName postDrop ++ pending)
 
@@ -1306,7 +1306,7 @@ emitStoreStmt (RStructSet fc structVar (MkStructField sn _ fn ty _) value postDr
         Just CharType => mapFst ("(char)" ++) <$> rcVarToNativeC (TPrim CharType) value
         Just pt => rcVarToNativeC (TPrim pt) value
         Nothing => mapFst (extractValue CLangC ty) <$> rcVarToBoxedC value
-    emit fc $ "((\{sn}*)\{ptrC})->\{fn} = \{valC};"
+    emit fc $ "\{structFieldC sn ptrC fn} = \{valC};"
     removeVars $ map idName postDrop
     removeVars (p1 ++ p2)
 -- `value` moves into the hole; the hole held nothing to drop (doc/trmc.md).
@@ -1552,9 +1552,12 @@ header directiveList = do
         ["\n// function definitions"] ++
         fns
   where
+    -- `may_alias`: a header's inline function may know the same memory as a
+    -- struct type of its own (doc/c-struct-support.md, "What the C compiler
+    -- may assume of a field").
     genStructDef : String -> List (String, CFType) -> String
     genStructDef name flds =
-      "typedef struct { "
+      "typedef struct __attribute__((may_alias)) { "
         ++ concat (map (\(fn, ty) => cTypeOfCFType ty ++ " " ++ fn ++ "; ") flds)
         ++ "} \{name};\n"
 

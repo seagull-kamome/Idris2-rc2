@@ -1824,6 +1824,14 @@ cTypeOfCFType (CFStruct x ys) = "void *"
 cTypeOfCFType (CFUser x ys)   = "void *"
 cTypeOfCFType CFForeignObj    = "void *"
 
+||| The field `field` of the C struct `struct` at the C pointer `ptr`.
+||| `volatile`: each `getField` and `setField` is a read or write of its own,
+||| which the C compiler may not leave out or move out of a loop. See
+||| doc/c-struct-support.md, "What the C compiler may assume of a field".
+export
+structFieldC : (struct : String) -> (ptr : String) -> (field : String) -> String
+structFieldC struct ptr field = "((volatile \{struct}*)\{ptr})->\{field}"
+
 ||| Read a C value of this `CFType` out of a Boxed `varName` (a
 ||| `%foreign` argument, or -- Part D -- an `RStructGet`'s own field
 ||| read). Lifted out of `createCFunctions`'s own `where` for the same
