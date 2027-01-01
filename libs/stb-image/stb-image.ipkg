@@ -1,0 +1,12 @@
+package stb-image
+
+version    = 0.1.0
+opts       = "--total"
+sourcedir  = "src"
+modules    = Graphics.STB.Image
+
+-- `support/c`'s Makefile needs a C compiler and nothing else: the two headers of
+-- stb are in `support/c/stb` (doc/stb-image.md, "Why the headers are here").
+prebuild    = "make -C support/c"
+postinstall = "make -C support/c install"
+postclean   = "make -C support/c clean"

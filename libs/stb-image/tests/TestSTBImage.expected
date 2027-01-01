@@ -1,0 +1,65 @@
+what the headers say
+  rgb.png 3x2 RGB
+  rgba.png 3x2 RGBA
+  palette.png 3x2 RGB
+  flat.jpg 16x16 RGB
+  animated.gif 2x2 RGBA
+  rgb.bmp 3x2 RGB
+rgb.png as RGB
+  (255, (0, 0)) (0, (255, 0)) (0, (0, 255))
+  (10, (20, 30)) (255, (255, 255)) (0, (0, 0))
+palette.png as RGB
+  (255, (0, 0)) (0, (255, 0)) (0, (0, 255))
+  (10, (20, 30)) (255, (255, 255)) (0, (0, 0))
+rgb.bmp as RGB
+  (255, (0, 0)) (0, (255, 0)) (0, (0, 255))
+  (10, (20, 30)) (255, (255, 255)) (0, (0, 0))
+rgba.png as RGBA
+  (255, (0, (0, 0))) (0, (255, (0, 127))) (0, (0, (255, 127)))
+  (10, (20, (30, 0))) (255, (255, (255, 127))) (0, (0, (0, 127)))
+rgba.png without its alpha
+  (255, (0, 0)) (0, (255, 0)) (0, (0, 255))
+  (10, (20, 30)) (255, (255, 255)) (0, (0, 0))
+rgb.png as Grey and GreyAlpha
+  76 149 28
+  18 255 0
+  (76, 255) (149, 255) (28, 255)
+  (18, 255) (255, 255) (0, 255)
+the first frame of animated.gif
+  (255, (0, 0)) (255, (0, 0))
+  (255, (0, 0)) (255, (0, 0))
+flat.jpg is close to (200, 100, 50)
+(True, (True, True))
+written and read again
+  grey.png 5x7 Grey: file True, memory True
+  greyalpha.png 5x7 GreyAlpha: file True, memory True
+  rgb.png 5x7 RGB: file True, memory True
+  rgb.bmp 5x7 RGB: file True, memory True
+  rgb.tga 5x7 RGB: file True, memory True
+  rgba.png 5x7 RGBA: file True, memory True
+  rgba.bmp 5x7 RGBA: file True, memory True
+  rgba.tga 5x7 RGBA: file True, memory True
+  larger.png 300x200 RGB: file True, memory True
+a JPEG is smaller at a lower quality
+True
+a new image, changed
+  (0, (0, 0)) (1, (2, 3))
+  (0, (0, 0)) (0, (0, 0))
+[Nothing, Nothing, Nothing, Nothing]
+an image from bytes
+  (0, (10, 20)) (30, (40, 50))
+failed: fromBytes: 6 bytes are not 3x1 RGB
+failed: fromBytes: 6 bytes are not -2x-1 RGB
+errors
+failed: loadImage images/missing.png: No such file or directory
+failed: loadImage images/truncated.png: Corrupt PNG
+failed: loadImage TestSTBImage.idr: Image not of any known type, or corrupt
+failed: loadImage "images/rgb.png\NUL.txt": NUL in the file name
+failed: imageInfo images/missing.png: No such file or directory
+failed: decodeImage: Image not of any known type, or corrupt
+failed: newImage: No image can be 0x1 RGB
+failed: newImage: No image can be 2147483647x2147483647 RGBA
+failed: saveImage build/wide.jpg: Image too large for the format
+failed: encodeImage: Image too large for the format
+failed: saveImage build/missing/wide.png: No such file or directory
+failed: saveImage /dev/full: No space left on device
