@@ -243,7 +243,11 @@ over top base =
 
 ||| The style as a terminal of the depth shows it: each colour reduced to one it
 ||| has. On a `Mono` terminal a coloured background becomes `Inverse`, so that
-||| what it marks (a selection, the item under a menu's cursor) still shows.
+||| what it marks (a selection, the item under a menu's cursor) still shows. On
+||| an `Ansi16` one, text whose colour would come out as its background's (a
+||| light blue on a dark blue) is moved to another colour, so that it can still
+||| be read: the other shade of the colour, and for a grey the far end (black
+||| or white). Two colours that were the same to begin with are left so.
 export
 reduceStyle : ColorDepth -> Style -> Style
 reduceStyle TrueColor s = s
@@ -254,7 +258,28 @@ reduceStyle Mono s =
                  _ => False
       s' = MkStyle (reduceColor Mono s.fg) (reduceColor Mono s.bg) s.attrs s.attrsOff
   in if marked then withAttr Inverse s' else s'
+reduceStyle Ansi16 s =
+  let fg = reduceColor Ansi16 s.fg
+      bg = reduceColor Ansi16 s.bg
+  in MkStyle (if fg == bg && s.fg /= s.bg then apart fg else fg) bg s.attrs s.attrsOff
+  where
+    -- Another ANSI colour for text that would be the colour of its background:
+    -- the other shade of a colour, and for a grey the far end.
+    apart : Color -> Color
+    apart (Indexed n) =
+      if n == 0 || n == 8 then Indexed 15
+      else if n == 7 || n == 15 then Indexed 0
+      else if n < 8 then Indexed (n + 8) else Indexed (n - 8)
+    apart c = c
 reduceStyle d s = MkStyle (reduceColor d s.fg) (reduceColor d s.bg) s.attrs s.attrsOff
+
+||| `reduceStyle` for a cell whose two colours are both things to see, as the
+||| two pixels of a half block are: each colour is reduced on its own, even
+||| where the two come out the same.
+export
+reduceColors : ColorDepth -> Style -> Style
+reduceColors Mono s = reduceStyle Mono s
+reduceColors d s = MkStyle (reduceColor d s.fg) (reduceColor d s.bg) s.attrs s.attrsOff
 
 ||| The style of a cell: what is still inherited at the root is the terminal's
 ||| own, and attributes switched off are just absent.

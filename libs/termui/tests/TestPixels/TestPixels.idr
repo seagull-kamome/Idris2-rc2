@@ -104,3 +104,10 @@ main = do
   putStrLn (show' out)
   out16 <- diffFramesFor Ansi16 Nothing fr
   putStrLn (show' out16)
+  -- two pixels that come out the same colour at 16 colours stay the same:
+  -- they are not text on a background
+  p <- newPixelCanvas 1 2
+  setPixel p 0 0 (RGB 100 140 220)
+  setPixel p 0 1 (RGB 0 0 120)
+  fp <- render (the (Node ()) (canvas p)) 1 1
+  putStrLn (show' !(diffFramesFor Ansi16 Nothing fp))

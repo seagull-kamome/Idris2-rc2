@@ -23,6 +23,16 @@ Mono: Default, Inherit, Default, Default, Default, Default, Default, Default, De
 MkStyle (Default) (Default) 16 0
 MkStyle (Default) (Inherit) 1 0
 MkStyle (Inherit) (Indexed 4) 0 0
+-- text that would be the colour of its background, at 16 colours
+RGB 100 140 220 on RGB 0 0 120 => MkStyle (Indexed 12) (Indexed 4) 0 0
+RGB 255 80 80 on RGB 255 0 0 => MkStyle (Indexed 1) (Indexed 9) 0 0
+RGB 20 20 20 on RGB 0 0 0 => MkStyle (Indexed 15) (Indexed 0) 0 0
+RGB 200 200 200 on RGB 180 180 180 => MkStyle (Indexed 0) (Indexed 7) 0 0
+Indexed 21 on Indexed 12 => MkStyle (Indexed 4) (Indexed 12) 0 0
+RGB 0 0 120 on RGB 0 0 120 => MkStyle (Indexed 4) (Indexed 4) 0 0
+Indexed 4 on RGB 0 0 120 => MkStyle (Indexed 12) (Indexed 4) 0 0
+RGB 100 140 220 on Default => MkStyle (Indexed 4) (Default) 0 0
+MkStyle (Indexed 68) (Indexed 18) 0 0
 -- what the diff writes
 TrueColor: <ESC>[0m<ESC>[2J<ESC>[1;1H<ESC>[0;38;2;250;128;114ma<ESC>[0;48;5;24mb<ESC>[0;31mc<ESC>[0m
 Ansi256: <ESC>[0m<ESC>[2J<ESC>[1;1H<ESC>[0;38;5;209ma<ESC>[0;48;5;24mb<ESC>[0;31mc<ESC>[0m

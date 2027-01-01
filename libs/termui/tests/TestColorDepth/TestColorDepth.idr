@@ -131,6 +131,21 @@ main = do
   putStrLn (show (reduceStyle Mono (fgColor red (withAttr Bold plain))))
   putStrLn (show (reduceStyle Ansi16 (bgColor (RGB 0 0 200) plain)))
 
+  putStrLn "-- text that would be the colour of its background, at 16 colours"
+  let pairs = [ (RGB 100 140 220, RGB 0 0 120)    -- light blue on dark blue: both blue
+              , (RGB 255 80 80, RGB 255 0 0)      -- both bright red
+              , (RGB 20 20 20, RGB 0 0 0)         -- both black
+              , (RGB 200 200 200, RGB 180 180 180) -- both grey 7
+              , (Indexed 21, Indexed 12)          -- both bright blue
+              , (RGB 0 0 120, RGB 0 0 120)        -- the same colour to begin with
+              , (Indexed 4, RGB 0 0 120)          -- an ANSI colour on one that reduces to it
+              , (RGB 100 140 220, Default) ]      -- on the terminal's own background
+  traverse_ (\(f, b) => putStrLn (show f ++ " on " ++ show b ++ " => "
+                                  ++ show (reduceStyle Ansi16 (fgColor f (bgColor b plain)))))
+            pairs
+  -- at 256 colours the two keep what they reduce to
+  putStrLn (show (reduceStyle Ansi256 (fgColor (RGB 100 140 220) (bgColor (RGB 0 0 120) plain))))
+
   putStrLn "-- what the diff writes"
   let v = the (Node ()) $ row [] [ Text (fgColor (RGB 250 128 114) plain) Truncate "a"
                  , Text (bgColor (Indexed 24) plain) Truncate "b"

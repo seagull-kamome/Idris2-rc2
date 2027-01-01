@@ -63,10 +63,15 @@ record St where
 glyphWidth : Char -> Len
 glyphWidth c = max 1 (charWidth c)
 
+-- A character of the Block Elements (U+2580 to U+259F).
+isBlock : Char -> Bool
+isBlock g = ord g >= 0x2580 && ord g <= 0x259F
+
 emitCell : Len -> Len -> Len -> St -> Cell -> St
 emitCell fw x y st c =
   let moved = if st.cursor == Just (x, y) then [] else [cursorMove (cast (y + 1)) (cast (x + 1))]
-      shown = reduceStyle st.depth c.style
+      -- block elements (the half blocks of pixels) show both colours as shapes
+      shown = if isBlock c.glyph then reduceColors st.depth c.style else reduceStyle st.depth c.style
       styled = if st.current == Just shown then [] else [sgr shown]
       next = x + glyphWidth c.glyph
   in MkSt st.depth (pack (c.glyph :: c.combining) :: styled ++ moved ++ st.out)

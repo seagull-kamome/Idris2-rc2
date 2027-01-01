@@ -30,3 +30,4 @@ r..
 -- what the diff writes
 <ESC>[0m<ESC>[2J<ESC>[1;1H<ESC>[0;38;2;255;0;0;48;2;0;0;255m▀<ESC>[0;38;2;0;255;0m▄<ESC>[0m
 <ESC>[0m<ESC>[2J<ESC>[1;1H<ESC>[0;91;104m▀<ESC>[0;92m▄<ESC>[0m
+<ESC>[0m<ESC>[2J<ESC>[1;1H<ESC>[0;34;44m▀<ESC>[0m
