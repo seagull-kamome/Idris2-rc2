@@ -1,0 +1,32 @@
+-- size
+(4, (3, 6))
+(0, (0, 0))
+-- pixels read back
+rb..
+g.r.
+....
+....
+....
+...g
+Default
+-- the cells: top and bottom, top only, bottom only
+9600 RGB 255 0 0 / RGB 0 255 0
+9600 RGB 0 0 255 / Default
+9604 RGB 255 0 0 / Default
+32 Default / Default
+|▀▀▄|
+||
+|   ▄|
+-- set back to the terminal's colour
+32
+-- a cell with text is two pixels of its background
+RGB 0 0 255 RGB 0 0 255
+RGB 0 255 0 RGB 0 0 255
+-- a rectangle, cut at the edges
+r..
+.bb
+.bb
+.bb
+-- what the diff writes
+<ESC>[0m<ESC>[2J<ESC>[1;1H<ESC>[0;38;2;255;0;0;48;2;0;0;255m▀<ESC>[0;38;2;0;255;0m▄<ESC>[0m
+<ESC>[0m<ESC>[2J<ESC>[1;1H<ESC>[0;91;104m▀<ESC>[0;92m▄<ESC>[0m

@@ -29,7 +29,7 @@ Msg ──► update : Msg -> Model -> (Model, Cmd Msg)        TermUI.Program
 | `TermUI.Style` | `Color`（既定色、256色インデックス、RGB）、`Attr`、`Style`、`ColorDepth` と色の落とし込み |
 | `TermUI.Width` | 文字のセル幅（0, 1, 2） |
 | `TermUI.Cell` | フレームやキャンバスを構成するパックされたセル、およびそのグリッド内での文字の格納方法 |
-| `TermUI.Canvas` | 単一セルを描画してビュー間で保持できるセルグリッド（`putCell`, `putString`, `fillRect`）。`canvas` で表示 |
+| `TermUI.Canvas` | 単一セルを描画してビュー間で保持できるセルグリッド（`putCell`, `putString`, `fillRect`、1セルに2点の `setPixel`）。`canvas` で表示 |
 | `TermUI.Node` | EDSL: `box`, `row`, `column`, `text`, `canvas`, `spacer`, プロパティ各種 |
 | `TermUI.Layout` | flexbox風の配置計算、テキストの折り返し |
 | `TermUI.Frame` | セルグリッド、ペインター、`render` |
@@ -123,6 +123,18 @@ view = box [border Single] [canvas c]
 - フレーム内のキャンバスの下層にあるもの（テキストや境界線など）は、キャンバスの領域全体にわたってセル・結合文字ともに完全に置き換えられます。
 - キャンバスは可変（mutable）で共有されます。`mapNode` や同じ `canvas c` を2回構築するビューは、同じセルを表示します。
 - 描画処理はビュー関数に束縛されません。コマンドやタイマー（`Every`）を契機に描画を行い、次のビュー描画でその結果が画面に反映されます。キャンバス自体は入力を受け取らないため、キー入力を処理するには `focusable` で包んでください。
+
+キャンバスには点（ピクセル）も描けます。1セルに上下2つの点が入り、セルは上半分のブロック `▀` で表示されます。前景色が上の点、背景色が下の点です。`newPixelCanvas w h` は `w` x `h` 点のキャンバスを作ります（セルの行数は点の半分で、端数は切り上げ）。`setPixel`、`pixelAt`、`fillPixels` は点の単位で数え、`pixelHeight` はセルの高さの2倍です。
+
+```idris
+c <- newPixelCanvas 40 30                   -- 40 x 15 セル
+fillPixels c 0 20 40 10 (RGB 40 120 40)     -- 草地
+setPixel c 10 5 (RGB 255 200 0)             -- 星
+```
+
+- 端末自身の色（`Default`。`Inherit` も同じ扱い）の点は、背景がそのまま見えます。下の点だけに色があるセルは下半分のブロック `▄` に、どちらにも色がないセルは空白になります。
+- 半分のブロックでないセル（空白や、`putCell` で描いた文字）は、背景色の点2つとして扱われます。その点を描くと、文字は置き換えられます。
+- 点には色が必要です。`Mono` の端末では、反転表示としてしか見えません。
 
 ## 幅に応じたノード (withWidth)
 

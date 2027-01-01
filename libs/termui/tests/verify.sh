@@ -39,6 +39,7 @@ TESTS=(
     "TestProgram|rc2base contrib|Elm-style program, focus, commands and subscriptions"
     "TestControls|rc2base contrib|check box, buttons and menu bar"
     "TestCanvas|rc2base contrib|canvas: drawing, clipping and wide characters"
+    "TestPixels|rc2base contrib|pixels: two to a cell with half blocks, the terminal's own colour left to the background"
     "TestStyledText|rc2base contrib|styled text: wrapping, prefixes, styles and a pretty-printer Doc"
     "TestLogView|rc2base contrib|log view: following the end, scrolling and resizing"
     "TestLabels|rc2base contrib|labels with styles of their own on the button, check box, tabs, menu bar and key guide"

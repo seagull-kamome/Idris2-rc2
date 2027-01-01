@@ -34,7 +34,7 @@ dumped as text (`frameLines`), which is how the tests look at results.
 | `TermUI.Style` | `Color` (default, 256-colour index, RGB), `Attr`, `Style`, `ColorDepth` and the reduction of colours to it |
 | `TermUI.Width` | cell width of a character (0, 1 or 2) |
 | `TermUI.Cell` | the packed cell of a frame and a canvas, and how a character is stored in a grid of them |
-| `TermUI.Canvas` | a grid of cells a program draws into (`putCell`, `putString`, `fillRect`) and shows with `canvas` |
+| `TermUI.Canvas` | a grid of cells a program draws into (`putCell`, `putString`, `fillRect`, or two pixels to a cell with `setPixel`) and shows with `canvas` |
 | `TermUI.Node` | the EDSL: `box`, `row`, `column`, `text`, `canvas`, `spacer`, props |
 | `TermUI.Layout` | flexbox-like placement, text wrapping |
 | `TermUI.Frame` | cell grid, painter, `render` |
@@ -239,6 +239,26 @@ of cells at a time, with no per-cell work.
 - Drawing is not tied to the view function: a program draws on a command or
   a timer (`Every`) and the next view shows the result. A canvas takes no
   input; wrap it in `focusable` to read keys.
+
+A canvas also holds pixels, two to a cell, one above the other: a cell shows
+them as the upper half block `▀`, its foreground the top pixel and its
+background the bottom one. `newPixelCanvas w h` makes a canvas of `w` x `h`
+pixels (half as many rows of cells, rounded up), `setPixel`, `pixelAt` and
+`fillPixels` count in pixels, and `pixelHeight` is twice the height in cells.
+
+```idris
+c <- newPixelCanvas 40 30                   -- 40 x 15 cells
+fillPixels c 0 20 40 10 (RGB 40 120 40)     -- grass
+setPixel c 10 5 (RGB 255 200 0)             -- a star
+```
+
+- A pixel of the terminal's own colour (`Default`; `Inherit` is taken as it)
+  leaves the background showing: the cell is the lower half block `▄` when
+  only the bottom pixel is coloured, and a blank when neither is.
+- A cell that is not a half block (a blank, text drawn with `putCell`) counts
+  as two pixels of its background, and setting one of its pixels replaces
+  the text.
+- Pixels need colours: on a `Mono` terminal they show only as inverse.
 
 ## Width-aware nodes
 

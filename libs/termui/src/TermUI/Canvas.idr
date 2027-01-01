@@ -3,7 +3,8 @@
 ||| anything else that paints single cells. It keeps what was drawn between
 ||| views, so only the changes need to be drawn. Cells are packed as in a
 ||| `Frame` (libs/termui/doc/design.md, "Canvas"); a canvas has no combining
-||| marks, and its colours are the terminal's own where `Default`.
+||| marks, and its colours are the terminal's own where `Default`. A canvas
+||| also holds pixels, two to a cell (`newPixelCanvas`, `setPixel`).
 |||
 ||| Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
 ||| Licensed under the BSD 3-Clause License.
@@ -97,3 +98,72 @@ cellAt c x y =
        a <- getBits32 c.canvasBuf (at + 12)
        pure (unpackGlyph g, unpackStyle fg bg a)
      else pure (' ', settle plain)
+
+-------------------------------------------------------------------------------
+-- Pixels
+
+-- Each cell of a canvas holds two pixels, one above the other, drawn with the
+-- upper half block: its foreground is the top pixel and its background the
+-- bottom one. A pixel of the terminal's own colour (`Default`) is left to the
+-- background, so the cell uses the lower half block, or a blank, instead.
+
+upperHalf, lowerHalf : Char
+upperHalf = '\x2580'
+lowerHalf = '\x2584'
+
+||| A canvas of `w` x `h` pixels: `w` cells wide and half as many rows as
+||| pixels (rounded up).
+export
+newPixelCanvas : (w, h : Len) -> IO Canvas
+newPixelCanvas w h = newCanvas w ((nonneg h + 1) `div` 2)
+
+||| The height of a canvas in pixels, twice its height in cells.
+export
+pixelHeight : Canvas -> Len
+pixelHeight c = 2 * c.canvasHeight
+
+-- The top and the bottom pixel of a cell. A cell that is not a half block (a
+-- blank, or anything drawn with `putCell`) is two pixels of its background.
+pixelsOf : Char -> Style -> (Color, Color)
+pixelsOf g s =
+  if g == upperHalf then (s.fg, s.bg)
+  else if g == lowerHalf then (s.bg, s.fg)
+  else (s.bg, s.bg)
+
+-- The cell that shows the two pixels.
+storePixels : Canvas -> Len -> Len -> (top, bottom : Color) -> IO ()
+storePixels c x y Default Default = store c x y ' ' (MkStyle Default Default 0 0)
+storePixels c x y Default b = store c x y lowerHalf (MkStyle b Default 0 0)
+storePixels c x y t b = store c x y upperHalf (MkStyle t b 0 0)
+
+||| Colour the pixel (x, y), counted in pixels from the top left; nothing
+||| outside the canvas. `Default` is the terminal's own background, and
+||| `Inherit` is taken as `Default`.
+export
+setPixel : Canvas -> (x, y : Len) -> Color -> IO ()
+setPixel c x y col =
+  when (inGrid c.canvasWidth (pixelHeight c) x y) $ do
+    let cy = y `div` 2
+        col' = if col == Inherit then Default else col
+    (g, s) <- cellAt c x cy
+    let (t, b) = pixelsOf g s
+    if y `mod` 2 == 0 then storePixels c x cy col' b else storePixels c x cy t col'
+
+||| The colour of the pixel (x, y); `Default` outside the canvas.
+export
+pixelAt : Canvas -> (x, y : Len) -> IO Color
+pixelAt c x y =
+  if inGrid c.canvasWidth (pixelHeight c) x y
+     then do
+       (g, s) <- cellAt c x (y `div` 2)
+       let (t, b) = pixelsOf g s
+       pure (if y `mod` 2 == 0 then t else b)
+     else pure Default
+
+||| Colour every pixel of the rectangle with its top left pixel at (x, y), cut
+||| at the edges of the canvas.
+export
+fillPixels : Canvas -> (x, y, w, h : Len) -> Color -> IO ()
+fillPixels c x y w h col =
+  traverse_ (\yy => traverse_ (\xx => setPixel c xx yy col) (span (max 0 x) (min c.canvasWidth (x + w))))
+            (span (max 0 y) (min (pixelHeight c) (y + h)))
