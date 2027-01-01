@@ -123,10 +123,8 @@ have none; a node it does not list counts as one that may:
 - an `RCrash` and an `ROp` that is not `opCannotFail`, the rule for a bare
   `ROp` above. The loop `Compiler.RC2.Opts.MutualLoop` makes of a group has a
   `RCrash` no run reaches, so a call into one stays too;
-- an `RStructGet`. A bare one may sink, because `trySinkInto` sees which
-  struct it reads and does not pass a `let` that mentions it. Inside a callee
-  that struct may come out of an argument, and a write to it could be passed
-  unseen.
+- an `RStructGet`. A bare one may sink, under a condition ("Not sinking a
+  struct read past C code" below). A call gives no sign that a read is inside.
 
 An `RFill` is not in the way: the chain of cells it completes is the callee's
 own, or was handed over by the caller for the callee to return
@@ -318,6 +316,31 @@ Sinking `v1` into that arm's `Right` branch moved `dup n` past the
 `drop [n, ...]` -- a use after free. Checking only `var` (the previous
 section) cannot see this: `var` is the new binding, and the operand it
 reads is a different local.
+
+### Not sinking a struct read past C code
+
+`getField` reads memory that C code can write at any time, and it can write
+it under a name the program does not show: a pointer kept in a C variable,
+for one.
+
+```idris
+let v : Int = getField c "x"
+n <- primIO prim__bump          -- C adds 100 to the struct behind `c`
+if k > 0 then printLn (v, n) else putStrLn "-"
+```
+
+`prim__bump` does not mention `c`, so the rule for an unrelated `let` let the
+read pass, and `v` came out 100 too high. A release can do the same: dropping
+the last reference to a `GCPtr` runs its finalizer, which may write the struct
+or free it.
+
+So a value that is an `RStructGet` (`readsStruct`) sinks only if nothing
+between it and the branch can run C code (`noCBeforeBranch`). Only `RDup` and
+a `let` of a single node that computes or builds something may be there. An
+`RDrop` or an `RReuseOffer`, which releases the fields of the cell it offers,
+may run a finalizer, and any other node counts as one that may.
+`tests/Test236StructReadOrder` has a C call, an unknown action and a finalizer
+in between.
 
 ### A `let` whose operands were `dup`'d first
 

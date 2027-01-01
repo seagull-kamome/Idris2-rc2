@@ -244,6 +244,41 @@ sinkEligible calm (RFree _ _ cont) = sinkEligible calm cont
 sinkEligible calm (RReleaseReuse _ _ cont) = sinkEligible calm cont
 sinkEligible _ _ = False
 
+||| Whether `value`, under the wrappers `sinkEligible` peels, reads a field of
+||| a C struct: memory that C code can write under another name.
+readsStruct : RCExp -> Bool
+readsStruct (RStructGet _ _ _ _) = True
+readsStruct (RDup _ _ _ cont) = readsStruct cont
+readsStruct (RDrop _ _ cont) = readsStruct cont
+readsStruct (RFree _ _ cont) = readsStruct cont
+readsStruct (RReleaseReuse _ _ cont) = readsStruct cont
+readsStruct _ = False
+
+||| Whether nothing between the start of `e` and its first branch may run C
+||| code: no call, no write, and no release, which may run a finalizer. See
+||| doc/branch-sinking.md, "Not sinking a struct read past C code".
+noCBeforeBranch : RCExp -> Bool
+noCBeforeBranch e = case e of
+    RDup _ _ _ cont => noCBeforeBranch cont
+    RLet _ _ _ value cont => onlyComputes value && noCBeforeBranch cont
+    RCmpCase _ _ _ _ _ _ => True
+    RConCase _ _ _ _ => True
+    RConstCase _ _ _ _ => True
+    _ => False
+  where
+    onlyComputes : RCExp -> Bool
+    onlyComputes v = case v of
+        RDup _ _ _ cont => onlyComputes cont
+        RV _ _ => True
+        RPrimVal _ _ => True
+        RErased _ => True
+        ROp _ Nothing _ _ _ => True
+        RCon _ _ _ _ _ Nothing => True
+        RUnderApp _ _ _ _ => True
+        RDelay _ _ _ _ => True
+        RStructGet _ _ _ _ => True
+        _ => False
+
 ------------------------------------------------------------------------
 -- The rewrite itself, per branch-node shape.
 
@@ -426,7 +461,7 @@ applySinkExp calm reps (RLet fc var rep value body) =
     let value' = applySinkExp calm reps value
         reps' = insert var rep reps
         body' = applySinkExp calm reps' body
-    in if sinkEligible calm value'
+    in if sinkEligible calm value' && (not (readsStruct value') || noCBeforeBranch body')
           then case trySinkInto reps' var rep value' body' of
                     Just sunk => applySinkExp calm reps sunk
                     Nothing => RLet fc var rep value' body'
