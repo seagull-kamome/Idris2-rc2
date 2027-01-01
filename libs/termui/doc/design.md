@@ -289,6 +289,9 @@ How it looks depends on the terminal (`TermUI.Graphics`):
   runtime asks the terminal (`graphicsQuery`), draws half blocks meanwhile and
   draws the image when the answers are there. A program without pictures asks
   nothing. A terminal without colours and the Linux console are not asked.
+  A program that ends or stops before the answers waits for them, until a second
+  after the question at most, and drops them with what was typed meanwhile:
+  otherwise the shell would get them as if they were typed.
 - A program that wants to know subscribes with `OnPictures f`. It is told a
   `PictureMode` at the start and when it changes: `Undecided` (no picture yet,
   or no answer), `Images g` with the protocol and the size of a cell, or

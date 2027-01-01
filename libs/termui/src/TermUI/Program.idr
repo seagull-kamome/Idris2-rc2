@@ -197,6 +197,7 @@ everyId env key = do
 -- Leave the terminal to others, without the pictures it was given.
 leaveEnv : Env model msg -> IO ()
 leaveEnv env = do
+  dropAnswers env.loop
   held <- readIORef env.held
   _ <- writeString env.output (forgetPictures held)
   closeTerminal env.term
@@ -206,6 +207,8 @@ leaveEnv env = do
 resumeEnv : Env model msg -> IO ()
 resumeEnv env = do
   resumeTerminal env.term
+  missed <- missedAnswers env.loop
+  when missed $ writeIORef env.asked Nothing
   writeIORef env.held []
   writeIORef env.mouseOn False
   writeIORef env.prev Nothing
@@ -507,6 +510,7 @@ draw env = do
       unless (isJust asked || mode == HalfBlocks NotAsked) $ do
         -- 256 is what terminals with Sixel have that do not tell
         writeIORef env.asked (Just (MkAbilities False 256 Nothing))
+        expectAnswers env.loop
         ignore (writeString env.output graphicsQuery)
 
     -- Where the focusables are (in tree order), cut to what is visible, and where

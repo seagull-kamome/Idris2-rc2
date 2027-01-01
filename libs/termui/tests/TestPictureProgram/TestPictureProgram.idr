@@ -2,7 +2,8 @@
 ||| it answers the question the runtime asks when a view has its first
 ||| picture, as a terminal with Sixel, one with kitty's pictures, one with both
 ||| and one with neither would, and looks at how the picture is drawn then and
-||| at what the program is told of it. A program without a picture asks nothing.
+||| at what the program is told of it. A program without a picture asks nothing,
+||| and one that ends before the answers leaves none of them to the shell.
 |||
 ||| Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
 ||| Licensed under the BSD 3-Clause License.
@@ -15,6 +16,7 @@ import System
 import System.Posix.Errno
 import System.Posix.File
 import System.Posix.FileDesc
+import System.Posix.Poll
 import System.Posix.Termios
 import TermUI.Graphics
 import TermUI.Input
@@ -93,6 +95,39 @@ run p name pictures answer = do
   _ <- close slave
   pure ()
 
+-- The program ends while the answers are on their way: another process sends
+-- them, as the runtime is waiting for them by then.
+early : Picture -> IO ()
+early p = do
+  Right master <- posixOpenpt (2 .|. O_NOCTTY)
+    | Left e => putStrLn ("posixOpenpt: " ++ show e)
+  _ <- grantpt master
+  _ <- unlockpt master
+  Right tty <- ptsname master
+    | Left e => putStrLn ("ptsname: " ++ show e)
+  Right slave <- openFile tty (2 .|. O_NOCTTY) 0
+    | Left e => putStrLn ("open slave: " ++ show e)
+  _ <- setWinSize master 20 10
+  -- a shell's line editor reads byte by byte, and so is anything left seen
+  Right raw <- tcgetattr slave
+    | Left e => putStrLn ("tcgetattr: " ++ show e)
+  cfmakeraw raw
+  _ <- tcsetattr slave TCSANOW raw
+  _ <- system ("(sleep 0.1; printf '\\033_Gi=31;OK\\033'; sleep 0.1; printf '\\\\\\033[6;20;10t\\033[?62;4c') >&" ++ show master.rawfd ++ " &")
+  Right _ <- runProgramOn slave slave leaving
+    | Left e => putStrLn ("runProgram: " ++ show e)
+  left <- pollOne slave POLLIN 300
+  putStrLn ("ended before the answers: " ++ (case left of
+                                                Right 0 => "nothing left"
+                                                Right _ => "answers left to the shell"
+                                                Left e => show e))
+  _ <- close master
+  _ <- close slave
+  pure ()
+  where
+    leaving : Program () ()
+    leaving = MkProgram ((), After 20 ()) (\_, m => (m, Quit)) (\_ => picture 4 2 p) (const [])
+
 main : IO ()
 main = do
   _ <- setEnv "TERM" "xterm-256color" True
@@ -109,5 +144,6 @@ main = do
   run p "neither" True "\ESC[?64;1;2c"
   run p "no answer" True ""
   run p "no picture" False "\ESC[?63;4c"
+  early p
   _ <- setEnv "TERM" "linux" True
   run p "the Linux console" True ""

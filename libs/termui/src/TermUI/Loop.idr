@@ -15,6 +15,7 @@ import System.Linux.Signalfd
 import System.Linux.Timerfd
 import System.Posix.Errno
 import System.Posix.FileDesc
+import System.Posix.Poll
 import System.Posix.Signal
 import System.Posix.Time
 import TermUI.Input
@@ -83,6 +84,7 @@ record Loop where
   watched : IORef (List Int32)                    -- descriptors of `watchFd`
   pending : IORef (List Bits8)
   paste : IORef (Maybe (List (List Bits8), List Bits8))
+  question : IORef (Maybe Integer)                -- until when (ms) the answers to one are waited for
 
 -- A paste is cut into chunks; this many bytes at the end are held back so
 -- that the closing sequence cannot be split between two reads unnoticed.
@@ -113,7 +115,8 @@ newLoop input output = do
   pending <- newIORef []
   paste <- newIORef Nothing
   watched <- newIORef []
-  pure (Right (MkLoop input output ep sfd old timers watched pending paste))
+  question <- newIORef Nothing
+  pure (Right (MkLoop input output ep sfd old timers watched pending paste question))
 
 ||| Wait for a descriptor too: `EReady fd` comes when it is readable (the
 ||| caller reads it, or does what makes it quiet, as it is level-triggered).
@@ -162,6 +165,60 @@ export
 addOneShot : Loop -> (id : Nat) -> (ms : Nat) -> IO (Either Errno ())
 addOneShot l ident ms = armTimer l (Shot ident) ms False
 
+now : IO Integer
+now = do
+  Right t <- clock_gettime CLOCK_MONOTONIC
+    | Left _ => pure 0
+  pure (cast t.tvSec * 1000 + cast t.tvNsec `div` 1000000)
+
+isLastAnswer : Either Answer Input -> Bool
+isLastAnswer (Left (DeviceAttributes _)) = True
+isLastAnswer _ = False
+
+||| The terminal has just been asked something that it answers with its device
+||| attributes last.
+export
+expectAnswers : Loop -> IO ()
+expectAnswers l = now >>= \t => writeIORef l.question (Just (t + 1000))
+
+||| Whether the last answer has not come, or `dropAnswers` has dropped it. It
+||| is not expected any more then.
+export
+missedAnswers : Loop -> IO Bool
+missedAnswers l = do
+  q <- readIORef l.question
+  writeIORef l.question Nothing
+  pure (isJust q)
+
+||| Before the terminal is left to others: read and drop the input up to the
+||| last answer if it has not come, or they would get it as if it was typed.
+||| What was typed before it is lost. Waits until a second after the question at
+||| most, as some terminals never answer.
+export
+dropAnswers : Loop -> IO ()
+dropAnswers l = do
+  q <- readIORef l.question
+  case q of
+    Nothing => pure ()
+    Just end => do
+      held <- readIORef l.pending
+      writeIORef l.pending []
+      writeIORef l.paste Nothing
+      cancelTimer l EscapeKey
+      go end held
+  where
+    go : Integer -> List Bits8 -> IO ()
+    go end held = do
+      t <- now
+      when (t < end) $ do
+        Right ready <- pollOne l.input POLLIN (cast (end - t))
+          | Left e => when (e == EINTR) (go end held)
+        when (ready /= 0) $ do
+          Right new@(_ :: _) <- readBytes l.input
+            | _ => pure ()
+          let (found, rest) = parseTerminal False (held ++ new)
+          unless (any isLastAnswer found) $ go end rest
+
 ||| Close the loop's descriptors and unblock the signals; a signal that is
 ||| still pending is taken first, so that it cannot kill the process now.
 ||| The terminal is left as it is.
@@ -196,8 +253,10 @@ waitEvents l timeoutMs = do
     Left e => pure (if e == EINTR then [] else [EEndOfInput])
     Right ready => concat <$> traverse handle ready
   where
-    heard : Either Answer Input -> Event
-    heard = either EAnswer EInput
+    hear : List (Either Answer Input) -> IO (List Event)
+    hear found = do
+      when (any isLastAnswer found) $ writeIORef l.question Nothing
+      pure (map (either EAnswer EInput) found)
 
     sameSignal : Signal -> Signal -> Bool
     sameSignal (MkSignal a) (MkSignal b) = a == b
@@ -239,13 +298,13 @@ waitEvents l timeoutMs = do
                cancelTimer l EscapeKey
                writeIORef l.paste (Just ([], []))
                more <- feedPaste ([], []) (drop (length pasteStart) rest)
-               pure (map heard found ++ more)
+               (++ more) <$> hear found
              else do
                writeIORef l.pending rest
                if null rest
                   then cancelTimer l EscapeKey
                   else ignore (armTimer l EscapeKey 30 False)
-               pure (map heard found)
+               hear found
       where
         feedPaste : (List (List Bits8), List Bits8) -> List Bits8 -> IO (List Event)
         feedPaste (chunks, hold) new = do
@@ -279,7 +338,7 @@ waitEvents l timeoutMs = do
         Nothing => do
           held <- readIORef l.pending
           writeIORef l.pending []
-          pure (map heard (fst (parseTerminal True held)))
+          hear (fst (parseTerminal True held))
 
     fireTimer : Int32 -> IO (List Event)
     fireTimer raw = do
