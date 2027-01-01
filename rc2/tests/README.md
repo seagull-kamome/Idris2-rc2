@@ -214,7 +214,7 @@ program's generated C.
 | `Test174OwnershipLeaks/IORefExtPrimLeak` | `RExtPrim` arguments annotated (IORef leak) | refc valgrind |
 | `Test174OwnershipLeaks/ExtPrimLiteral` | a native operand of an external primitive is boxed and dropped without a leak per call | refc valgrind |
 | `Test174OwnershipLeaks/ReuseOpInlineOperand` | a boxed operand read inline and then consumed by a boxed op does not leak (`doc/rop-reuse.md`) | refc valgrind |
-| `Test86CafMemoization` | a top-level `unsafePerformIO` CAF evaluated once (`doc/caf-memoization.md`) | saved valgrind |
+| `Test86CafMemoization` | one shared top-level counter, separate per-call allocations and reads (`doc/caf-memoization.md`) | saved valgrind |
 | `Test225KnownForces` | a known literal needs no force and a shared delay runs once (`doc/lazy-memoization.md`) | saved valgrind check.sh |
 | `Test89CafDualABI` | a memoized CAF's body still gets DualABI, FFI inlining and Sink | refc valgrind check.sh |
 

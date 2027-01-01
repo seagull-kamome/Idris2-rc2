@@ -1,14 +1,13 @@
 # CAF memoization: a new `RMemoize` IR node
 
-**Status: implemented and verified.** `Test86CafMemoization.idr`
-reproduces the exact `TODO.md` example below and confirms `0 1 2` (not
-`0 0 0`); full `verify.sh` (`refc-suite` + smoke tests + valgrind) is
-clean. Boxed CAFs only -- see "Emit-side C codegen" below for why the
-native case was found unreachable rather than implemented.
+In `Test86CafMemoization`, three calls of `bump` share one counter and
+print 0, 1 and 2. Two calls of `seven` must allocate separate cells.
+Writing 5 to the first leaves 7 in the second. The two calls of
+`offset` must read the counter on either side of a write.
 
 ## The bug this fixes
 
-Without it, a top-level 0-argument definition
+Without memoization, a top-level 0-argument definition
 
 ```idris2
 counter : IORef Int
@@ -41,9 +40,21 @@ would memoize the same value twice."
 RMemoize : FC -> Name -> Rep -> RCExp -> RCExp
 ```
 
-`insertMemoize` wraps the entire body of a 0-argument `MkRCFun` and
-copies its `retRep`. Late inlining can subsequently move this node
-inside another definition.
+`insertMemoize` wraps the body of an eligible 0-argument `MkRCFun` and
+copies its `retRep`. Record the original zero-argument definitions before
+`DeadArgs`, in both whole-program and per-module compilation. They keep
+their sharing even when evaluation has effects. A delay thunk still uses
+its own lazy cell.
+
+A function can lose its last parameter when it only forwards a token
+or when specialization replaces a closure argument with zero captures.
+The resulting zero-argument function still represents a call. Share its
+result only if `Trmc.effectFree` can establish that evaluation has no
+effects, including in its callees. Check the bodies just before TRMC,
+so filling holes in a pure list does not count as an effect. If a body
+is unavailable, keep evaluating the function on each call.
+
+Late inlining can move an inserted `RMemoize` into another definition.
 
 The CAF's `Name` determines the spelling of the C variable. Each
 `RMemoize` declares a block-local `static`, so two copies of the same
@@ -64,24 +75,12 @@ the set of CAFs `Inline` would ever duplicate and the set of CAFs
 re-checking this document's own reasoning if `Inline`'s eligibility
 criteria ever change.
 
-## Where it's inserted: right after `ConstFold`, right before Phase 2
+## Where memoization runs
 
-`Compiler.RC2.RC2.toRCDefs`'s own pipeline (its current shape):
-
-```
-Inline (Lifted level)
-  -> normalizeProgram (Lifted -> RCExp, "Phase 1", per definition)
-  -> foldConstProgram (ConstFold, whole-program CafTable fixpoint)
-  -> [insertMemoize goes here]
-  -> toRCDefPostFold (Phase 2 ownership annotation) + Reuse + ConAltNative
-  -> MutualLoop -> Loop -> LateInline -> Sink -> DualABI -> DeadCode -> DupMerge -> Emit
-```
-
-A new pass, `insertMemoize : List (Name, RCDef) -> List (Name, RCDef)`,
-runs on `folded` (ConstFold's own output) and feeds its result into the
-existing `reused <- ...` `traverse` in place of `folded`.
-
-**Why here, not earlier or later:**
+In `Compiler.RC2.RC2.toRCDefs`, `insertMemoize` uses the definitions
+after arity raising (`reraised`) for the effect check and wraps bodies
+after TRMC and closure context conversion (`ctxed`). Shared subtree
+detection and Phase 2 ownership annotation see the inserted nodes.
 
 - **Not before `ConstFold`.** `Compiler.RC2.Opts.ConstFold`'s own whole-
   program `CafTable` fixpoint (`doc/const-caf-fold.md`) already
@@ -90,14 +89,8 @@ existing `reused <- ...` `traverse` in place of `folded`.
   this runs would force `ConstFold` to see through the wrapper (or
   skip folding anything memoized), for no benefit -- a CAF ConstFold
   can already prove constant needs no runtime guard at all.
-- **After `ConstFold`, so it only wraps what's left.** By this point,
-  whatever 0-arg `MkRCFun` remains with a body that *isn't* already a
-  bare literal (`RPrimVal`) or an already-immortal-static constant
-  constructor (`RCConstCon`, `doc/const-con-fold.md`) is either a real
-  effect or a genuinely non-constant computation -- exactly what needs
-  guarding, with no separate "does this look like `unsafePerformIO`"
-  heuristic needed (see "Why not detect `unsafePerformIO` specifically"
-  below).
+- **After `ConstFold`.** Skip values already resolved by `cafValueOf`.
+  Only the remaining candidates need the sharing check.
 - **Before Phase 2 (`toRCDefPostFold`/`annotateDef`), not after.**
   `annotateDef`'s own `branchBody` call already treats a definition's
   whole body as one top-level ownership context. Inserted here,
@@ -116,35 +109,17 @@ existing `reused <- ...` `traverse` in place of `folded`.
 
 ### Insertion criterion
 
-`Compiler.RC2.RC2.insertMemoize` wraps every `(name, MkRCFun [] retRep
-isWorker body)` surviving `ConstFold` in `RMemoize fc name retRep body`
-unless `cafValueOf (MkRCFun [] retRep isWorker body)` returns `Just _`
--- reusing `ConstFold`'s own predicate unchanged, rather than
-re-deriving a separate "is this shape already trivial" check:
-`cafValueOf`'s own definition (`MkRCFun [] _ _ (RV _ cval)` with `cval`
-proven constant) is exactly "body is already a bare reference to a
-compile-time constant", the same question this insertion criterion
-needs answered.
+Only `MkRCFun []` definitions can receive a memo. Skip delay thunks
+and bodies that `cafValueOf` already recognizes as constants. Share
+the remaining definitions if they were zero-argument before `DeadArgs`
+or if their evaluation passes the effect check.
 
-### Why not detect `unsafePerformIO` specifically
+### Effects reached through ordinary calls
 
-At the `Lifted`/`RCExp` level there is no distinguishable marker for
-"this came from `unsafePerformIO`" at all -- it desugars to an
-ordinary call chain ending in a discarded `%World` token,
-indistinguishable from any other computation. A pattern-based detector
-risks exactly the false-negative that reproduces this same bug
-somewhere a syntactic match doesn't fire. Memoizing *every* surviving
-non-constant 0-arg definition unconditionally is both simpler and
-strictly safer: for a genuinely pure-but-expensive CAF, this costs one
-cheap atomic check per reference and changes no observable behavior
-(referential transparency means sharing vs. redundant recomputation is
-a performance question only); for a real effect, it's exactly the fix
-needed. `Compiler.RC2.RC2.collectLazyCAFs`/`isLazyCAF` already exists
-(currently only for `dumprcexpr`'s own benefit) and is exactly this
-kind of detection. `Compiler.RC2.Opts.LazyCaf` (see "Scope" above), once it
-needed the same "0-ary top-level `Delay`" shape, ended up with its own
-copy of the same one-clause match (`lazyCaf` in `LazyCaf.idr`) rather
-than calling `isLazyCAF` -- the two have never been unified.
+A call of `unsafePerformIO` can disappear into a specialized body.
+A function can also use `%MkWorld` directly to allocate while passing its
+caller's token on unchanged. Testing for one function name would miss
+both cases.
 
 ## Threading through the rest of the pipeline
 
@@ -344,21 +319,13 @@ reference was already undefined/diverging before this design existed
 
 ## Verification
 
-`rc2/tests/Test86CafMemoization/` reproduces `TODO.md`'s own former
-example exactly (an `IORef` built through `unsafePerformIO (newIORef
-0)`, read/incremented three times): `0 1 2`, matching `--cg chez`,
-where it previously printed `0 0 0` (confirmed on both `--cg rc2` and
-upstream `--cg refc`). Listed in `verify.sh`'s `NO_REFC_DIFF_TESTS`
-(real RefC still has the original bug -- no shared baseline to diff
-against) and `LEAK_SENSITIVE_TESTS` (the memo's own permanent
-reference is exactly the kind of thing worth a `valgrind` pass: 0 bytes
-definitely lost). Full `verify.sh` (`refc-suite` 21/21, every smoke
-test, every `valgrind` pass) is clean with this change in place --
-including `refc-suite/callingConvention`'s own golden-snapshot
-`expected` file, regenerated once to absorb a benign `tmp_N`/`var_N`
-renumbering shift (`insertMemoize` now runs before every other CAF in
-a program gets its own temp-variable counter values, the same kind of
-harmless shift any earlier whole-program pass insertion already
-causes elsewhere in this suite's own history) -- confirmed by reading
-the diff itself before regenerating: identical logic, renumbered names
-only.
+Run `bash verify.sh --only 86 --valgrind-all` in `rc2/tests`.
+The saved output checks all three behaviors in one program.
+
+| Expression | Expected output | What it checks |
+| --- | --- | --- |
+| Three calls of `bump` | 0 1 2 | The top-level counter stays shared. |
+| Read both cells after writing to the first | 5 7 | Removing the forwarded token keeps separate allocations. |
+| Two calls of `offset` separated by a write | 13 28 | The specialized read observes the new counter value. |
+
+RefC prints 0 0 0 for the counter. The test uses a saved reference.

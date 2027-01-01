@@ -213,32 +213,31 @@ foldConstProgram knownCons defs0 = go 1 maxConstFoldIterations empty 0 defs0
            then pure folded
            else go (S round) fuel table' count' folded
 
-||| Wraps every remaining non-constant top-level 0-argument
-||| definition's own body in `RMemoize` (`doc/caf-memoization.md`) --
-||| run once, right after `foldConstProgram` above has already reduced
-||| every CAF `ConstFold` can prove constant down to a bare reference.
-||| Reuses `cafValueOf` unchanged (exactly the same "is this already a
-||| bare reference to a compile-time constant" question ConstFold's own
-||| whole-program fixpoint asks) to decide which CAFs to skip -- nothing
-||| to guard for one of those; runtime-side memoization is only for
-||| whatever's left, either a real effect or a computation `ConstFold`'s
-||| own analysis couldn't fully resolve.
-insertMemoize : (thunks : SortedSet Name) -> List (Name, RCDef) -> List (Name, RCDef)
-insertMemoize thunks = map wrap
+||| A top-level value is shared even if evaluating it allocates an IORef.
+||| A function that loses its last parameter is still a computation per call.
+||| Share such a result only when evaluation has no effect (doc/caf-memoization.md).
+insertMemoize : (cafs, thunks : SortedSet Name) -> (beforeTrmc : List (Name, RCDef)) ->
+                List (Name, RCDef) -> List (Name, RCDef)
+insertMemoize cafs thunks beforeTrmc defs =
+    -- Check before TRMC introduces holes and fills into pure constructors.
+    let table = SortedMap.fromList beforeTrmc in map (wrap table) defs
   where
-    wrapCaf : (Name, RCDef) -> (Name, RCDef)
-    wrapCaf (n, d@(MkRCFun [] retRep isWorker body)) =
-        case cafValueOf d of
-             Just _  => (n, d)
-             Nothing => (n, MkRCFun [] retRep isWorker (RMemoize EmptyFC n retRep body))
-    wrapCaf nd = nd
+    wrap : SortedMap Name RCDef -> (Name, RCDef) -> (Name, RCDef)
+    wrap table nd@(n, d@(MkRCFun [] retRep isWorker body)) =
+        -- A Delay's lazy cell already memoizes its thunk per cell.
+        if contains n thunks || isJust (cafValueOf d) then nd
+        else if contains n cafs || effectFree table [n]
+                then (n, MkRCFun [] retRep isWorker (RMemoize EmptyFC n retRep body))
+                else nd
+    wrap _ nd = nd
 
-    wrap : (Name, RCDef) -> (Name, RCDef)
-    -- A `Delay`'s thunk with no captures is 0-ary too, but its lazy cell
-    -- already memoizes it, per cell and freed with the cell; a CAF would
-    -- keep the value for the whole run (doc/lazy-memoization.md).
-    wrap nd@(n, _) = if contains n thunks then nd else wrapCaf nd
-
+||| Before DeadArgs removes parameters and specialization makes new functions.
+originalCafs : List (Name, FC, NamedDef) -> SortedSet Name
+originalCafs defs = SortedSet.fromList (MN "__mainExpression" 0 :: mapMaybe caf defs)
+  where
+    caf : (Name, FC, NamedDef) -> Maybe Name
+    caf (n, _, MkNmFun [] _) = Just n
+    caf _ = Nothing
 
 isDelay : LiftOrigin -> Bool
 isDelay (FromDelay _) = True
@@ -337,8 +336,8 @@ earlyInlineRounds strict directives roots defs0 = do
 ||| compiled on its own, a `getField`/`setField` whose struct and field
 ||| names are not literals, is dropped earlier, by `normalizeProgram`.)
 toRCDefs : {auto c : Ref Ctxt Defs} -> {auto v : Ref VarId Int} -> Maybe Strict -> List String -> (incremental : Bool) -> (roots : List Name)
-        -> (thunks : SortedSet Name) -> List (Name, RCDef) -> Core (List (Name, RCDef))
-toRCDefs strict0 directives incremental roots thunks preFolded = do
+        -> (cafs, thunks : SortedSet Name) -> List (Name, RCDef) -> Core (List (Name, RCDef))
+toRCDefs strict0 directives incremental roots cafs thunks preFolded = do
     folded <- unlessOff [NoConstFold] directives preFolded $
         logTime 2 "rc2: ConstFold (whole-program fixpoint)" $ foldConstProgram (not (stageOff NoKnownCon directives)) preFolded
     -- doc/constructor-escape-analysis.md's "Rewrite B": after ConstFold,
@@ -375,9 +374,8 @@ toRCDefs strict0 directives incremental roots thunks preFolded = do
     -- LateInline stage handles whatever is left.
     earlyInlined <- unlessOff [NoEarlyInline, NoLateInline, NoConstFold] directives foldrLooped $
         logTime 2 "rc2: Early inline" $ tailCallsOfLoops foldrLoops <$> earlyInlineRounds strict0 directives roots foldrLooped
-    -- doc/caf-memoization.md: right after ConstFold (and the
-    -- specialization pass above, whose own clones are never 0-arg CAFs
-    -- regardless) and strictly before Phase 2 (toRCDefPostFold's own
+    -- doc/caf-memoization.md: after ConstFold and specialization,
+    -- strictly before Phase 2 (toRCDefPostFold's own
     -- annotateDef needs to see RMemoize already in place -- see RC.idr's
     -- own `annotate` case for it).
     -- Once more: the passes since expose sites the first run could not
@@ -397,7 +395,7 @@ toRCDefs strict0 directives incremental roots thunks preFolded = do
     (wrapped, wrapHoles) <- unlessOff [NoTrmc, NoTrmcWrap] directives (trmced, []) $ logTime 2 "rc2: TRMC through wrappers" $ applyTrmcWrap trmced
     (ctxed, ctxHoles) <- unlessOff [NoCtx] directives (wrapped, []) $ logTime 2 "rc2: Closure contexts" $ applyClosureCtx wrapped
     let strict = showNatives (TPrim IntType) (trmcHoles ++ wrapHoles ++ ctxHoles) strict0
-    memoized0 <- logTime 2 "rc2: CAF memoization" $ pure (insertMemoize thunks ctxed)
+    memoized0 <- logTime 2 "rc2: CAF memoization" $ pure (insertMemoize cafs thunks reraised ctxed)
     -- doc/shared-subtrees.md: FunDedup's merge first, unless it is off.
     memoized <- if stageOff NoShareSubtrees directives || incremental then pure memoized0
                   else logTime 2 "rc2: Shared subtrees" $
@@ -732,9 +730,9 @@ staticEvalStage round ds main defs =
 ||| (`Compiler.RC2.Util`'s `VarId`; it starts at 1 because
 ||| `Compiler.RC2.Opts.DeadVars` reserves 0), with the struct table the
 ||| program's `%foreign` signatures declare.
-lowerProgram : {auto c : Ref Ctxt Defs} -> List String -> (incremental : Bool) -> (roots : List Name) -> Maybe (Bool, Declarations) ->
+lowerProgram : {auto c : Ref Ctxt Defs} -> List String -> (incremental : Bool) -> (roots : List Name) -> (cafs : SortedSet Name) -> Maybe (Bool, Declarations) ->
                Maybe NamedCExp -> List (Name, FC, NamedDef) -> Core (List (Name, RCDef), SortedMap Name LiftInfo)
-lowerProgram disabled incremental roots declared main defs = do
+lowerProgram disabled incremental roots cafs declared main defs = do
     _ <- newRef VarId 1
     structs <- logTime 3 "rc2: struct table" $ pure $
            foldl (\acc, (_, _, d) => case d of
@@ -745,7 +743,7 @@ lowerProgram disabled incremental roots declared main defs = do
     (preFolded, infos) <- logTime 2 "rc2: Lambda lift + RC normalize" $ normalizeProgram incremental main defs
     -- `Delay` thunks, which their lazy cells memoize (`insertMemoize`).
     let thunks = SortedSet.fromList [n | (n, i) <- SortedMap.toList infos, isDelay i.origin]
-    rc <- toRCDefs (map (\(closed, t) => strictOf closed t preFolded) declared) disabled incremental roots thunks preFolded
+    rc <- toRCDefs (map (\(closed, t) => strictOf closed t preFolded) declared) disabled incremental roots cafs thunks preFolded
     pure (rc, infos)
 
 ||| Validates one %export'ed name against its own real elaborated
@@ -946,7 +944,7 @@ compileExprWhole c s _ outputDir tm outfile =
      let roots = MN "__mainExpression" 0 :: map (\(n, _, _, _) => n) exportedSigs
      let dumpPath = if "dumpstrict" `elem` directiveList then Just (outputDir </> outfile ++ ".strict") else Nothing
      table <- nativeTable directiveList dumpPath namedR
-     (defs, liftInfos) <- lowerProgram disabledStages False roots table mainR namedR
+     (defs, liftInfos) <- lowerProgram disabledStages False roots (originalCafs namedInl) table mainR namedR
 
      -- `dumprcexpr`: dump the final RCExp to a `.rcexpr` file -- see
      -- rc2/doc/reading-the-ir.md for the format, rc2/doc/directives.md
@@ -1209,7 +1207,7 @@ incCompile c s sourceFile = recordFailure $ do
                               else logTime 2 "rc2: Dead arguments" $ applyDeadArgs roots Nothing namedInl
          (_, namedIn) <- raiseNamed disabledStages Nothing namedDead
          table <- nativeTable directiveList Nothing namedIn
-         (defs, _) <- lowerProgram disabledStages True roots table Nothing namedIn
+         (defs, _) <- lowerProgram disabledStages True roots (originalCafs namedInl) table Nothing namedIn
          let ownMain = NS (currentNS coreDefs) (UN (Basic "main"))
          let entryCall : RCDef -> Maybe String
              entryCall (MkRCFun [] _ _ _) = Just "idris2rc2_applyClosure(\{cName ownMain}(), NULL)"

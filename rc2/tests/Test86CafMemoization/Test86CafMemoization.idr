@@ -23,6 +23,17 @@ bump = do
   writeIORef counter (n + 1)
   pure n
 
+-- Each call allocates under its own world and forwards the caller's token.
+%noinline
+seven : PrimIO (IORef Int)
+seven t = let MkIORes c _ := toPrim (newIORef 7) %MkWorld in MkIORes c t
+
+-- The argument stays live. Specializing the inner action can remove
+-- the last parameter of the call that reads the counter.
+%noinline
+offset : Int -> Int
+offset n = n + unsafePerformIO (readIORef counter)
+
 main : IO ()
 main = do
   a <- bump
@@ -31,3 +42,13 @@ main = do
   printLn a
   printLn b
   printLn c
+
+  first <- fromPrim seven
+  second <- fromPrim seven
+  writeIORef first 5
+  printLn !(readIORef first)
+  printLn !(readIORef second)
+
+  printLn (offset 10)
+  writeIORef counter 8
+  printLn (offset 20)
