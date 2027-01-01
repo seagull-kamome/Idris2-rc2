@@ -3,8 +3,8 @@ module Main
 -- Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
 -- Licensed under the BSD 3-Clause License.
 
--- A struct field read before C code changes the struct, and used in one
--- branch after it: the read stays before the change
+-- A struct field read can sink into the branch that uses it. If C code
+-- can change the struct first, the read stays before that change
 -- (rc2/doc/branch-sinking.md, "Not sinking a struct read past C code").
 
 import Data.IORef
@@ -25,6 +25,15 @@ prim__free : Cell -> PrimIO ()
 
 %foreign "C:malloc,libc 6,stdlib.h"
 prim__malloc : Bits64 -> PrimIO AnyPtr
+
+-- With no intervening call, the read can sink into the True arm.
+-- The False arm must then drop p without reading it.
+sinkableStructGet : Bool -> Cell -> Int
+sinkableStructGet flag p =
+  let fx : Int = getField p "x"
+  in if flag
+        then fx + fx
+        else 0
 
 -- The C call is in the same function.
 %noinline
@@ -65,6 +74,12 @@ finalizer c h k = do
 
 main : IO ()
 main = do
+  p1 <- primIO (prim__make 3)
+  printLn (sinkableStructGet True p1)
+  primIO (prim__free p1)
+  p2 <- primIO (prim__make 3)
+  printLn (sinkableStructGet False p2)
+  primIO (prim__free p2)
   a <- primIO (prim__make 10)
   direct a 1
   direct a 0

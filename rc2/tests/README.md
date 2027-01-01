@@ -207,7 +207,7 @@ program's generated C.
 | `Test106TransitiveSpec/DelaySpec` | a `delay` that captures a constant closure (a stream tail, Prelude's `[n ..]`) is redirected to a clone that holds only the other fields; a capturing closure stays generic | refc valgrind check.sh |
 | `Test178ListDivert` | list operations at depth 100,000 with and without `listdivert` | saved check.sh |
 | `Test99DeadArgs` | unused `where` arguments removed (`doc/dead-args.md`) | saved valgrind |
-| `Test22BranchSinking` | a let moved into the one branch that reads it (`doc/branch-sinking.md`) | refc valgrind C |
+| `Test22BranchSinking` | a let moved into the one branch that reads it (`doc/branch-sinking.md`) | refc valgrind |
 | `Test217LateCells` | Allocate a pair, closure or delay only on paths that use it. Check field evaluation order and compare the dump with `nosink`. | refc valgrind check.sh |
 | `Test226SinkCalls` | a call whose result one branch reads moves into it when the callee can do nothing but return it, and stays in front when it is an action, may trap or applies an unknown function (`doc/branch-sinking.md`, "Calls"); `check.sh` asserts the place of every call | refc valgrind check.sh |
 | `Test79DupMerge` | adjacent `dup`s merged, `dup`/`drop` and `dup`/`postDrop` pairs cancelled (not against a consuming Integer op), alias `let x = w; drop [x]` renamed, unused constructor fields blanked by `DeadVars` (Section 7) | refc valgrind check.sh |
@@ -262,7 +262,7 @@ program's generated C.
 | `Test104ThreadStress` | values crossing eight threads | refc valgrind tsan |
 | `Test234RefcountSaturation` | one value referenced more than 65,535 times from four threads stays alive (`doc/concurrency.md`) | saved tsan |
 | `Test235ExitWhileThreadRuns` | `main` ends while a `fork`ed thread still reads a top-level value (`doc/runtime-lifecycle.md`) | saved |
-| `Test236StructReadOrder` | a struct field read before a C call, an unknown action or a finalizer changes the struct keeps the value from before (`doc/branch-sinking.md`) | saved valgrind C |
+| `Test236StructReadOrder` | a field read sinks into one branch but stays before a C call, an unknown action or a finalizer that can change the struct (`doc/branch-sinking.md`) | saved valgrind check.sh C |
 | `Test237StructAccess` | the C compiler keeps `setField` in front of a header's inline function that reads the field, and reads a field again in a loop that waits for another thread (`doc/c-struct-support.md`) | saved valgrind C |
 | `Test193ThreadStack` | the stack of a `fork` and of a `forkJoin` thread: the stack limit, 16 MB when it is unlimited, `IDRIS2RC2_THREAD_STACK` (`doc/concurrency.md`) | saved valgrind check.sh C |
 | `Test209LazyForceFrames` | a lazy cell forcing itself is found through any nesting depth: chains of 1, 64, 65 and 1,024 cells evaluate each thunk once, a cycle of 257 stops the program (cells built in C, `doc/lazy-memoization.md`) | saved |

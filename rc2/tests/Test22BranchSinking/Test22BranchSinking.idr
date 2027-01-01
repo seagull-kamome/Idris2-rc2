@@ -3,8 +3,6 @@ module Main
 -- Copyright 2026, HATTORI Hiroki and contributors. All rights reserved.
 -- Licensed under the BSD 3-Clause License.
 
-import System.FFI
-
 -- Exercises Compiler.RC2.Opts.Sink's branch-local sinking as a general,
 -- loop-independent pass (unlike Test21BoxedInvariantNotHoisted.idr,
 -- which exercises the same pass but specifically inside a self-tail
@@ -116,29 +114,6 @@ sharedOperandBranch a b =
      then (the String (cast b)) ++ (the String (cast b))
      else "ne"
 
--- `sinkEligible`'s own `RStructGet` case: `fx` (a struct field read,
--- postDrop-owning its own structVar `p` -- `p`'s only use anywhere in
--- this function) is read only on the `True` arm, so it should sink
--- into that arm entirely. The `False` arm, which then never evaluates
--- the struct read at all, needs `consumedOperands`'s new `RStructGet`
--- case to prefix it with a compensating `drop [p]` -- without it, `p`'s
--- own last reference would leak on every call that takes that arm.
-Pair2Struct : Type
-Pair2Struct = Struct "test22_pair" [("x", Int), ("y", Int)]
-
-%foreign "C:idris2rc2_test22_make_pair,libc,Test22BranchSinking.h"
-prim__makePair : Int -> Int -> PrimIO Pair2Struct
-
-%foreign "C:idris2rc2_test22_free_pair,libc,Test22BranchSinking.h"
-prim__freePair : Pair2Struct -> PrimIO ()
-
-sinkableStructGet : Bool -> Pair2Struct -> Int
-sinkableStructGet flag p =
-  let fx : Int = getField p "x"
-  in if flag
-        then fx + fx
-        else 0
-
 -- `sinkIntoBodies`'s own multi-arm extension: `bonus` is read on two
 -- of the three `Tri` alts (`TriB`/`TriC`), not all three and not just
 -- one -- previously left alone entirely (`usedCount == 2` failed the
@@ -210,14 +185,9 @@ main = do
   printLn r1
   r2 <- chainThenBranch False 3 4
   printLn r2
-  putStrLn (sharedOperandBranch 3.0 3.0)
-  putStrLn (sharedOperandBranch 3.0 4.0)
-  p1 <- primIO (prim__makePair 3 4)
-  printLn (sinkableStructGet True p1)
-  primIO (prim__freePair p1)
-  p2 <- primIO (prim__makePair 3 4)
-  printLn (sinkableStructGet False p2)
-  primIO (prim__freePair p2)
+  -- 3 + 1/64 is exact and prints with six decimal places on both backends.
+  putStrLn (sharedOperandBranch 3.015625 3.015625)
+  putStrLn (sharedOperandBranch 3.015625 4.0)
   printLn (multiArmSink TriA 5)
   printLn (multiArmSink (TriB 3) 5)
   printLn (multiArmSink (TriC 3) 5)

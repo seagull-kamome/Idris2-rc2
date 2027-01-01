@@ -340,7 +340,8 @@ a `let` of a single node that computes or builds something may be there. An
 `RDrop` or an `RReuseOffer`, which releases the fields of the cell it offers,
 may run a finalizer, and any other node counts as one that may.
 `tests/Test236StructReadOrder` has a C call, an unknown action and a finalizer
-in between.
+in between. Its `sinkableStructGet` has no such obstacle. The True arm reads
+the field and the False arm drops the cell without reading it.
 
 ### A `let` whose operands were `dup`'d first
 
