@@ -323,6 +323,10 @@ bgColor (RGB 0 40 80) plain                  -- 24-bit background
   inside it. A colour left at `Inherit` is the parent's; `Default` is the
   terminal's own colour. `withoutAttr` switches off an attribute the parent
   has on.
+- **Fewer colours:** use any colour; on a terminal with fewer, the runtime
+  writes the nearest one it has. It tells the depth from `NO_COLOR`,
+  `COLORTERM` and `TERM` (`colorDepth`, in `TermUI.Terminal`), and with no
+  colours at all a coloured background shows as `Inverse`.
 
 **Wide characters just work.** Widths follow `wcwidth`: Japanese and other East
 Asian wide characters and emoji take two cells, and layout and cursor movement

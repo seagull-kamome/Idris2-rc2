@@ -1,0 +1,36 @@
+-- the depth the environment tells of
+[] => Ansi16
+[("TERM", "xterm")] => Ansi16
+[("TERM", "xterm-256color")] => Ansi256
+[("TERM", "screen-256color"), ("COLORTERM", "truecolor")] => TrueColor
+[("TERM", "xterm"), ("COLORTERM", "24BIT")] => TrueColor
+[("TERM", "xterm-direct")] => TrueColor
+[("TERM", "xterm-kitty")] => TrueColor
+[("TERM", "dumb")] => Mono
+[("TERM", "xterm-256color"), ("COLORTERM", "truecolor"), ("NO_COLOR", "1")] => Mono
+[("TERM", "xterm-256color"), ("NO_COLOR", "")] => Ansi256
+[("TERM", "linux")] => Ansi16
+[Mono, Ansi16, Ansi256, TrueColor]
+-- the process environment
+Ansi256
+Mono
+-- colours reduced
+TrueColor: Default, Inherit, Indexed 1, Indexed 9, Indexed 196, Indexed 232, Indexed 250, RGB 255 0 0, RGB 0 0 0, RGB 255 255 255, RGB 128 128 128, RGB 95 135 175, RGB 250 128 114, RGB 20 20 90
+Ansi256: Default, Inherit, Indexed 1, Indexed 9, Indexed 196, Indexed 232, Indexed 250, Indexed 196, Indexed 16, Indexed 231, Indexed 244, Indexed 67, Indexed 209, Indexed 17
+Ansi16: Default, Inherit, Indexed 1, Indexed 9, Indexed 9, Indexed 0, Indexed 7, Indexed 9, Indexed 0, Indexed 15, Indexed 8, Indexed 4, Indexed 9, Indexed 4
+Mono: Default, Inherit, Default, Default, Default, Default, Default, Default, Default, Default, Default, Default, Default, Default
+-- a coloured background shows as inverse without colours
+MkStyle (Default) (Default) 16 0
+MkStyle (Default) (Inherit) 1 0
+MkStyle (Inherit) (Indexed 4) 0 0
+-- what the diff writes
+TrueColor: <ESC>[0m<ESC>[2J<ESC>[1;1H<ESC>[0;38;2;250;128;114ma<ESC>[0;48;5;24mb<ESC>[0;31mc<ESC>[0m
+Ansi256: <ESC>[0m<ESC>[2J<ESC>[1;1H<ESC>[0;38;5;209ma<ESC>[0;48;5;24mb<ESC>[0;31mc<ESC>[0m
+Ansi16: <ESC>[0m<ESC>[2J<ESC>[1;1H<ESC>[0;91ma<ESC>[0;46mb<ESC>[0;31mc<ESC>[0m
+Mono: <ESC>[0m<ESC>[2J<ESC>[1;1H<ESC>[0ma<ESC>[0;7mb<ESC>[0mc<ESC>[0m
+<ESC>[0m<ESC>[2J<ESC>[1;1H<ESC>[0;91mxy<ESC>[0m
+-- a program is written with the depth of its environment
+truecolor: [0;38;2;250;128;114;48;2;0;0;200m
+xterm-256color: [0;38;5;209;48;5;20m
+xterm: [0;91;44m
+NO_COLOR: [0;7m

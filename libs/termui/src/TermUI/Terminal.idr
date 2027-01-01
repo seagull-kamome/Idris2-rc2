@@ -8,7 +8,10 @@ module TermUI.Terminal
 import Data.Bits
 import Data.Buffer
 import Data.List
+import Data.String
 import TermUI.Len
+import TermUI.Style
+import System
 import System.Console.Xterm
 import System.Posix.Errno
 import System.Posix.File
@@ -125,3 +128,33 @@ export
 setMouseReporting : (output : FileDesc) -> Bool -> IO ()
 setMouseReporting output on =
   ignore (writeString output (mouseButtonTracking on ++ mouseSgr on))
+
+-------------------------------------------------------------------------------
+-- Colour depth
+
+||| The colour depth the environment tells of, read through `env` (a lookup of
+||| environment variables), with the usual conventions:
+||| - `NO_COLOR` set and not empty: `Mono`;
+||| - `COLORTERM` `truecolor` or `24bit`: `TrueColor`;
+||| - `TERM` `dumb`: `Mono`; ending in `-direct`, or `xterm-kitty`: `TrueColor`;
+|||   with `256color` in it: `Ansi256`;
+||| - anything else: `Ansi16`, which every colour terminal has.
+export
+depthFrom : (env : String -> Maybe String) -> ColorDepth
+depthFrom env =
+  let term = fromMaybe "" (env "TERM")
+      colorterm = toLower (fromMaybe "" (env "COLORTERM"))
+  in if maybe False (/= "") (env "NO_COLOR") then Mono
+     else if colorterm == "truecolor" || colorterm == "24bit" then TrueColor
+     else if term == "dumb" then Mono
+     else if isSuffixOf "-direct" term || term == "xterm-kitty" then TrueColor
+     else if isInfixOf "256color" term then Ansi256
+     else Ansi16
+
+||| `depthFrom` the environment of the process. `runProgram` writes the
+||| colours of a program as the nearest ones of this depth.
+export
+colorDepth : IO ColorDepth
+colorDepth = do
+  vars <- traverse (\k => do v <- getEnv k; pure (k, v)) ["NO_COLOR", "COLORTERM", "TERM"]
+  pure (depthFrom (\k => join (lookup k vars)))

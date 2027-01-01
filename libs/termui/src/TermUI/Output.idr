@@ -55,6 +55,7 @@ sgr s =
 
 record St where
   constructor MkSt
+  depth : ColorDepth
   out : List String            
   cursor : Maybe (Len, Len)
   current : Maybe Style
@@ -65,11 +66,12 @@ glyphWidth c = max 1 (charWidth c)
 emitCell : Len -> Len -> Len -> St -> Cell -> St
 emitCell fw x y st c =
   let moved = if st.cursor == Just (x, y) then [] else [cursorMove (cast (y + 1)) (cast (x + 1))]
-      styled = if st.current == Just c.style then [] else [sgr c.style]
+      shown = reduceStyle st.depth c.style
+      styled = if st.current == Just shown then [] else [sgr shown]
       next = x + glyphWidth c.glyph
-  in MkSt (pack (c.glyph :: c.combining) :: styled ++ moved ++ st.out)
+  in MkSt st.depth (pack (c.glyph :: c.combining) :: styled ++ moved ++ st.out)
           (if next >= fw then Nothing else Just (next, y))
-          (Just c.style)
+          (Just shown)
 
 -- The output for the cells of `next` that are not as `prev` shows them (nothing
 -- is shown if `prev` is `Nothing`), written from the state `start`.
@@ -153,18 +155,20 @@ scrolls prev next = do
 searchFrom : Nat
 searchFrom = 192
 
-||| The output that turns the screen showing `prev` into `next`. Without a
-||| previous frame (or after a resize) the screen is cleared first. When rows have
-||| scrolled, the terminal is asked to scroll them (a scroll region and `CSI S` or
-||| `CSI T`) and only what is still different is written, if that is shorter.
+||| The output that turns the screen showing `prev` into `next`, on a terminal
+||| of the colour depth: each colour is written as the nearest one the terminal
+||| has (`reduceStyle`). Without a previous frame (or after a resize) the screen
+||| is cleared first. When rows have scrolled, the terminal is asked to scroll
+||| them (a scroll region and `CSI S` or `CSI T`) and only what is still
+||| different is written, if that is shorter.
 export
-diffFrames : Maybe Frame -> Frame -> IO String
-diffFrames prev0 next =
+diffFramesFor : ColorDepth -> Maybe Frame -> Frame -> IO String
+diffFramesFor depth prev0 next =
   case prev0 of
     Just p =>
       if p.frameWidth == next.frameWidth && p.frameHeight == next.frameHeight
          then do
-           plain <- diffCore (Just p) next (MkSt [] Nothing Nothing)
+           plain <- diffCore (Just p) next (MkSt depth [] Nothing Nothing)
            -- a small difference is not worth the search
            if length plain < searchFrom then pure plain else do
              cands <- scrolls p next
@@ -174,7 +178,7 @@ diffFrames prev0 next =
     Nothing => fresh
   where
     fresh : IO String
-    fresh = diffCore Nothing next (MkSt [eraseScreen All, "\ESC[0m"] Nothing Nothing)
+    fresh = diffCore Nothing next (MkSt depth [eraseScreen All, "\ESC[0m"] Nothing Nothing)
 
     -- The scroll, then the difference between what the terminal shows and `next`.
     viaScroll : Frame -> (Len, Len, Len) -> IO String
@@ -182,4 +186,9 @@ diffFrames prev0 next =
       shifted <- shiftRows p top bottom k
       let (n, command) = if k > 0 then (k, "S") else (negate k, "T")
           scroll = "\ESC[0m\ESC[" ++ show (top + 1) ++ ";" ++ show (bottom + 1) ++ "r\ESC[" ++ show n ++ command ++ "\ESC[r"
-      diffCore (Just shifted) next (MkSt [scroll] Nothing (Just (settle plain)))
+      diffCore (Just shifted) next (MkSt depth [scroll] Nothing (Just (settle plain)))
+
+||| `diffFramesFor TrueColor`: every colour written as it is.
+export
+diffFrames : Maybe Frame -> Frame -> IO String
+diffFrames = diffFramesFor TrueColor

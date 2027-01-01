@@ -31,16 +31,16 @@ dumped as text (`frameLines`), which is how the tests look at results.
 
 | Module | Role |
 | --- | --- |
-| `TermUI.Style` | `Color` (default, 256-colour index, RGB), `Attr`, `Style` |
+| `TermUI.Style` | `Color` (default, 256-colour index, RGB), `Attr`, `Style`, `ColorDepth` and the reduction of colours to it |
 | `TermUI.Width` | cell width of a character (0, 1 or 2) |
 | `TermUI.Cell` | the packed cell of a frame and a canvas, and how a character is stored in a grid of them |
 | `TermUI.Canvas` | a grid of cells a program draws into (`putCell`, `putString`, `fillRect`) and shows with `canvas` |
 | `TermUI.Node` | the EDSL: `box`, `row`, `column`, `text`, `canvas`, `spacer`, props |
 | `TermUI.Layout` | flexbox-like placement, text wrapping |
 | `TermUI.Frame` | cell grid, painter, `render` |
-| `TermUI.Output` | frame diff to ANSI, SGR generation |
+| `TermUI.Output` | frame diff to ANSI, SGR generation, for a colour depth |
 | `TermUI.Input` | decoding of terminal input into key and paste events |
-| `TermUI.Terminal` | raw mode, alternate screen, window size, byte I/O |
+| `TermUI.Terminal` | raw mode, alternate screen, window size, byte I/O, the colour depth of the environment |
 | `TermUI.Loop` | epoll loop over input, signals and timers, producing `Event`s |
 | `TermUI.Program` | Elm-style `Program`, `Cmd`, `Sub`, focus, `runProgram` |
 | `TermUI.Widget.TextInput` | single-line text field |
@@ -152,6 +152,18 @@ off by `withAttr`/`withoutAttr` wins and the others are the parent's. So a child
 can turn off a parent's bold or go back to the terminal's colour. At the root
 what is still inherited is the terminal's own (`settle`), and that is the style
 a cell stores.
+
+A cell stores the colours as the view gave them; the terminal's colour depth
+(`ColorDepth`: `Mono`, `Ansi16`, `Ansi256` or `TrueColor`) comes in only when
+`diffFramesFor` writes a cell, as the nearest colour the terminal has
+(`reduceStyle`). An RGB colour becomes the nearest of the 256-colour cube or
+grey ramp; for 16 colours it keeps its hue (the nearest by distance would turn
+most mild colours grey), and a grey becomes black, one of the two greys or
+white. Without colours a coloured background becomes `Inverse`, so what it
+marks (a selection, the item under a menu's cursor) still shows. The runtime
+reads the depth once at the start (`colorDepth`, from `NO_COLOR`, `COLORTERM`
+and `TERM`, see `depthFrom`); a program that chooses its own palette by depth
+can call `colorDepth` itself. `diffFrames` is `diffFramesFor TrueColor`.
 
 ## Characters
 

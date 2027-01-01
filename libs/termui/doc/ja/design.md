@@ -26,7 +26,7 @@ Msg ──► update : Msg -> Model -> (Model, Cmd Msg)        TermUI.Program
 
 | モジュール | 役割 |
 | --- | --- |
-| `TermUI.Style` | `Color`（既定色、256色インデックス、RGB）、`Attr`、`Style` |
+| `TermUI.Style` | `Color`（既定色、256色インデックス、RGB）、`Attr`、`Style`、`ColorDepth` と色の落とし込み |
 | `TermUI.Width` | 文字のセル幅（0, 1, 2） |
 | `TermUI.Cell` | フレームやキャンバスを構成するパックされたセル、およびそのグリッド内での文字の格納方法 |
 | `TermUI.Canvas` | 単一セルを描画してビュー間で保持できるセルグリッド（`putCell`, `putString`, `fillRect`）。`canvas` で表示 |
@@ -35,7 +35,7 @@ Msg ──► update : Msg -> Model -> (Model, Cmd Msg)        TermUI.Program
 | `TermUI.Frame` | セルグリッド、ペインター、`render` |
 | `TermUI.Output` | フレーム差分からANSIエスケープシーケンスおよびSGRシーケンスを生成 |
 | `TermUI.Input` | 端末入力バイト列をキー入力や貼り付けイベントにデコード |
-| `TermUI.Terminal` | rawモード、代替画面、ウィンドウサイズ取得、バイトI/O |
+| `TermUI.Terminal` | rawモード、代替画面、ウィンドウサイズ取得、バイトI/O、環境の色の深さ |
 | `TermUI.Loop` | 入力・シグナル・タイマーをepollで監視し `Event` を生成するイベントループ |
 | `TermUI.Program` | Elmスタイルの `Program`, `Cmd`, `Sub`、ランタイム管理フォーカス、`runProgram` |
 | `TermUI.Widget.TextInput` | 1行テキスト入力欄 |
@@ -78,6 +78,7 @@ CSS flexbox のサブセットです。寸法はセル単位で扱います。
 - `marginPercent`/`marginPercentXY`: 親のコンテンツ幅に対するパーセンテージでマージンを指定します（CSSと同様に全辺に適用）。セル単位のマージンに加算されます。親のサイズ決定（`maxContent`）では計算に含まれません。
 - 未実装: 行の高さが決まる前の、行の子要素に対する高さの `Percent`。
 - `Style` は前景色、背景色、有効な属性、無効な属性からなります。親のスタイルに重ねて適用（`over`）されます。`Inherit`（既定値）は親の色、`Default` は端末自身の前景色/背景色です。`withAttr`/`withoutAttr` でオン/オフされた属性が優先され、それ以外は親の属性を引き継ぎます。したがって子は親の太字をオフにしたり端末の色に戻したりできます。ルートでまだ `Inherit` のままのものは端末自身の色に解決され（`settle`）、それがセルに格納されるスタイルとなります。
+- セルには、ビューが指定したとおりの色が格納されます。端末の色の深さ（`ColorDepth`: `Mono`、`Ansi16`、`Ansi256`、`TrueColor`）が効くのは、`diffFramesFor` がセルを書き出すときだけで、端末にあるいちばん近い色になります（`reduceStyle`）。RGBの色は、256色の色立方体かグレーの階調のうち近いほうになります。16色では色相を保ちます（距離だけで選ぶと、淡い色の多くがグレーになるため）。グレーは黒、2つのグレー、白のいずれかになります。色のない端末では、背景に色のある部分が `Inverse` になり、選択範囲やメニューのカーソル位置が見えたままになります。ランタイムは起動時に一度だけ色の深さを調べます（`colorDepth`。`NO_COLOR`、`COLORTERM`、`TERM` から判断し、規則は `depthFrom`）。色の深さに合わせて自分で配色を選びたいプログラムは、`colorDepth` を自分で呼べます。`diffFrames` は `diffFramesFor TrueColor` と同じです。
 
 ## 文字と文字幅
 

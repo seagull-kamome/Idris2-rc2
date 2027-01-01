@@ -28,6 +28,7 @@ import TermUI.Layout
 import TermUI.Loop
 import TermUI.Node
 import TermUI.Output
+import TermUI.Style
 import TermUI.Terminal
 
 %default covering
@@ -165,6 +166,7 @@ record Env model msg where
   lastClick : IORef (Maybe LastClick)
   sched : Scheduler                       -- runs the tasks of `RunTask`
   tasks : IORef (List (String, TaskHandle)) -- the named tasks
+  depth : ColorDepth                      -- how many colours the terminal shows
 
 -- The timer id of an `Every` key, the same for as long as the program runs.
 everyId : Env model msg -> String -> IO Nat
@@ -402,7 +404,7 @@ draw env = do
   writeIORef env.rects rects
   writeIORef env.clickRects clickRects
   old <- readIORef env.prev
-  out <- diffFrames old frame
+  out <- diffFramesFor env.depth old frame
   shown <- readIORef env.shownCursor
   -- the diff leaves the cursor wherever it wrote last; an input method puts its
   -- window at the cursor, so it is put back where the user is typing
@@ -646,7 +648,7 @@ runProgramOn input output prog = do
   env <- MkEnv prog loop term output <$> newIORef model0 <*> newIORef 0 <*> newIORef []
            <*> newIORef Nothing <*> newIORef size <*> newIORef False
            <*> newIORef [] <*> newIORef 0 <*> newIORef [] <*> newIORef [] <*> newIORef [] <*> newIORef False
-           <*> newIORef False <*> newIORef 0 <*> newIORef [] <*> newIORef [] <*> newIORef [] <*> newIORef Nothing <*> newIORef Nothing <*> newIORef [] <*> newIORef Nothing <*> pure sched <*> newIORef []
+           <*> newIORef False <*> newIORef 0 <*> newIORef [] <*> newIORef [] <*> newIORef [] <*> newIORef Nothing <*> newIORef Nothing <*> newIORef [] <*> newIORef Nothing <*> pure sched <*> newIORef [] <*> colorDepth
   batching env $ do
     runCmd env cmd0
     -- the size is told to the program once at the start, as at every resize

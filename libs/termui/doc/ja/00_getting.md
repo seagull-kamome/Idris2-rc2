@@ -268,6 +268,7 @@ bgColor (RGB 0 40 80) plain                  -- 24ビット色の背景
 - **属性:** `Bold`、`Dim`、`Italic`、`Underline`、`Inverse`、`Strike`。
 - **色:** ANSIの8色の名前(`black`、`red`、`green`、`yellow`、`blue`、`magenta`、`cyan`、`white`)、明るい色の`bright red`など、256色パレットの`Indexed n`、`RGB r g b`。
 - **継承:** 箱に`style s`で付けたスタイルは、中のすべてに流れます。色が`Inherit`のままなら親の色、`Default`は端末自身の色です。`withoutAttr`は、親が付けている属性を打ち消します。
+- **色の少ない端末:** どの色を使ってもかまいません。色の少ない端末では、ランタイムがその端末にあるいちばん近い色で書き出します。色の数は`NO_COLOR`、`COLORTERM`、`TERM`から判断します(`TermUI.Terminal`の`colorDepth`)。色がまったく使えない端末では、背景に色を付けた部分が`Inverse`で表示されます。
 
 **全角文字はそのまま使えます。** 幅は`wcwidth`に従います。日本語などの東アジアの全角文字や絵文字は2セルを取り、レイアウトもカーソルの移動もセル単位で数えます。結合文字は、同じ`text`の中で直前の文字と一緒に置く必要があります。
 
