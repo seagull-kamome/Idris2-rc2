@@ -34,6 +34,11 @@ False
 []
 ["2x1 at 2,1 from 2,1"]
 ["6x1 at 0,1 from 0,1"]
+-- in tmux: nothing, all of it around the menu and again when the menu is gone, nothing for the text beside it
+[]
+["2x3 at 0,0 from 0,0", "2x1 at 2,0 from 2,0", "2x1 at 2,2 from 2,2", "2x3 at 4,0 from 4,0"]
+["6x3 at 0,0 from 0,0"]
+[]
 -- a cell of kitty's: the character, its row, its column, the rest of the key
 True
 <1109742><773><781><782> <1109742><119364><119364><773>
@@ -46,7 +51,11 @@ True
 <ESC>[2;4H<ESC>P0;1;0q"1;1;4;8#999;2;100;100;100#999??oo$#90;2;0;100;0#90??NN$#9;2;0;0;100#9oo$#900;2;100;0;0#900NN-#999??BB$#9BB<ESC>\
 <ESC>[3;5H<ESC>P0;1;0q"1;1;2;4#999;2;100;100;100#999NN<ESC>\
 -- Sixel: half grey with 8 colours is every other dot
-<ESC>[1;1H<ESC>P0;1;0q"1;1;8;6#7;2;100;100;100#7iTiTiTiT$#0;2;0;0;0#0TiTiTiTi<ESC>\
+<ESC>[1;1H<ESC>P0;1;0q"1;1;8;6#0;2;0;0;0#1;2;0;0;100#2;2;0;100;0#3;2;0;100;100#4;2;100;0;0#5;2;100;0;100#6;2;100;100;0#7;2;100;100;100#7iTiTiTiT$#0TiTiTiTi<ESC>\
+-- Sixel in tmux: every register is defined, and the image ends at a multiple of six pixels
+<ESC>[1;1H<ESC>P0;1;0q"1;1;8;12#0;2;0;0;0#1;2;0;0;100#2;2;0;100;0#3;2;0;100;100#4;2;100;0;0#5;2;100;0;100#6;2;100;100;0#7;2;100;100;100#7iTiTiTiT$#0TiTiTiTi-#7iTiTiTiT$#0TiTiTiTi<ESC>\
+-- and where the size of a cell is the one tmux makes up, the dots are 2 x 2
+<ESC>[1;1H<ESC>P0;1;0q"1;1;16;30#0;2;0;0;0#1;2;0;0;100#2;2;0;100;0#3;2;0;100;100#4;2;100;0;0#5;2;100;0;100#6;2;100;100;0#7;2;100;100;100#7KKrrKKrrKKrrKKrr$#0rrKKrrKKrrKKrrKK-#0KKrrKKrrKKrrKKrr$#7rrKKrrKKrrKKrrKK-#7KKrrKKrrKKrrKKrr$#0rrKKrrKKrrKKrrKK-#0KKrrKKrrKKrrKKrr$#7rrKKrrKKrrKKrrKK-#7KKrrKKrrKKrrKKrr$#0rrKKrrKKrrKKrrKK<ESC>\
 -- Sixel: a side over 1000 pixels is cut in two
 <ESC>[1;1H<ESC>P0;1;0q"1;1;1000;6#0;2;0;0;0#0!1000~<ESC>\<ESC>[1;101H<ESC>P0;1;0q"1;1;200;6#0;2;0;0;0#0!200~<ESC>\
 -- answers

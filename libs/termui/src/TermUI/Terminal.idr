@@ -155,6 +155,15 @@ export
 answersQuestions : ColorDepth -> IO Bool
 answersQuestions depth = (\t => depth /= Mono && t /= Just "linux") <$> getEnv "TERM"
 
+||| Whether the program runs in tmux, also one on the near side of an ssh. It
+||| may call itself `screen`; the real one shows no pictures anyway.
+export
+inTmux : IO Bool
+inTmux = do
+  tmux <- getEnv "TMUX"
+  term <- getEnv "TERM"
+  pure (isJust tmux || maybe False (\t => isPrefixOf "tmux" t || isPrefixOf "screen" t) term)
+
 ||| Ask the terminal to report mouse buttons, drags and the wheel (SGR
 ||| encoding), or stop doing so. Mouse reporting takes the mouse away from
 ||| the terminal's own text selection, so it is on only while asked for.

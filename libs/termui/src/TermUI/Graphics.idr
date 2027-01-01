@@ -140,10 +140,12 @@ contents o = do
 ||| Asks what the terminal can do: whether it knows kitty's protocol, the
 ||| pixels of a cell, the colour registers of Sixel and the device attributes.
 ||| Every terminal answers the last one, so what has not been answered by then
-||| is not there.
+||| is not there. tmux is not asked about kitty's protocol: it takes that
+||| question for the title of its window.
 export
-graphicsQuery : String
-graphicsQuery = "\ESC_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\ESC\\\ESC[16t\ESC[?1;1;0S\ESC[c"
+graphicsQuery : (tmux : Bool) -> String
+graphicsQuery tmux =
+  (if tmux then "" else "\ESC_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\ESC\\") ++ "\ESC[16t\ESC[?1;1;0S\ESC[c"
 
 ||| The attribute by which a terminal says that it has Sixel.
 export
@@ -304,6 +306,21 @@ patches = stack [] . runs
         add [] = [r]
         add (p :: ps) = if below r p then { h := p.h + 1 } p :: ps else p :: add ps
 
+||| The cells as few rectangles that go on down as far as they can: in tmux, where
+||| a few lines of dots can be missing at the lower end of each.
+export
+patchesDown : List PictureCell -> List Patch
+patchesDown = map (\p => MkPatch (turn p.corner) p.h p.w) . patches . sortBy (\a, b => compare (a.y, a.x) (b.y, b.x)) . map turn
+  where
+    turn : PictureCell -> PictureCell
+    turn c = MkPictureCell c.y c.x c.key c.row c.col
+
+||| The registers used in tmux. It says that it has 1024, but the terminal
+||| around it gets the image, and many have 256 and take the numbers modulo that.
+export
+tmuxRegisters : Num a => a
+tmuxRegisters = 256
+
 -- xterm draws no larger image by default (its resource maxGraphicSize).
 maxSide : Len
 maxSide = 1000
@@ -312,17 +329,30 @@ maxSide = 1000
 ||| has as many levels as the registers allow for all three, and the levels
 ||| between are dithered by position, so that patches drawn at different
 ||| times meet without a seam.
+|||
+||| tmux takes an image to end at a multiple of six pixels and may fill the
+||| rest of the row of cells it ends in, so there it ends at the last multiple.
 export
-drawPatch : Bytes -> (cellW, cellH : Len) -> (registers : Nat) -> Placed -> Patch -> IO ()
-drawPatch o cw ch registers pl patch = do
+drawPatch : Bytes -> (tmux : Bool) -> (cellW, cellH : Len) -> (registers : Nat) -> Placed -> Patch -> IO ()
+drawPatch o tmux cw ch registers pl patch = do
   let (left, top, fw, fh) = placeIn pl.shown (pl.cols * cw) (pl.rows * ch)
   when (fw > 0 && fh > 0) $ do
     px <- scaledTo pl.shown fw fh
     bayer <- thresholds
     traverse_ (\(dx, w) => traverse_ (\(dy, h) => tile px bayer left top fw fh dx dy w h)
-                                     (pieces patch.h (max 1 (maxSide `div` ch))))
+                                     (pieces patch.h rows))
               (pieces patch.w (max 1 (maxSide `div` cw)))
   where
+    -- as many as end at a multiple of six pixels
+    rows : Len
+    rows = let most = maxSide `div` ch in if most >= 6 then most - most `mod` 6 else max 1 most
+
+    -- A cell of 16 x 32 is what tmux says when it does not know. It makes the
+    -- image about half as wide and high then by leaving dots out, which would
+    -- tear the pattern of single dots to stripes.
+    grain : Int
+    grain = if tmux && cw == 16 && ch == 32 then 2 else 1
+
     pieces : (size, most : Len) -> List (Len, Len)
     pieces size most = go 0
       where
@@ -352,7 +382,8 @@ drawPatch o cw ch registers pl patch = do
     tile px bayer left top fw fh dx dy tw th = do
       let n = levels
           wide = cast {to = Int} (tw * cw)
-          high = cast {to = Int} (th * ch)
+          whole = cast {to = Int} (th * ch)
+          high = if tmux && whole >= 6 then whole - whole `mod` 6 else whole
           -- where the tile begins in the fitted picture
           x0 = cast {to = Int} ((patch.corner.col + dx) * cw - left)
           y0 = cast {to = Int} ((patch.corner.row + dy) * ch - top)
@@ -361,6 +392,8 @@ drawPatch o cw ch registers pl patch = do
       defined <- allocate (n * n * n)
       ascii o ("\ESC[" ++ show (patch.corner.y + dy + 1) ++ ";" ++ show (patch.corner.x + dx + 1) ++ "H"
                ++ "\ESCP0;1;0q\"1;1;" ++ show wide ++ ";" ++ show high)
+      -- tmux passes a register left out on with a colour that makes xterm refuse the image
+      when (n * n * n <= tmuxRegisters) $ traverse_ (\c => define n c >> setBits8 defined c 2) [0 .. n * n * n - 1]
       bands n wide high x0 y0 masks defined 0
       ascii o "\ESC\\"
       where
@@ -370,7 +403,7 @@ drawPatch o cw ch registers pl patch = do
           r <- getBits8 px at
           g <- getBits8 px (at + 1)
           b <- getBits8 px (at + 2)
-          t <- getBits8 bayer ((y .&. 7) * 8 + (x .&. 7))
+          t <- getBits8 bayer (((y `div` grain) .&. 7) * 8 + ((x `div` grain) .&. 7))
           let level = \v => (cast {from = Bits8} {to = Int} v * (n - 1) * 64 + 255 * cast t + 127) `div` 16320
           pure ((level r * n + level g) * n + level b)
 
@@ -418,15 +451,18 @@ drawPatch o cw ch registers pl patch = do
             if m == v then line (at + 1) to masks (count + 1) v
                else when (count > 0) (run count v) >> line (at + 1) to masks 1 m
 
+        define : (n, c : Int) -> IO ()
+        define n c =
+          let share = \v => show ((v * 100 + (n - 1) `div` 2) `div` (n - 1))
+          in ascii o ("#" ++ show c ++ ";2;" ++ share (c `div` (n * n)) ++ ";" ++ share ((c `div` n) `mod` n)
+                      ++ ";" ++ share (c `mod` n))
+
         colour : (n, wide : Int) -> Buffer -> Buffer -> Int -> IO ()
         colour n wide masks seen c = do
           s <- getBits8 seen c
           setBits8 seen c 2
+          when ((s .&. 2) == 0) $ define n c
           ascii o ("#" ++ show c)
-          when ((s .&. 2) == 0) $ do
-            let share = \v => show ((v * 100 + (n - 1) `div` 2) `div` (n - 1))
-            ascii o (";2;" ++ share (c `div` (n * n)) ++ ";" ++ share ((c `div` n) `mod` n) ++ ";" ++ share (c `mod` n)
-                     ++ "#" ++ show c)
           line (c * wide) ((c + 1) * wide) masks 0 0
 
         bands : (n, wide, high, x0, y0 : Int) -> Buffer -> Buffer -> (band : Int) -> IO ()

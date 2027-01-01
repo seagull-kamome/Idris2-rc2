@@ -177,6 +177,7 @@ record Env model msg where
   lastClick : IORef (Maybe LastClick)
   sched : Scheduler                       -- runs the tasks of `RunTask`
   tasks : IORef (List (String, TaskHandle)) -- the named tasks
+  tmux : Bool                             -- whether the terminal is tmux
   depth : ColorDepth                      -- how many colours the terminal shows
   graphics : IORef Graphics               -- how it shows pictures
   mode : IORef PictureMode                -- the same as the program was told it
@@ -459,7 +460,7 @@ draw env = do
   writeIORef env.rects rects
   writeIORef env.clickRects clickRects
   old <- readIORef env.prev
-  update <- frameUpdate graphics env.depth old frame
+  update <- frameUpdate env.tmux graphics env.depth old frame
   pictures <- readIORef frame.pictures
   let out = update.erase ++ update.cells
   shown <- readIORef env.shownCursor
@@ -484,9 +485,9 @@ draw env = do
     write Dots u _ cursor = writeString env.output (u.erase ++ u.cells ++ cursor)
     write (Sixel cw ch registers) u pictures cursor = do
       bytes <- newBytes
-      traverse_ (\patch => traverse_ (\p => drawPatch bytes cw ch registers p patch)
+      traverse_ (\patch => traverse_ (\p => drawPatch bytes env.tmux cw ch registers p patch)
                                      (find (\p => p.key == patch.corner.key) pictures))
-                (patches u.pictured)
+                (if env.tmux then patchesDown u.pictured else patches u.pictured)
       inOrder [ writeString env.output (u.erase ++ u.cells)
               , contents bytes >>= writeBuffer env.output
               , writeString env.output cursor ]
@@ -511,7 +512,7 @@ draw env = do
         -- 256 is what terminals with Sixel have that do not tell
         writeIORef env.asked (Just (MkAbilities False 256 Nothing))
         expectAnswers env.loop
-        ignore (writeString env.output graphicsQuery)
+        ignore (writeString env.output (graphicsQuery env.tmux))
 
     -- Where the focusables are (in tree order), cut to what is visible, and where
     -- the terminal cursor goes.
@@ -659,7 +660,8 @@ onAnswer env answer =
     -- A terminal with both may not show kitty's pictures by characters, which
     -- its answers do not tell, so Sixel comes first.
     choose : (sixel : Bool) -> Abilities -> Maybe (Len, Len) -> PictureMode
-    choose True a (Just (w, h)) = Images (Sixel w h a.registers)
+    choose True a (Just (w, h)) =
+      Images (Sixel w h (if env.tmux then min tmuxRegisters a.registers else a.registers))
     choose True _ Nothing = HalfBlocks NoCellSize
     choose False a size =
       if a.kitty then Images (uncurry Placeholders (fromMaybe (10, 20) size)) else HalfBlocks NoProtocol
@@ -781,7 +783,7 @@ runProgramOn input output prog = do
   env <- MkEnv prog loop term output <$> newIORef model0 <*> newIORef 0 <*> newIORef []
            <*> newIORef Nothing <*> newIORef size <*> newIORef False
            <*> newIORef [] <*> newIORef 0 <*> newIORef [] <*> newIORef [] <*> newIORef [] <*> newIORef False
-           <*> newIORef False <*> newIORef 0 <*> newIORef [] <*> newIORef [] <*> newIORef [] <*> newIORef Nothing <*> newIORef Nothing <*> newIORef [] <*> newIORef Nothing <*> pure sched <*> newIORef [] <*> colorDepth
+           <*> newIORef False <*> newIORef 0 <*> newIORef [] <*> newIORef [] <*> newIORef [] <*> newIORef Nothing <*> newIORef Nothing <*> newIORef [] <*> newIORef Nothing <*> pure sched <*> newIORef [] <*> inTmux <*> colorDepth
            <*> newIORef Dots <*> newIORef mode0 <*> newIORef Nothing <*> newIORef []
   batching env $ do
     runCmd env cmd0

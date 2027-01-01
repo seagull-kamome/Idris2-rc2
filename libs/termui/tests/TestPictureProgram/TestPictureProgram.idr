@@ -87,7 +87,7 @@ run p name pictures answer = do
     | Left e => putStrLn ("runProgram: " ++ show e)
   s <- pack . decode <$> readUntil master "\ESC[?1049l"
   let found : List (String, String) :=
-        [ ("asked", graphicsQuery), ("half blocks", "\x2580"), ("Sixel", "\ESCP0;1;0q")
+        [ ("asked", graphicsQuery True), ("about kitty too", graphicsQuery False), ("half blocks", "\x2580"), ("Sixel", "\ESCP0;1;0q")
         , ("sent to kitty", "\ESC_Ga=T,U=1"), ("kitty's characters", "\x10EEEE"), ("forgotten", "\ESC_Ga=d,d=I") ]
   putStrLn (name ++ ": " ++ joinBy ", " (map fst (filter (\f => isInfixOf (snd f) s) found)))
   putStrLn ("  told: " ++ joinBy ", then " (map showMode told))
@@ -133,6 +133,7 @@ main = do
   _ <- setEnv "TERM" "xterm-256color" True
   _ <- setEnv "COLORTERM" "truecolor" True
   _ <- unsetEnv "NO_COLOR"
+  _ <- unsetEnv "TMUX"
   p <- newPicture 16 16 (\x, y => (cast (x * 15), cast (y * 15), 90))
   let kitty = "\ESC_Gi=31;OK\ESC\\"
       size = "\ESC[6;20;10t"
@@ -145,5 +146,7 @@ main = do
   run p "no answer" True ""
   run p "no picture" False "\ESC[?63;4c"
   early p
+  _ <- setEnv "TERM" "tmux-256color" True
+  run p "tmux" True (size ++ "\ESC[?1;0;1024S\ESC[?1;2;4c")
   _ <- setEnv "TERM" "linux" True
   run p "the Linux console" True ""

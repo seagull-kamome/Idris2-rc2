@@ -139,7 +139,7 @@ main = do
   putStrLn "-- what is drawn: all of it, nothing, what the menu covered"
   plainFrame <- frameFor sixel (view p False)
   menuFrame <- frameFor sixel (view p True)
-  let drawn = \a, b => do u <- frameUpdate sixel TrueColor a b
+  let drawn = \a, b => do u <- frameUpdate False sixel TrueColor a b
                           putStrLn (show (map showPatch (patches u.pictured)))
   drawn Nothing plainFrame
   drawn Nothing menuFrame
@@ -148,8 +148,17 @@ main = do
   other <- frameFor sixel (view wide False)
   drawn (Just plainFrame) other
 
+  putStrLn "-- in tmux: nothing, all of it around the menu and again when the menu is gone, nothing for the text beside it"
+  let inside = \a, b => do u <- frameUpdate True sixel TrueColor (Just a) b
+                           putStrLn (show (map showPatch (patchesDown u.pictured)))
+  inside plainFrame plainFrame
+  inside plainFrame menuFrame
+  inside menuFrame plainFrame
+  let beside : String -> Node () := \s => column [] [picture 6 3 p, text s]
+  inside !(frameFor sixel (beside "a")) !(frameFor sixel (beside "b"))
+
   putStrLn "-- a cell of kitty's: the character, its row, its column, the rest of the key"
-  u <- frameUpdate cells Ansi16 Nothing !(fst <$> renderLaidFor cells (the (Node ()) (picture 2 1 p)) 3 1)
+  u <- frameUpdate False cells Ansi16 Nothing !(fst <$> renderLaidFor cells (the (Node ()) (picture 2 1 p)) 3 1)
   let key = (placedAt 2 1 p).key
       expected = "\ESC[1;1H" ++ sgr (fgColor (keyColor key) plain)
                  ++ pack (placeholder key 0 0) ++ pack (placeholder key 1 0) ++ "\ESC[0m"
@@ -176,22 +185,34 @@ main = do
   eight <- quarters 4 8
   let placed = placedAt 2 2 eight
   o <- newBytes
-  drawPatch o 2 4 1000 placed (MkPatch (MkPictureCell 3 1 placed.key 0 0) 2 2)
+  drawPatch o False 2 4 1000 placed (MkPatch (MkPictureCell 3 1 placed.key 0 0) 2 2)
   putStrLn (visible !(bytesShown o))
   o <- newBytes
-  drawPatch o 2 4 1000 placed (MkPatch (MkPictureCell 4 2 placed.key 1 1) 1 1)
+  drawPatch o False 2 4 1000 placed (MkPatch (MkPictureCell 4 2 placed.key 1 1) 1 1)
   putStrLn (visible !(bytesShown o))
   putStrLn "-- Sixel: half grey with 8 colours is every other dot"
   grey <- newPicture 8 6 (\_, _ => (128, 128, 128))
   let placed = placedAt 1 1 grey
   o <- newBytes
-  drawPatch o 8 6 16 placed (MkPatch (MkPictureCell 0 0 placed.key 0 0) 1 1)
+  drawPatch o False 8 6 16 placed (MkPatch (MkPictureCell 0 0 placed.key 0 0) 1 1)
+  putStrLn (visible !(bytesShown o))
+  putStrLn "-- Sixel in tmux: every register is defined, and the image ends at a multiple of six pixels"
+  grey <- newPicture 8 15 (\_, _ => (128, 128, 128))
+  let placed = placedAt 1 1 grey
+  o <- newBytes
+  drawPatch o True 8 15 16 placed (MkPatch (MkPictureCell 0 0 placed.key 0 0) 1 1)
+  putStrLn (visible !(bytesShown o))
+  putStrLn "-- and where the size of a cell is the one tmux makes up, the dots are 2 x 2"
+  grey <- newPicture 16 32 (\_, _ => (128, 128, 128))
+  let placed = placedAt 1 1 grey
+  o <- newBytes
+  drawPatch o True 16 32 16 placed (MkPatch (MkPictureCell 0 0 placed.key 0 0) 1 1)
   putStrLn (visible !(bytesShown o))
   putStrLn "-- Sixel: a side over 1000 pixels is cut in two"
   long <- newPicture 1200 6 (\_, _ => (0, 0, 0))
   let placed = placedAt 120 1 long
   o <- newBytes
-  drawPatch o 10 6 1000 placed (MkPatch (MkPictureCell 0 0 placed.key 0 0) 120 1)
+  drawPatch o False 10 6 1000 placed (MkPatch (MkPictureCell 0 0 placed.key 0 0) 120 1)
   putStrLn (visible !(bytesShown o))
 
   putStrLn "-- answers"

@@ -326,6 +326,24 @@ work as for text, and only the cells that changed are drawn again.
   picture is on the screen no rows are scrolled by the terminal.
 - A terminal scrolls when a Sixel image ends on its last row, so there a
   picture is half blocks.
+- tmux (`inTmux`: `TMUX` is set, or `TERM` starts with `tmux` or
+  `screen`) keeps the images
+  itself and passes them on to the terminal around it, from version 3.4 on if
+  it was built with Sixel. It differs in this:
+  - It drops an image that anything is written over. A picture with a change in
+    it is therefore drawn again as a whole, around what covers it.
+  - It says that it has 1024 registers whatever the terminal has, and a
+    terminal with 256 takes the numbers modulo that and shows wrong colours. So
+    256 are used, each of them defined, as xterm refuses what tmux makes of one
+    that is not.
+  - It takes an image to end at a multiple of six pixels and, before 3.6, fills
+    the rest of the last cells. So an image ends at the last multiple that fits:
+    up to five lines of dots are missing at its lower end, and the rectangles
+    go down as far as they can, to have few such ends (`patchesDown`).
+  - It makes an image smaller by leaving dots out when the cells it told of
+    (16 x 32 when it did not know) are not those of the terminal. For that size
+    the dither pattern is made of 2 x 2 dots, which survives this.
+  - It is not asked about kitty's protocol: it takes the question for a title.
 - Sixel needs the size of a cell in pixels: from the window size of the
   terminal (`TIOCGWINSZ`), else from its answer to `CSI 16 t`. Without either
   the picture stays half blocks.
