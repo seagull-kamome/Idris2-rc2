@@ -6,6 +6,7 @@ module Main
 --
 --   Test193ThreadStack          depth 20,000, which fits any stack
 --   Test193ThreadStack DEPTH    that depth
+--   Test193ThreadStack failure  write to stdout before a fork that will fail
 --   Test193ThreadStack size     the two threads' stack sizes in bytes
 --   Test193ThreadStack set V    the same, after setting IDRIS2RC2_THREAD_STACK
 --                               to V itself
@@ -51,6 +52,10 @@ main : IO ()
 main = do
   args <- getArgs
   case args of
+    [_, "failure"] => do
+      putStr "before fork"
+      _ <- fork (pure ())
+      pure ()
     [_, "size"] => onBoth (primIO prim__stackSize)
     [_, "set", v] => do
       _ <- setEnv "IDRIS2RC2_THREAD_STACK" v True
