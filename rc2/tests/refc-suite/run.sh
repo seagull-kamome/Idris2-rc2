@@ -68,22 +68,31 @@ for dir in "$SUITE_DIR"/*/; do
         fi
 
         # TEST_TIMEOUT (verify.sh's, default 60s) bounds every run; 124 is
-        # `timeout` stopping it, 137 having to kill it as well.
+        # `timeout` stopping it, 137 having to kill it as well. Any other
+        # status than 0 becomes a line of the output, which `expected` lacks.
         limit="${TEST_TIMEOUT:-60}"
         timed_out=0
         actual_out=""
+        run_once() { # run_once <the program's arguments...>
+            local out status
+            out="$(timeout --kill-after=5 "$limit" ./build/exec/"$exename" "$@" 2>&1)"
+            status=$?
+            actual_out="${actual_out}${out}
+"
+            case $status in
+                0) ;;
+                124|137) timed_out=1 ;;
+                *) actual_out="${actual_out}exited $status
+" ;;
+            esac
+        }
         if [ -f runs ]; then
             while read -r run_args; do
                 # shellcheck disable=SC2086
-                out="$(timeout --kill-after=5 "$limit" ./build/exec/"$exename" $run_args 2>&1)"
-                case $? in 124|137) timed_out=1 ;; esac
-                actual_out="${actual_out}${out}
-"
+                run_once $run_args
             done < runs
         else
-            actual_out="$(timeout --kill-after=5 "$limit" ./build/exec/"$exename" 2>&1)
-"
-            case $? in 124|137) timed_out=1 ;; esac
+            run_once
         fi
         if [ "$timed_out" -eq 1 ]; then
             echo "FAIL  $name (timed out after ${limit}s, TEST_TIMEOUT)"
