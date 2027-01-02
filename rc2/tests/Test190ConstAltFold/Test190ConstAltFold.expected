@@ -1,8 +1,8 @@
 zero
 minus two
 other
-zero +inf.0
-zero -inf.0
+zero False
+zero True
 big
 num
 nan

@@ -1,5 +1,7 @@
 module Main
 
+import Data.String
+
 -- In a constant-case alt the scrutinee is its constant, so a comparison
 -- of it folds; a comparison of a local with itself folds too, but for a
 -- Double `==` (NaN), and a Double matching 0.0 may be -0.0.
@@ -14,7 +16,7 @@ sign n = case n of
 %noinline
 dsign : Double -> String
 dsign x = case x of
-  0.0 => "zero " ++ show (1.0 / x)
+  0.0 => "zero " ++ show (isPrefixOf "-" (show (1.0 / x)))
   2.5 => if x > 1.0 then "big" else "small"
   _ => if x == x then "num" else "nan"
 
