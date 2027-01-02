@@ -34,13 +34,8 @@ integerBound = 11579208923731619542357098500868790785326998466564056403945758400
 ||| `op` on constants, as `ConstFold` folds it, unless the result is past a bound.
 export
 foldConst : {0 ar : Nat} -> PrimFn ar -> Vect ar Constant -> Maybe Constant
-foldConst op cs = if hugeShift op cs then Nothing else constFoldOp op cs >>= \c => if small c then Just c else Nothing
+foldConst op cs = constFoldOp op cs >>= \c => if small c then Just c else Nothing
   where
-    -- Checked before the operation: its result alone could exhaust the memory.
-    hugeShift : {0 n : Nat} -> PrimFn n -> Vect n Constant -> Bool
-    hugeShift (ShiftL IntegerType) [_, BI k] = k > 256
-    hugeShift _ _ = False
-
     small : Constant -> Bool
     small (Str s) = length s <= maxStrLength
     small (BI i) = abs i < integerBound

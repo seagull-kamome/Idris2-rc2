@@ -120,10 +120,12 @@ static inline int64_t idris2rc2_emod_i64(int64_t n, int64_t d) {
 // numeric.c, declared here as ordinary external functions same as before.
 
 // Idris shifts act on the unbounded integer and truncate it to the type, as
-// Chez's `ash` does: a count of the type's width or more gives 0, or -1 when
-// a negative value is shifted right. C leaves such shifts undefined (x86
-// masks the count), and shifts a negative value left undefined too, hence
-// the unsigned detour. Used by native and boxed shifts alike.
+// Chez's `ash` does, so that they give what the type checker found
+// (rc2/doc/shifts.md): a count of the type's width or more gives 0, or -1 when
+// a negative value is shifted right, and a negative count shifts the other
+// way. C leaves such shifts undefined (x86 masks the count), and shifts a
+// negative value left undefined too, hence the unsigned detour. Used by native
+// and boxed shifts alike. A negative count comes here as one past the width.
 #define IDRIS2RC2_SHIFTS_UNSIGNED(TY, CTY, BITS)                                  \
   static inline CTY idris2rc2_shl_##TY(CTY x, uint64_t y) {                   \
     return y >= BITS ? (CTY)0 : (CTY)((uint64_t)x << y);                      \
@@ -133,10 +135,14 @@ static inline int64_t idris2rc2_emod_i64(int64_t n, int64_t d) {
   }
 #define IDRIS2RC2_SHIFTS_SIGNED(TY, CTY, BITS)                                    \
   static inline CTY idris2rc2_shl_##TY(CTY x, uint64_t y) {                   \
-    return y >= BITS ? (CTY)0 : (CTY)((uint64_t)x << y);                      \
+    if (y < BITS) return (CTY)((uint64_t)x << y);                             \
+    if ((int64_t)y >= 0) return 0;                                            \
+    return (CTY)(x >> (-y < BITS ? -y : BITS - 1));                           \
   }                                                                           \
   static inline CTY idris2rc2_shr_##TY(CTY x, uint64_t y) {                   \
-    return y >= BITS ? (CTY)(x < 0 ? -1 : 0) : (CTY)(x >> y);                 \
+    if (y < BITS) return (CTY)(x >> y);                                       \
+    if ((int64_t)y >= 0) return (CTY)(x < 0 ? -1 : 0);                        \
+    return -y < BITS ? (CTY)((uint64_t)x << -y) : (CTY)0;                     \
   }
 IDRIS2RC2_SHIFTS_SIGNED(Int8, int8_t, 8)
 IDRIS2RC2_SHIFTS_SIGNED(Int16, int16_t, 16)
@@ -414,11 +420,15 @@ static inline IDRIS2RC2_Value *idris2rc2_negate_Integer(IDRIS2RC2_Value *x) {
   return idris2rc2_integerNegateSlow(x);
 }
 
-// The shift count is read as its magnitude, as mpz_get_ui does.
-static inline IDRIS2RC2_Value *idris2rc2_shiftl_Integer(IDRIS2RC2_Value *x, IDRIS2RC2_Value *y) {
+// A negative count shifts the other way, as above.
+static inline IDRIS2RC2_Value *idris2rc2_integerShift(IDRIS2RC2_Value *x, IDRIS2RC2_Value *y, int left) {
   if (idris2rc2_integer_both_imm(x, y)) {
     int64_t a = idris2rc2_imm_signed(x);
     int64_t c = idris2rc2_imm_signed(y);
+    if ((c >= 0) != left) {
+      if (c < 0) c = -c;
+      return IDRIS2RC2_IMM_INT64(a >> (c > 63 ? 63 : c));
+    }
     if (c < 0) c = -c;
     if (c < 62) {
       int64_t r = (int64_t)((uint64_t)a << c);
@@ -426,15 +436,13 @@ static inline IDRIS2RC2_Value *idris2rc2_shiftl_Integer(IDRIS2RC2_Value *x, IDRI
         return idris2rc2_mkIntegerI64(r);
     }
   }
-  return idris2rc2_integerShiftSlow(x, y, 1);
+  return idris2rc2_integerShiftSlow(x, y, left);
+}
+static inline IDRIS2RC2_Value *idris2rc2_shiftl_Integer(IDRIS2RC2_Value *x, IDRIS2RC2_Value *y) {
+  return idris2rc2_integerShift(x, y, 1);
 }
 static inline IDRIS2RC2_Value *idris2rc2_shiftr_Integer(IDRIS2RC2_Value *x, IDRIS2RC2_Value *y) {
-  if (idris2rc2_integer_both_imm(x, y)) {
-    int64_t c = idris2rc2_imm_signed(y);
-    if (c < 0) c = -c;
-    return IDRIS2RC2_IMM_INT64(idris2rc2_imm_signed(x) >> (c > 63 ? 63 : c));
-  }
-  return idris2rc2_integerShiftSlow(x, y, 0);
+  return idris2rc2_integerShift(x, y, 0);
 }
 
 // Order of two immediates is the order of their words.

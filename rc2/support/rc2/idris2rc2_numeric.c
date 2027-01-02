@@ -2,6 +2,7 @@
 #include "idris2rc2_utf8.h"
 
 #include <inttypes.h>
+#include <limits.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -36,7 +37,11 @@ IDRIS2RC2_Value *idris2rc2_integerBinopSlow(IDRIS2RC2_Value *x, IDRIS2RC2_Value 
 IDRIS2RC2_Value *idris2rc2_integerShiftSlow(IDRIS2RC2_Value *x, IDRIS2RC2_Value *y, int left) {
   IDRIS2RC2_IntegerView xb, yb;
   mpz_srcptr xv = idris2rc2_integerView(x, &xb);
-  mp_bitcnt_t count = (mp_bitcnt_t)mpz_get_ui(idris2rc2_integerView(y, &yb));
+  mpz_srcptr yv = idris2rc2_integerView(y, &yb);
+  if (mpz_sgn(yv) < 0) left = !left;
+  // `mpz_get_ui` alone would keep the low 64 bits of a larger count. The
+  // largest one shifts everything out, or is more than GMP can shift left by.
+  mp_bitcnt_t count = mpz_cmpabs_ui(yv, ULONG_MAX) < 0 ? mpz_get_ui(yv) : ULONG_MAX;
   IDRIS2RC2_Integer *dst = idris2rc2_isUnique(x) ? (IDRIS2RC2_Integer *)x : idris2rc2_mkInteger();
   if (left)
     mpz_mul_2exp(dst->v, xv, count);

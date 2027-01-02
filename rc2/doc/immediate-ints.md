@@ -117,8 +117,8 @@ value out of range. Every operation normalizes its result
 - Both operands immediate: `int64_t` arithmetic. Add and subtract
   cannot overflow 64 bits from 63-bit operands; multiply checks with
   `__builtin_mul_overflow`. `and`/`or`/`xor` of in-range values stay in
-  range. `mod`, `div` (Euclidean) and the shifts follow GMP's
-  semantics (`mpz_mod`, `mpz_fdiv_q_2exp`).
+  range. `mod` and `div` (Euclidean) follow GMP's semantics
+  (`mpz_mod`); for the shifts see `shifts.md`.
 - Otherwise: the GMP slow path in `numeric.c`. An immediate operand is
   read as a read-only mpz through `idris2rc2_integerView`, which points
   `mpz_roinit_n` at one stack limb, so it never allocates. A unique

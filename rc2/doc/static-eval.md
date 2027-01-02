@@ -90,7 +90,7 @@ Compare the named dump with `--directive nocafeval`.
 | Nodes of a CAF's value | 4,096 | It replaces the one body. |
 | Length of a string | 4,096 | One `++` doubles a string without a step of fuel. |
 | Size of an `Integer` | 2^256 | One `*` doubles its size without a step. |
-| Shift of an `Integer` | 256 bits | `shiftL 1 100000000` alone would exhaust the memory, so it is checked before the operation. |
+| Count of a shift | 256 either way | `shiftL 1 100000000` alone would exhaust the memory, so it is checked before the operation (`constFoldOp`, shifts.md). |
 
 A value shared in the interpreter (`(x, x)` applied 30 times) is small there, but
 the node count is taken on the tree it would become, so it gives up too.

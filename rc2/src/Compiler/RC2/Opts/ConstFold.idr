@@ -82,13 +82,22 @@ charCast (Cast CharType to) [Ch ch] =
             _ => Nothing
 charCast _ _ = Nothing
 
+||| A shift to leave for the runtime (rc2/doc/shifts.md): by so many bits that
+||| the host's answer could exhaust the memory or never come, or one of a fixed
+||| width to the right by a negative count, whose answer the host doesn't
+||| truncate to the type.
+unsafeShift : {0 arity : Nat} -> PrimFn arity -> Vect arity Constant -> Bool
+unsafeShift (ShiftL _) [_, k] = maybe True (\v => abs v > 256) (intValue k)
+unsafeShift (ShiftR ty) [_, k] = maybe True (\v => abs v > 256 || (v < 0 && ty /= IntegerType)) (intValue k)
+unsafeShift _ _ = False
+
 ||| Thin wrapper around `Core.Primitives.getOp`: apply `fn` to already-
 ||| resolved constant operands, subject to the safety exclusions above, but
 ||| for a cast to or from `Char` (`charCast`).
 export
 constFoldOp : {0 arity : Nat} -> PrimFn arity -> Vect arity Constant -> Maybe Constant
 constFoldOp fn cs = charCast fn cs <|>
-    if not (foldableOp fn) || not (compares fn || all safeConst cs)
+    if not (foldableOp fn) || unsafeShift fn cs || not (compares fn || all safeConst cs)
        then Nothing
        else case getOp {vars = []} fn (map (NPrimVal EmptyFC) cs) of
                  Just (NPrimVal _ c) => Just c
