@@ -4,8 +4,8 @@ module Test169Strings.SubstrRange
 -- Licensed under the BSD 3-Clause License.
 
 -- strSubstr with a start or a length outside the String gives what the type
--- checker computes, which is what Chez gives: a negative one is 0. rc2 gave ""
--- for every negative start. Chez prints the saved output too.
+-- checker computes, which is what Chez gives: a negative one is 0. Chez prints
+-- the saved output too.
 
 import Data.String
 import Decidable.Equality
@@ -16,7 +16,7 @@ proofs : ( strSubstr (-1) 3 "hello" = "hel", strSubstr (-1) 9 "aあé" = "aあé
 proofs = (Refl, Refl, Refl, Refl)
 
 -- For a start that turns out to be -1 the type checker knows the answer, so it
--- accepts that the last clause can't happen. The program used to get there.
+-- accepts that the last clause can't happen. Nor may the program get there.
 answer : (start : Int) -> start = -1 -> Dec (strSubstr start 3 "hello" = "hel") -> String
 answer _ _ (Yes _) = "hel, as the type checker says"
 answer _ prf (No contra) = void (contra (rewrite prf in Refl))
