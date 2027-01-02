@@ -177,15 +177,7 @@ isCseName (MN "csegen" _) = True
 isCseName _ = False
 
 ||| The definitions made by CSE that may act each time they are evaluated, so
-||| sharing their value would lose effects. The world in an `MkIORes` is erased
-||| before CSE runs, which makes the rest of an action look closed.
-|||
-||| A closed term needs two things to act, and both are in the code it reaches:
-||| something that acts (`%extern`, a foreign function that gives an `IORes`) and
-||| a world. The world is one erased in the term, one erased in another such
-||| definition that it refers to, or one that a function makes (`%MkWorld`). An
-||| import is out of sight in a build by modules: it may act, and only
-||| `unsafePerformIO` is known to make a world. See `rc2/doc/caf-memoization.md`,
+||| sharing their value would lose effects. See `rc2/doc/caf-memoization.md`,
 ||| "What CSE shares".
 export
 actingShares : List (Name, NamedDef) -> SortedSet Name

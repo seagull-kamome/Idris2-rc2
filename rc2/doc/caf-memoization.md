@@ -156,8 +156,10 @@ the functions that make a world only `unsafePerformIO` is known, by name.
 One behind another imported function goes unseen.
 
 A definition left out is evaluated at every reference, which is what the
-source says: each place had the term written out. `rc2-norepl` has 1,032
-definitions of CSE, and its C does not change with or without this rule.
+source says: each place had the term written out. That includes a pure part
+that stands nowhere else. One that also stands elsewhere is a definition of
+CSE of its own, and still shared. `rc2-norepl` has 1,032 definitions of CSE,
+and its C does not change with or without this rule.
 
 ### Effects reached through ordinary calls
 
