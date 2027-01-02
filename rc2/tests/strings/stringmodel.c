@@ -184,10 +184,13 @@ static void step(void) {
     CHECK(lengthOf(value[i]) == modelChars(m), "slot %d", i);
     break;
   case 8: {
-    size_t const n = modelChars(m), from = below(n + 2), len = rand() % 3 ? below(n + 2) : (size_t)INT64_MAX >> 2;
-    size_t const at = modelOffset(m, from), end = len > n ? m.n : modelOffset(m, from + len);
+    // Now and then negative, which counts as 0.
+    size_t const n = modelChars(m);
+    int64_t const from = (int64_t)below(n + 4) - 2, len = rand() % 3 ? (int64_t)below(n + 4) - 2 : INT64_MAX >> 2;
+    size_t const first = from < 0 ? 0 : (size_t)from, count = len < 0 ? 0 : (size_t)len;
+    size_t const at = modelOffset(m, first), end = count > n ? m.n : modelOffset(m, first + count);
     Model const part = modelOf(m.b + at, end - at);
-    put(j, idris2rc2_strSubstr(integer(from), integer(len), idris2rc2_dup(value[i])), part);
+    put(j, idris2rc2_strSubstr(idris2rc2_mkInt64(from), idris2rc2_mkInt64(len), idris2rc2_dup(value[i])), part);
     break;
   }
   case 9:

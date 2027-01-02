@@ -24,6 +24,13 @@ Counting the bytes that are not continuation bytes is simpler and faster, but
 gives another answer for malformed text: a stray continuation
 byte is a character of its own (`decodeBounded`, as on Chez).
 
+## Positions outside the String
+
+`strSubstr` takes a negative start and a negative length as 0, and ends where
+the String does. That is Chez's `string-substr`, and so the type checker's
+answer, which a program may hold as a proof
+(`strSubstr (-1) 3 "hello" = "hel"` by `Refl`).
+
 ## The mark: ASCII or not
 
 In an all-ASCII String the position is the byte offset. `header.reserved` says

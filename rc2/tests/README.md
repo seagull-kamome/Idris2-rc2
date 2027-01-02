@@ -93,6 +93,7 @@ program's generated C.
 | `Test169Strings/StringNul` | a `String` holding a NUL byte survives the C emission and the FFI | saved valgrind |
 | `Test169Strings/Utf8Invalid` | each invalid UTF-8 sequence decodes to one U+FFFD | saved valgrind |
 | `Test169Strings/StrBufLen` | a payload of `UINT32_MAX` bytes asks for a buffer of 2^32 bytes, NUL included (checked in C, no such String built) | saved valgrind |
+| `Test169Strings/SubstrRange` | `strSubstr` with a negative or too large start or length gives the type checker's answer, stated as proofs | saved valgrind |
 | `Test215StringPositions` | long Strings read by position and from the front: contrib's parser, two readers of one String, `strUncons`, `substr`, the rest of a String iterator, `++` after a tail (`doc/string-positions.md`), with the output Chez prints; the `char *` C gets of short, long, sliced and appended Strings | saved valgrind C |
 | `Test122LiftOrigin` | lambda lifting records where each lifted definition came from: parent, lambda or `Lazy`/`Inf` delay (`doc/lambda-lifting.md`) | refc valgrind check.sh |
 

@@ -315,15 +315,12 @@ IDRIS2RC2_Value *idris2rc2_strAppend(IDRIS2RC2_Value *a, IDRIS2RC2_Value *b) {
 IDRIS2RC2_Value *idris2rc2_strSubstr(IDRIS2RC2_Value *start, IDRIS2RC2_Value *len, IDRIS2RC2_Value *s) {
   IDRIS2RC2_String *in = (IDRIS2RC2_String *)s;
   size_t byteLen = in->len;
+  // A negative start is 0, and so is a negative length: the type checker's
+  // answer, which is Chez's (string-substr in support.ss).
   int64_t startIdx = idris2rc2_extractInt(start);
   int64_t lenIdx = idris2rc2_extractInt(len);
-  if (startIdx < 0 || lenIdx < 0) {
-    IDRIS2RC2_Value *result = (IDRIS2RC2_Value *)idris2rc2_mkEmptyString(1);
-    idris2rc2_drop(start);
-    idris2rc2_drop(len);
-    idris2rc2_dropString(s);
-    return result;
-  }
+  if (startIdx < 0) startIdx = 0;
+  if (lenIdx < 0) lenIdx = 0;
   size_t startByte = offsetOfChar(in, (size_t)startIdx);
   // Onward from startByte, not a second lookup of startIdx + lenIdx, which
   // could overflow.
