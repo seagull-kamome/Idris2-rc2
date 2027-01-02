@@ -63,6 +63,7 @@ source "$REPO_ROOT/env.sh"
 TESTS=(
     "TestTaskEnv||Control.Task: Env.slot (one value per scheduler, released at close) and Env.addSource (taken out when given up)"
     "TestTaskClose||Control.Task.Scheduler: a closed scheduler is freed, with what the operations it forgot hold; a handle can still be cancelled"
+    "TestTaskCreateFail||Control.Task.Scheduler: a scheduler whose descriptors cannot all be watched is not made, and leaves no descriptor and no memory behind"
     "TestTaskIdle||Control.Task.Scheduler.turn: once every task has ended and turn says nothing is left, pollFd is not readable (no busy loop in a program that waits for it)"
     "TestTaskPointThen||Control.Task: a chain of liftIO runs on one worker in parallel mode (same results and order everywhere, a long chain, a mixed one, a loop that is given up)"
     "TestTaskHandoff||Control.Task: handoff gives back a value whose task is cancelled; finally and spawnOwning run their action once"
@@ -84,6 +85,8 @@ TESTS=(
 NEEDS_URING=" TestTaskUring "
 # Tests built with IDRIS2_CFLAGS=-D_GNU_SOURCE (declarations glibc hides otherwise).
 NEEDS_GNU_SOURCE=" TestTask TestTaskUring TestPosixAsyncFile TestAsyncConsole TestPosixAsyncProcess "
+# Tests with their own epoll_ctl.h, which is compiled into the generated C.
+OWN_EPOLL_CTL=" TestTaskCreateFail "
 # Tests whose generated C must not mention liburing at all.
 NO_LIBURING_C=" TestTaskNoUring "
 # Tests that valgrind cannot run: it has no `pidfd_send_signal`.
@@ -149,7 +152,9 @@ for entry in "${TESTS[@]}"; do
     rm -f "$TESTS_DIR/$t/build/exec/${t}_verify"
     gnu_flags=""
     [[ "$NEEDS_GNU_SOURCE" == *" $t "* ]] && gnu_flags="-D_GNU_SOURCE"
-    ( cd "$TESTS_DIR/$t" && ulimit -v 12000000 && IDRIS2_CFLAGS="${IDRIS2_CFLAGS:-} $gnu_flags" timeout 600 \
+    include_flags=""
+    [[ "$OWN_EPOLL_CTL" == *" $t "* ]] && include_flags="-I$TESTS_DIR/$t -include epoll_ctl.h"
+    ( cd "$TESTS_DIR/$t" && ulimit -v 12000000 && IDRIS2_CFLAGS="${IDRIS2_CFLAGS:-} $gnu_flags $include_flags" timeout 600 \
         "$IDRIS2RC2" --cg rc2 "${pflags[@]}" -o "${t}_verify" "$t.idr" )
 
     if [[ "$NO_LIBURING_C" == *" $t "* ]] && grep -q liburing "$TESTS_DIR/$t/build/exec/${t}_verify.c"; then

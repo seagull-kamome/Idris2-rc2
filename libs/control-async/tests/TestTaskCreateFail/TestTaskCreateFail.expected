@@ -1,0 +1,6 @@
+newSchedulerWith 0, addition 1 fails: ENOSPC ENOSPC ENOSPC ENOSPC ENOSPC ENOSPC ENOSPC ENOSPC ENOSPC ENOSPC; left open: 0
+newSchedulerWith 0, addition 2 fails: ENOSPC ENOSPC ENOSPC ENOSPC ENOSPC ENOSPC ENOSPC ENOSPC ENOSPC ENOSPC; left open: 0
+newSchedulerWith 0, addition 3 fails: ENOSPC ENOSPC ENOSPC ENOSPC ENOSPC ENOSPC ENOSPC ENOSPC ENOSPC ENOSPC; left open: 0
+newSchedulerWith 2, addition 3 fails: ENOSPC ENOSPC ENOSPC ENOSPC ENOSPC ENOSPC ENOSPC ENOSPC ENOSPC ENOSPC; left open: 0
+runTask, addition 1 fails: Nothing Nothing Nothing Nothing Nothing Nothing Nothing Nothing Nothing Nothing; left open: 0
+newSchedulerWith 0, addition 4 fails: created created created created created created created created created created; left open: 0

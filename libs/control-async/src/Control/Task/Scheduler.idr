@@ -405,6 +405,11 @@ fireTimers s = do
 -------------------------------------------------------------------------------
 -- The public interface
 
+||| Release the descriptors of the scheduler. Operations still pending are
+||| forgotten, except that `cancelTask` can still give up the task of a handle.
+export
+closeScheduler : Scheduler -> IO ()
+
 ||| A scheduler with up to `workers` threads for `blocking`, started when the
 ||| first job comes.
 export
@@ -424,11 +429,11 @@ newSchedulerWith workers = do
   s <- [| MkScheduler (newIORef Queue.empty) (newIORef 0) (newIORef 0) (newIORef empty) (pure master)
                       (newIORef empty) (pure root) (pure watcher) (pure lock) (newIORef []) (pure inboxFd) (pure timerFd) (newIORef Nothing) (pure pool) (newIORef False) (newIORef Nothing) (newIORef empty) (newIORef []) (newIORef False) |]
   Right () <- addSourceRaw s (watcherSource watcher)
-    | Left e => pure (Left e)
+    | Left e => closeScheduler s *> pure (Left e)
   Right () <- addSourceRaw s (MkSource inboxFd (drainInbox s))
-    | Left e => pure (Left e)
+    | Left e => closeScheduler s *> pure (Left e)
   Right () <- addSourceRaw s (MkSource timerFd (ignore (timerfd_read timerFd) *> writeIORef s.armed Nothing))
-    | Left e => pure (Left e)
+    | Left e => closeScheduler s *> pure (Left e)
   pure (Right s)
   where
     drainInbox : Scheduler -> IO ()
@@ -455,10 +460,6 @@ dropReady s = do
     traverse_ (.drop) (Queue.toList left)
     dropReady s
 
-||| Release the descriptors of the scheduler. Operations still pending are
-||| forgotten, except that `cancelTask` can still give up the task of a handle.
-export
-closeScheduler : Scheduler -> IO ()
 closeScheduler s = do
   writeIORef s.closed True
   dropReady s
