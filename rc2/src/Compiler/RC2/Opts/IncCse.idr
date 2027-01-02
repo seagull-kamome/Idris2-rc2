@@ -7,6 +7,7 @@
 module Compiler.RC2.Opts.IncCse
 
 import Compiler.Opts.CSE
+import Compiler.RC2.Opts.Acting
 
 import Core.CompileExpr
 import Core.Context
@@ -14,10 +15,6 @@ import Core.Context
 import Data.Vect
 
 %default covering
-
-isCseName : Name -> Bool
-isCseName (MN "csegen" _) = True
-isCseName _ = False
 
 qualify : Namespace -> Name -> Name
 qualify ns n = if isCseName n then NS ns n else n

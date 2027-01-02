@@ -164,3 +164,71 @@ quietNamed defs = quietOf (map (\(n, d) => (n, does d)) defs)
 export
 mayActNamed : (quiet : SortedSet Name) -> NamedCExp -> Bool
 mayActNamed quiet e = maybe True (any (\n => not (contains n quiet))) (callsNamed [] e)
+
+-------------------------------------------------------------------------------
+-- What upstream's CSE shares
+
+||| Whether upstream's CSE made the definition `n`: a closed term that stands
+||| in two places becomes a definition without arguments.
+export
+isCseName : Name -> Bool
+isCseName (NS _ n) = isCseName n
+isCseName (MN "csegen" _) = True
+isCseName _ = False
+
+||| The definitions made by CSE that may act each time they are evaluated, so
+||| sharing their value would lose effects. The world in an `MkIORes` is erased
+||| before CSE runs, which makes the rest of an action look closed.
+|||
+||| A closed term needs two things to act, and both are in the code it reaches:
+||| something that acts (`%extern`, a foreign function that gives an `IORes`) and
+||| a world. The world is one erased in the term, one erased in another such
+||| definition that it refers to, or one that a function makes (`%MkWorld`). An
+||| import is out of sight in a build by modules: it may act, and only
+||| `unsafePerformIO` is known to make a world. See `rc2/doc/caf-memoization.md`,
+||| "What CSE shares".
+export
+actingShares : List (Name, NamedDef) -> SortedSet Name
+actingShares defs =
+    let trees = mapMaybe tree defs
+        shares = filter (isCseName . fst) trees
+        callers = callersIn trees
+        given = union (reaching (callersIn shares) (having isErased shares))
+                      (reaching callers (having makesWorld trees))
+        actors = reaching callers (mapMaybe foreignAction defs ++ having isExtern trees ++ imports callers)
+    in intersection (fromList (map fst shares)) (intersection given actors)
+  where
+    tree : (Name, NamedDef) -> Maybe (Name, NamedCExp)
+    tree (n, MkNmFun _ e) = Just (n, e)
+    tree _ = Nothing
+
+    foreignAction : (Name, NamedDef) -> Maybe Name
+    foreignAction (n, MkNmForeign _ _ (CFIORes _)) = Just n
+    foreignAction _ = Nothing
+
+    isErased, isExtern, makesWorld : NamedCExp -> Bool
+    isErased (NmErased _) = True
+    isErased _ = False
+    isExtern (NmExtPrim {}) = True
+    isExtern _ = False
+    makesWorld (NmPrimVal _ WorldVal) = True
+    makesWorld (NmRef _ (NS _ (UN (Basic "unsafePerformIO")))) = True
+    makesWorld _ = False
+
+    having : (NamedCExp -> Bool) -> List (Name, NamedCExp) -> List Name
+    having p = map fst . filter (anywhere . snd)
+      where
+        anywhere : NamedCExp -> Bool
+        anywhere e = p e || any anywhere (subs e)
+
+    callersIn : List (Name, NamedCExp) -> SortedMap Name (List Name)
+    callersIn = foldl (\acc, (n, e) => called n acc e) SortedMap.empty
+      where
+        called : Name -> SortedMap Name (List Name) -> NamedCExp -> SortedMap Name (List Name)
+        called n acc (NmRef _ c) = insertWith (++) c [n] acc
+        called n acc e = foldl (called n) acc (subs e)
+
+    imports : SortedMap Name (List Name) -> List Name
+    imports callers =
+        let known : SortedSet Name := fromList (map fst defs)
+        in filter (\n => not (contains n known)) (keys callers)

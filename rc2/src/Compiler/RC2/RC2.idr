@@ -30,6 +30,7 @@
 ||| Licensed under the BSD 3-Clause License.
 module Compiler.RC2.RC2
 
+import Compiler.RC2.Opts.Acting
 import Compiler.RC2.Opts.ArityRaise
 import Compiler.RC2.Opts.ArityRaiseCExp
 import Compiler.RC2.Opts.ClosureCtx
@@ -231,9 +232,13 @@ insertMemoize cafs thunks beforeTrmc defs =
                 else nd
     wrap _ nd = nd
 
-||| Before DeadArgs removes parameters and specialization makes new functions.
+||| The values to share even if evaluating them has an effect: the definitions
+||| without arguments before DeadArgs removes parameters and specialization makes
+||| new functions, except what CSE made of the rest of an action.
 originalCafs : List (Name, FC, NamedDef) -> SortedSet Name
-originalCafs defs = SortedSet.fromList (MN "__mainExpression" 0 :: mapMaybe caf defs)
+originalCafs defs =
+    difference (SortedSet.fromList (MN "__mainExpression" 0 :: mapMaybe caf defs))
+               (actingShares (map (\(n, _, d) => (n, d)) defs))
   where
     caf : (Name, FC, NamedDef) -> Maybe Name
     caf (n, _, MkNmFun [] _) = Just n

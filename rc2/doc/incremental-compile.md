@@ -287,7 +287,8 @@ Only `DeadCode.pruneDeadDefs` and the top-level driver
    nodes and the module took over ten minutes, with about 220,000 lifted
    lambdas, mostly wrappers of the `Eq Name`/`Ord Name` methods. The
    shared terms become definitions named `csegen`, which every module
-   numbers from 0, so they are qualified by the module's namespace.
+   numbers from 0, so they are qualified by the module's namespace. Those
+   that may act are not memoized (`caf-memoization.md`, "What CSE shares").
    `moduleRoots` still reads the bodies before the CSE, as those are the
    ones other modules copy in.
 

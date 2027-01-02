@@ -227,6 +227,7 @@ the GMP expressions that need rc2's `Integer` calling convention.
 | `Test174OwnershipLeaks/ExtPrimLiteral` | a native operand of an external primitive is boxed and dropped without a leak per call | refc valgrind |
 | `Test174OwnershipLeaks/ReuseOpInlineOperand` | a boxed operand read inline and then consumed by a boxed op does not leak (`doc/rop-reuse.md`) | refc valgrind |
 | `Test86CafMemoization` | one shared top-level counter, separate per-call allocations and reads (`doc/caf-memoization.md`) | saved valgrind |
+| `Test239CseActions` | equal actions written as nested `case`, which upstream's CSE gives one definition, run every time; two top-level cells with equal definitions stay two; terms without an effect are still shared; the same with `--inc rc2` (`doc/caf-memoization.md`) | refc valgrind check.sh |
 | `Test225KnownForces` | a known literal needs no force and a shared delay runs once (`doc/lazy-memoization.md`) | saved valgrind check.sh |
 | `Test89CafDualABI` | a memoized CAF's body still gets DualABI, FFI inlining and Sink | refc valgrind check.sh |
 

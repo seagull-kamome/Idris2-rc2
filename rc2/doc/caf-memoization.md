@@ -112,7 +112,52 @@ detection and Phase 2 ownership annotation see the inserted nodes.
 Only `MkRCFun []` definitions can receive a memo. Skip delay thunks
 and bodies that `cafValueOf` already recognizes as constants. Share
 the remaining definitions if they were zero-argument before `DeadArgs`
-or if their evaluation passes the effect check.
+or if their evaluation passes the effect check. A definition that
+upstream's CSE made and that may act needs the effect check as well (next
+section).
+
+### What CSE shares
+
+Upstream's CSE (`Compiler.Opts.CSE`) gives a closed term that stands in two
+places a name, a definition `csegen` without arguments. A back end that
+evaluates such a definition once must be able to take the term for a
+constant, and not every closed term is one:
+
+```idris2
+hello : String -> PrimIO ()
+hello name w = case say name w of
+  MkIORes _ w1 => case say "b" w1 of
+    MkIORes _ w2 => say "c" w2
+```
+
+The world in an `MkIORes` is erased before CSE runs, so the tree from
+`say "b"` on has no variable left. If another function ends the same way,
+both call one `csegen`, and a memo would print `b` and `c` once for the
+program. Two top-level cells with equal definitions
+(`unsafePerformIO (newIORef 0)`) would become one cell for the same reason.
+A build by modules needs no second function: the terms that
+`Compiler.RC2.Opts.IncCse` shares include those of a single one.
+
+`Opts.Acting.actingShares` finds the definitions of CSE that may act, and
+`originalCafs` leaves them out. A closed term needs two things to act, and
+both must be in the code that it reaches, called or passed on:
+
+- something that acts: an `%extern` primitive or a foreign function that
+  gives an `IORes`. Code that reaches neither is shared as before, such as
+  the parsers and documents that a program builds from combinators. The
+  effect check cannot clear those, as it gives up at the application of an
+  unknown closure;
+- a world: one erased in the term, one erased in another definition of CSE
+  that it refers to, or `%MkWorld` in a function. Being erased is a hint and
+  no more, as `()` and a type argument look the same.
+
+A build by modules cannot look into an import, so an import may act, and of
+the functions that make a world only `unsafePerformIO` is known, by name.
+One behind another imported function goes unseen.
+
+A definition left out is evaluated at every reference, which is what the
+source says: each place had the term written out. `rc2-norepl` has 1,032
+definitions of CSE, and its C does not change with or without this rule.
 
 ### Effects reached through ordinary calls
 
@@ -329,3 +374,8 @@ The saved output checks all three behaviors in one program.
 | Two calls of `offset` separated by a write | 13 28 | The specialized read observes the new counter value. |
 
 RefC prints 0 0 0 for the counter. The test uses a saved reference.
+
+`Test239CseActions` covers the definitions of CSE: equal actions in several
+functions, two cells with equal definitions, terms without an effect that
+are still shared (`check.sh` counts the memos), and the same with
+`--inc rc2`.
