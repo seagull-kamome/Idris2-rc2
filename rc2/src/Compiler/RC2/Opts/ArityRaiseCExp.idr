@@ -14,7 +14,7 @@ import Compiler.RC2.Opts.Acting
 import Compiler.RC2.Util
 
 import Core.CompileExpr
-import Core.Core
+import Core.Context
 import Core.FC
 import Core.Name
 
@@ -29,11 +29,8 @@ import Data.Vect
 
 data Tail = TLam | TCrash | TCall Name Nat | TOther
 
-||| Every tail of a body, and whether a `let` value or a scrutinee on the path to
-||| it may have an effect (`acting`). A function whose prefix does has already
-||| taken the world, so the lambda it ends in is its *result*, not the world
-||| lambda split off (`rc2/doc/world-arity-raising.md`, "Soundness"; the same
-||| check as in `ArityRaise`).
+||| Check what runs on the way to each tail. A tail call passes control
+||| to another producer, but evaluates its arguments here.
 tails : (acting : NamedCExp -> Bool) -> NamedCExp -> List (Tail, Bool)
 tails _ (NmLam _ _ _) = [(TLam, False)]
 tails acting (NmLet _ _ v b) =
@@ -48,35 +45,28 @@ tails acting (NmConstCase _ sc alts def) =
     in map (\(t, acted) => (t, acted || here))
            (foldr (\(MkNConstAlt _ b), acc => tails acting b ++ acc) (maybe [] (tails acting) def) alts)
 tails _ (NmCrash _ _) = [(TCrash, False)]
-tails _ (NmApp _ (NmRef _ g) args) = [(TCall g (length args), False)]
+tails acting (NmApp _ (NmRef _ g) args) = [(TCall g (length args), any acting args)]
 tails _ _ = [(TOther, False)]
 
 ||| The functions to raise: every tail a lambda, a crash, or a
 ||| saturated tail call to another such function (a greatest fixpoint),
 ||| reaching at least one lambda. A CAF is left alone: its closure is
 ||| built once and shared.
-raisePlan : List (Name, NamedDef) -> SortedSet Name
-raisePlan defs =
-    let arity : SortedMap Name Nat := fromList (mapMaybe arityOf defs)
-        quiet = quietNamed defs
-        tbl : SortedMap Name (List Tail) := fromList (mapMaybe (tailsOf quiet arity) defs)
-    in raiseFixpoint calleeOf isLam tbl
+raisePlan : SortedMap Name Nat -> (NamedCExp -> Bool) -> List (Name, NamedDef) -> SortedSet Name
+raisePlan arity check defs =
+    raiseFixpoint calleeOf isLam (fromList (mapMaybe tailsOf defs))
   where
-    arityOf : (Name, NamedDef) -> Maybe (Name, Nat)
-    arityOf (n, MkNmFun args _) = Just (n, length args)
-    arityOf _ = Nothing
+    ok : Tail -> Bool
+    ok TLam = True
+    ok TCrash = True
+    ok (TCall g k) = lookup g arity == Just k
+    ok TOther = False
 
-    ok : SortedMap Name Nat -> Tail -> Bool
-    ok _ TLam = True
-    ok _ TCrash = True
-    ok arity (TCall g k) = lookup g arity == Just k
-    ok _ TOther = False
-
-    tailsOf : SortedSet Name -> SortedMap Name Nat -> (Name, NamedDef) -> Maybe (Name, List Tail)
-    tailsOf quiet arity (n, MkNmFun (_ :: _) b) =
-        let ts = tails (mayActNamed quiet) b
-        in if all (\(t, acted) => not acted && ok arity t) ts then Just (n, map fst ts) else Nothing
-    tailsOf _ _ _ = Nothing
+    tailsOf : (Name, NamedDef) -> Maybe (Name, List Tail)
+    tailsOf (n, MkNmFun (_ :: _) b) =
+        let ts = tails check b
+        in if all (\(t, blocked) => not blocked && ok t) ts then Just (n, map fst ts) else Nothing
+    tailsOf _ = Nothing
 
     isLam : Tail -> Bool
     isLam TLam = True
@@ -152,12 +142,22 @@ localsIn (NmConstCase _ sc alts def) =
     localsIn sc ++ concatMap (\(MkNConstAlt _ b) => localsIn b) alts ++ maybe [] localsIn def
 localsIn _ = []
 
+||| Sharing matters even for a pure call. Building another closure or
+||| delay does not run its body.
+work : NamedCExp -> Bool
+work (NmApp {}) = True
+work (NmForce {}) = True
+work (NmExtPrim {}) = True
+work (NmLam {}) = False
+work (NmDelay {}) = False
+work e = any work (subs e)
+
 ||| `e` with its one use of `x`, an application `x w rest`, replaced by
 ||| `mk w rest`; `Nothing` if that use is anything else, or if a binder
 ||| on the way to it rebinds a name in `bad` (`x` and the names the moved
 ||| expression reads), which would capture them.
-moveInto : Name -> List Name -> (NamedCExp -> List NamedCExp -> NamedCExp) -> NamedCExp -> Maybe NamedCExp
-moveInto x bad mk e = go e
+moveInto : Bool -> Name -> List Name -> (NamedCExp -> List NamedCExp -> NamedCExp) -> NamedCExp -> Maybe NamedCExp
+moveInto cross x bad mk e = go e
   where
     has : NamedCExp -> Bool
     has t = uses x t > 0
@@ -173,7 +173,7 @@ moveInto x bad mk e = go e
         if y == x && not (has w) && not (any has rest)
            then Just (mk w rest)
            else NmApp fc h <$> goList (w :: rest)
-    go (NmLam fc y b) = if binds y then Nothing else NmLam fc y <$> go b
+    go (NmLam fc y b) = if not cross || binds y then Nothing else NmLam fc y <$> go b
     go (NmLet fc y v b) =
         if has v then (\v' => NmLet fc y v' b) <$> go v
         else if binds y then Nothing else NmLet fc y v <$> go b
@@ -182,7 +182,7 @@ moveInto x bad mk e = go e
     go (NmCon fc n ci t args) = NmCon fc n ci t <$> goList args
     go (NmExtPrim fc p args) = NmExtPrim fc p <$> goList args
     go (NmForce fc lr t) = NmForce fc lr <$> go t
-    go (NmDelay fc lr t) = NmDelay fc lr <$> go t
+    go (NmDelay fc lr t) = if cross then NmDelay fc lr <$> go t else Nothing
     go (NmConCase fc sc alts def) =
         if has sc then (\sc' => NmConCase fc sc' alts def) <$> go sc
         else case break (\(MkNConAlt _ _ _ _ b) => has b) alts of
@@ -204,8 +204,8 @@ moveInto x bad mk e = go e
 
 ||| Every `(f xs) w` with `f` raised and `xs` saturating it calls the
 ||| raised version instead.
-rewriteSites : SortedSet Name -> SortedMap Name Nat -> NamedCExp -> NamedCExp
-rewriteSites r arity = go
+rewriteSites : SortedSet Name -> SortedSet Name -> SortedMap Name Nat -> NamedCExp -> NamedCExp
+rewriteSites cheap r arity = go
   where
     mutual
       go : NamedCExp -> NamedCExp
@@ -220,8 +220,8 @@ rewriteSites r arity = go
       go (NmLam fc x b) = NmLam fc x (go b)
       -- `let x = f xs in ... x w ...`, `x`'s only use: the closure is
       -- applied at once there too, so that use calls the raised version
-      -- (a recursive call bound before the world's lambda, say). Building
-      -- the closure computes nothing, so it can move to its use.
+      -- unless that would repeat work. A single use under a lambda or
+      -- delay can run many times, including the arguments of `f`.
       go (NmLet fc x v b) =
           let v' = go v
               b' = go b
@@ -230,7 +230,7 @@ rewriteSites r arity = go
                   NmApp ifc (NmRef rfc f) xs =>
                       if contains f r && lookup f arity == Just (length xs) && uses x b' == 1
                          then fromMaybe kept $
-                                moveInto x (x :: concatMap localsIn xs)
+                                moveInto (contains f cheap && not (any work xs)) x (x :: concatMap localsIn xs)
                                   (\w', rest => let call = NmApp ifc (NmRef rfc (raisedName f)) (xs ++ [w'])
                                                 in if null rest then call else NmApp ifc call rest)
                                   b'
@@ -248,31 +248,73 @@ rewriteSites r arity = go
           NmConstCase fc (go sc) (map (\(MkNConstAlt c b) => MkNConstAlt c (go b)) alts) (map go def)
       go e = e
 
-||| Raises every planned function; the original becomes a lambda
-||| handing its world to the raised version, for a caller that keeps
-||| the closure.
+data Shared : Type where
+
+||| A stored closure and the direct call can share the body of a tail
+||| lambda. Keep it in place if binding its argument first can expose a
+||| direct call to another producer (in particular a recursive call).
+share : {auto h : Ref Shared (List (Name, FC, NamedDef))} -> {auto i : Ref FreshId Int} ->
+        SortedSet Name -> Name -> List Name -> NamedCExp -> Core NamedCExp
+share r n env (NmLam fc x b) = do
+    i <- freshId
+    let f = MN ("rc2_shared_" ++ cName n) i
+        caps = Prelude.toList (SortedSet.fromList (filter (\y => y /= x && mentions y b) env))
+    update Shared ((f, fc, MkNmFun (caps ++ [x]) b) ::)
+    -- Keep both calls saturated. The inliner counts only direct calls,
+    -- so a partial application would let it copy the body into the worker.
+    pure (NmLam fc x (NmApp fc (NmRef fc f) (map (NmLocal fc) (caps ++ [x]))))
+share r n env e@(NmLet fc x v b) =
+    case v of
+        NmApp _ (NmRef _ f) _ => if contains f r && uses x b == 1 then pure e else next
+        _ => next
+  where
+    next : Core NamedCExp
+    next = NmLet fc x v <$> share r n (x :: env) b
+share r n env (NmConCase fc sc alts def) =
+    NmConCase fc sc <$> traverse (\(MkNConAlt c ci t as b) => MkNConAlt c ci t as <$> share r n (as ++ env) b) alts
+                    <*> traverseOpt (share r n env) def
+share r n env (NmConstCase fc sc alts def) =
+    NmConstCase fc sc <$> traverse (\(MkNConstAlt c b) => MkNConstAlt c <$> share r n env b) alts
+                      <*> traverseOpt (share r n env) def
+share _ _ _ e = pure e
+
+||| A producer with work to share keeps its prefix for callers storing
+||| the closure. A cheap one only needs a wrapper of the raised version.
 export
 applyArityRaiseCExp : Maybe NamedCExp -> List (Name, FC, NamedDef) -> Core (Maybe NamedCExp, List (Name, FC, NamedDef))
 applyArityRaiseCExp main defs = do
     let named = map (\(n, _, d) => (n, d)) defs
-        r = raisePlan named
         arity : SortedMap Name Nat :=
             fromList (mapMaybe (\(n, d) => case d of
                                                MkNmFun args _ => Just (n, length args)
                                                _ => Nothing) named)
-        site = rewriteSites r arity
-    pure ( map site main
-         , foldr (\(n, fc, d), acc => raise r site n fc d ++ acc) [] defs )
+        quiet = quietNamed named
+        r = raisePlan arity (mayActNamed quiet) named
+        cheap = raisePlan arity work named
+        site = rewriteSites cheap r arity
+    _ <- newRef Shared []
+    _ <- newRef FreshId 0
+    raised <- traverse (raise cheap r site) defs
+    shared <- get Shared
+    pure (map site main, foldr (++) shared raised)
   where
     w : Name
     w = MN "rc2world" 0
 
-    raise : SortedSet Name -> (NamedCExp -> NamedCExp) -> Name -> FC -> NamedDef -> List (Name, FC, NamedDef)
-    raise r site n fc (MkNmFun args b) =
-        let b' = site b in
-        if contains n r
-           then [ (n, fc, MkNmFun args (NmLam fc w (NmApp fc (NmRef fc (raisedName n)) (map (NmLocal fc) args ++ [NmLocal fc w]))))
-                , (raisedName n, fc, MkNmFun (args ++ [w]) (raiseTails r fc w b')) ]
-           else [(n, fc, MkNmFun args b')]
-    raise _ site n fc (MkNmError b) = [(n, fc, MkNmError (site b))]
-    raise _ _ n fc d = [(n, fc, d)]
+    raise : {auto h : Ref Shared (List (Name, FC, NamedDef))} -> {auto i : Ref FreshId Int} ->
+            SortedSet Name -> SortedSet Name -> (NamedCExp -> NamedCExp) ->
+            (Name, FC, NamedDef) -> Core (List (Name, FC, NamedDef))
+    raise cheap r site (n, fc, MkNmFun args b) =
+        if not (contains n r) then pure [(n, fc, MkNmFun args (site b))]
+        else do
+            let thin = contains n cheap
+                target = raisedName n
+                wrapper = NmLam fc w (NmApp fc (NmRef fc target) (map (NmLocal fc) args ++ [NmLocal fc w]))
+            body <- if thin then pure b else share r n args (site b)
+            -- Binding `w` first lets a single-use recursive call in the
+            -- raised body become a direct call without crossing a lambda.
+            let raised = site (raiseTails r fc w body)
+            pure [ (n, fc, MkNmFun args (if thin then wrapper else body))
+                 , (target, fc, MkNmFun (args ++ [w]) raised) ]
+    raise _ _ site (n, fc, MkNmError b) = pure [(n, fc, MkNmError (site b))]
+    raise _ _ _ d = pure [d]

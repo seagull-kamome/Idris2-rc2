@@ -80,10 +80,10 @@ the saturated call. A caller's `f(...) @ (w)` becomes the
 
 ## Soundness: the prefix of a raised function must not act on the world
 
-Raising `f` makes `f` a wrapper that returns a closure of `f#`, so everything
-in `f`'s body before its closure tail (the *prefix*) now runs when the closure
-is applied and not when `f` is called. That is invisible when the prefix only
-matches on arguments and builds values. It is wrong when the prefix performs
+Replacing `f` with a wrapper that returns a closure of `f#` moves the
+part of `f` before its closure tail (the *prefix*) from construction to
+application. That is invisible when the prefix only matches on arguments
+and builds values. It is wrong when the prefix performs
 effects, which happens for `f : ... -> IO (IO a)` once the world has been
 folded into `f`'s own parameters (a lambda `\env, done => do done 1; pure
 cancel` is lifted to `(env, done, w)`; the case tree shows it as
@@ -97,8 +97,9 @@ it can also be a field of one, as in `settle p (Good v w) = ... w ...`, or
 an erased value after inlining.
 
 Both passes check the `let` values on the way to a closure. Before lifting,
-the check also covers case scrutinees. `Opts/Acting.idr` follows calls back
-from functions that can have effects. These include external primitives,
+the check also covers case scrutinees and arguments of tail calls.
+`Opts/Acting.idr` follows calls back from functions that can have effects.
+These include external primitives,
 foreign functions returning `IORes`, applications of unknown closures and
 calls to definitions missing from the current module. The bodies of delayed
 expressions and lambdas do not run when their closures are built.
@@ -126,6 +127,28 @@ and `TestProgram` of termui, `TestWebAPIPure`, `Test92ArityRaise`,
 3/8 and 3/8, 3/5 and 3/5, 11/16 and 6/15. The functions lost are the `Async`
 starters of `Control.Task` and the callbacks of the termui program, which do
 act on their world.
+
+## Sharing a pure computation
+
+Even a pure prefix can take time. In `Test239SharedPrefix` the loop in
+`mk` should run once for each call to `outer`, however often its result
+is applied.
+
+```idris
+mk n k = let t = go n 0 in \y => t + y + k
+outer n = let h = mk n 1 in \y => h (y + 1)
+```
+
+Replacing `mk` with a wrapper would repeat `go` at every application.
+Moving `mk n 1` to the one use of `h` would do the same, since that use
+is inside another lambda.
+
+Both passes use the same tail-call analysis twice. The effect check
+decides which functions can have a raised version. The second check
+decides which can become wrappers. It rules out a call, force or
+external primitive before the closure, including work reached through a
+tail call. Building a lambda or delay does not run its body. This is a
+cost heuristic. It does not estimate the cost of arithmetic or allocation.
 
 ## Measurements (idris2-lsp, 2026-09-26)
 
@@ -171,10 +194,11 @@ parameter `w`:
 - a tail call `call h ys` to `h` in `R` becomes `call h# (ys ++ [w])`;
 - a crash stays.
 
-`f` itself becomes the bare wrapper `partial f# missing= 1 args`, so a
-caller that keeps the closure (stores it, passes it on) still gets one,
-and it still ends up running the same code. A bare wrapper `f` of `g`
-needs no `f#`: its sites call `g` directly.
+A caller that stores the closure still calls `f`. For a cheap prefix,
+`f` becomes the bare wrapper `partial f# missing= 1 args`. Otherwise
+`f` keeps its prefix and builds a closure over the result. The body of
+that closure is already a separate function after lifting. A bare
+wrapper `f` of `g` needs no `f#`. Its sites call `g` directly.
 
 A call site `let c = call f xs` in `R` whose `c` is used exactly once,
 by an `apply c [w]` evaluated right after it (the `let`'s body, or the
@@ -211,11 +235,10 @@ raising functions and the third a fold:
    in `toRCDefs` after the early inline and the lazy fold, before TRMC,
    `ClosureCtx`, CAF memoization and RC annotation. It catches what the
    first run could not see (an `%inline` function's `bind` is only
-   spliced in at the early inline, say), and a function raised by the
-   first run is a bare wrapper of its raised version by then, so the new
-   sites call that directly. No `dup`/`drop` exists yet at this point, so
-   the rewrite is purely structural and `annotate` decides ownership for
-   the new calls as for any other.
+   spliced in at the early inline, say). Where the first run left a bare
+   wrapper the new sites call its target directly. There are no `dup`
+   or `drop` nodes yet, so `annotate` decides ownership for the new
+   calls as for any other.
 3. **Post-RC fold** (`Compiler.RC2.Opts.ArityRaise.applyFoldApplied`), on the
    annotated, loop-converted `RCExp`, right after `LateInline` and before
    the optional post-RC `PushCon`, `Sink` and DualABI. See "Post-RC fold"
@@ -248,27 +271,34 @@ the set:
 
 - `rc2_raised_f` takes the arguments of `f` and a world `w` last. A tail
   lambda `\x => b` becomes `let x = w in b`, a tail call to `g` in the set
-  becomes a call to `rc2_raised_g` with `w` appended, a crash stays;
-- `f` itself becomes `\w => rc2_raised_f args w`, for a caller that keeps
-  the closure.
+  becomes a call to `rc2_raised_g` with `w` appended, a crash stays.
+- For a cheap prefix, `f` becomes `\w => rc2_raised_f args w`.
+  Otherwise `share` gives each tail lambda a function taking its captures
+  and then its argument. Both the returned lambda and `rc2_raised_f`
+  call it directly. The inliner counts these two calls and can see
+  that the body is shared.
+  A `let` binding another producer used once can benefit from different
+  rewrites in the two versions. Leave its body in place so the raised
+  version can turn a recursive application into a direct call after
+  binding `w`.
 
 Call sites everywhere (including `main`) are rewritten: an application
 `(f xs) w rest` with `f` in the set and `xs` saturating it becomes
 `rc2_raised_f (xs ++ [w])`, applied to `rest` if any. A `let x = f xs`
 whose `x` is used exactly once, as `x w rest` somewhere inside the body,
-is rewritten the same way at that use (building the closure computes
-nothing, so it may move there); a binder on the way that would capture
-a name the moved call reads makes it give up.
+can be rewritten at that use. Crossing a lambda or delay requires a cheap
+prefix and arguments free of work. A binder that would capture a name
+read by the moved call always prevents the move.
 
 **`RCExp` run** (`ArityRaise.applyArityRaise`). It makes the same
 transformation as described in "The transformation" above, on the shapes
 `partial`/`call`/`apply`: `raisePlan` finds the functions whose tails are
 closures missing exactly one argument, crashes and calls to others in
-the set (a function that is a bare wrapper of another, `partial g
-missing= 1 [its parameters]`, needs no raised version of its own: its
-sites call `g`); each planned `f` gets a fresh `rc2_raised_f` definition
-(`raiseTails`), is replaced by a bare `partial` wrapper of it, and every
-body's `let c = call f xs; apply c [w]` is rewritten by `rewriteSites`.
+the set. Callers of a bare wrapper `partial g missing= 1 [its parameters]`
+can call `g` directly. For the others `raiseTails` builds a fresh
+`rc2_raised_f`. Only functions with cheap prefixes become bare wrappers.
+`rewriteSites` replaces adjacent construction and application with a
+direct call in every body.
 
 **Fold** (`ArityRaise.applyFoldApplied`) is described under "Post-RC
 fold".

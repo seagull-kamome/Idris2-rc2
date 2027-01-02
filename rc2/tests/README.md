@@ -190,6 +190,7 @@ the GMP expressions that need rc2's `Integer` calling convention.
 | `Test68ClosureFastPathStackSafety` | a tail-position apply stays undispatched (bounded C stack); leaks by design, through a self-referential `IORef` | refc |
 | `Test66ClosureFastPath` | the fast path for a shared closure receiving its last argument | saved valgrind |
 | `Test92ArityRaise` | world arity raising (`doc/world-arity-raising.md`) | refc valgrind check.sh |
+| `Test239SharedPrefix` | reusing a closure shares the loop before its lambda, even when a second lambda captures it (`doc/world-arity-raising.md`) | refc valgrind check.sh |
 | `Test129NullParams` | workers and loops omit world and erased parameters (`doc/null-params.md`) | saved check.sh |
 | `Test171ArityRaiseCases/ArityRaiseWorldParam` | a function that already takes the world and returns an IO action is not raised | refc |
 | `Test171ArityRaiseCases/ArityRaiseCancelWorld` | an `Async`-style starter hands its cancel action back without running it | refc |

@@ -155,8 +155,9 @@ rewriteSites ts e = here (mapChildren (rewriteSites ts) e)
     here e = e
 
 ||| The raise itself: each planned function `f` (not a bare wrapper) gets
-||| `f#` (`rc2_raised_<f>`) with one more parameter, and becomes a bare
-||| wrapper of it; every body's call sites are rewritten.
+||| `f#` (`rc2_raised_<f>`) with one more parameter. Only a cheap prefix
+||| may move to a bare wrapper's target. Lambda lifting has already
+||| separated the closure body, so keeping `f` duplicates just the prefix.
 export
 applyArityRaise : {auto c : Ref Ctxt Defs} -> {auto v : Ref VarId Int} -> List (Name, RCDef) -> Core (List (Name, RCDef))
 applyArityRaise defs = do
@@ -165,10 +166,11 @@ applyArityRaise defs = do
     let
         existing : SortedSet Name := fromList (map fst defs)
     named <- logTime 3 "rc2: Arity raise (names)" $ traverse (nameOf plan existing) defs
+    cheap <- logTime 3 "rc2: Arity raise (wrappers)" $ pure (closurePlan (\_, _ => work) defs)
     let targets : SortedMap Name Name := fromList (mapMaybe (\(n, _, t) => map (\t' => (n, t')) t) named)
     -- `foldr (++)`, not `concat`: that is `foldMap`, a left fold of `++`,
     -- quadratic over the whole program.
-    logTime 3 "rc2: Arity raise (rewrite)" $ foldr (++) [] <$> traverse (raise targets) named
+    logTime 3 "rc2: Arity raise (rewrite)" $ foldr (++) [] <$> traverse (raise cheap targets) named
   where
     nameOf : {auto r : Ref FreshId Int} -> SortedSet Name -> SortedSet Name -> (Name, RCDef)
            -> Core (Name, RCDef, Maybe Name)
@@ -185,20 +187,28 @@ applyArityRaise defs = do
             if contains cand existing then fresh existing n else pure cand
     nameOf _ _ (n, d) = pure (n, d, Nothing)
 
-    raise : SortedMap Name Name -> (Name, RCDef, Maybe Name) -> Core (List (Name, RCDef))
-    raise ts (n, MkRCFun args retRep isWorker body, Just r) =
+    work : RCExp -> Bool
+    work (RAppName _ Nothing _ _) = True
+    work (RApp {}) = True
+    work (RForce {}) = True
+    work (RExtPrim _ Nothing _ _ _) = True
+    work e = any work (children e)
+
+    raise : SortedSet Name -> SortedMap Name Name -> (Name, RCDef, Maybe Name) -> Core (List (Name, RCDef))
+    raise cheap ts (n, MkRCFun args retRep isWorker body, Just r) =
         case bareWrapperOf args body of
              Just _ => pure [(n, MkRCFun args retRep isWorker (rewriteSites ts body))]
              Nothing => do
                  w <- freshVarId
-                 let raised = raiseTails ts w (rewriteSites ts body)
+                 let original = rewriteSites ts body
+                     raised = raiseTails ts w original
                      wrapper = RUnderApp emptyFC r 1 (map (RCLoc . fst) args)
-                 pure [ (n, MkRCFun args retRep isWorker wrapper)
+                 pure [ (n, MkRCFun args retRep isWorker (if contains n cheap then wrapper else original))
                       , (r, MkRCFun (args ++ [(w, RBoxed)]) retRep isWorker raised) ]
-    raise ts (n, MkRCFun args retRep isWorker body, Nothing) =
+    raise _ ts (n, MkRCFun args retRep isWorker body, Nothing) =
         pure [(n, MkRCFun args retRep isWorker (rewriteSites ts body))]
-    raise ts (n, MkRCError body, _) = pure [(n, MkRCError (rewriteSites ts body))]
-    raise _ (n, d, _) = pure [(n, d)]
+    raise _ ts (n, MkRCError body, _) = pure [(n, MkRCError (rewriteSites ts body))]
+    raise _ _ (n, d, _) = pure [(n, d)]
 
 ------------------------------------------------------------------------
 -- After `LateInline`: folding a closure applied at once (post-RC).
