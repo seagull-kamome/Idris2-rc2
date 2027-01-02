@@ -55,7 +55,7 @@ setlocale(LC_ALL, "");        // adopt the environment's locale, all categories
 Every category, `LC_NUMERIC` included. Number *formatting* is not left
 to the locale by accident here: `support/rc2/numeric.c`'s
 `Double <-> String` casts carry their own `.`-based decimal conversion
-(a GMP-exact parser and a shortest-round-trip formatter), so `show` /
+(a GMP-exact parser and a formatter with the digits and notation of Chez), so `show` /
 `cast` produce the same text in every environment -- while a program
 that calls libc's own `printf` / `strfmon` through FFI still gets the
 localised form it asked for. See `doc/cast-fold-scope.md` and

@@ -102,6 +102,12 @@ main = do
   let hardCase = the Double 9007199254740993.0
   printLn (fastShow hardCase == the String (cast hardCase))
 
+  -- Powers of two, a last digit halfway between two, where the notation
+  -- changes, and what the fast path leaves to the exact one.
+  printLn (all (\d => fastShow d == the String (cast d))
+    [ 7.174648137343064e-43, 5.960464477539063e-8, 2.98023223876953125e-8, 1.95990753173828125
+    , 9999999999.0, 1.0e10, 0.001, 0.0009, 5.0e-324, -1.0e-310, 1.0 / 0.0, -1.0 / 0.0, 0.0 / 0.0 ])
+
   -- Deterministic fuzz spot-check, fixed seed.
   Just g <- newIOGen 20260919
     | Nothing => putStrLn "newIOGen: allocation failed"

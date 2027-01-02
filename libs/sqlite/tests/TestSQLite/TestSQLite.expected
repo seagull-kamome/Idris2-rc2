@@ -3,7 +3,7 @@ null: null, NULL
 least Int64: integer, INTEGER -9223372036854775808
 greatest Int64: integer, INTEGER 9223372036854775807
 real: real, REAL 0.1
-infinity: real, REAL inf
+infinity: real, REAL +inf.0
 NaN: null, NULL
 text: text, TEXT "\26085\26412\35486 \128008"
 empty text: text, TEXT ""

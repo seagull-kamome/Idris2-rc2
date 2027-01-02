@@ -1,6 +1,6 @@
 // Data.Double.Convert: an opt-in fast path for Double<->String, sitting
 // next to (never replacing) rc2's own always-correct
-// idris2rc2_parse_double/idris2rc2_shortest_double (rc2/support/rc2/
+// idris2rc2_parse_double/idris2rc2_show_double (rc2/support/rc2/
 // numeric.c, exposed non-static there for exactly this reuse -- see
 // that file's own comment on both functions). TODO.md's "Performance:
 // `Double <-> String` cast has no fast path" names the intended shape:
@@ -20,15 +20,12 @@
 #include "idris2rc2_rc2base_double_convert.h"
 #include "idris2rc2_rc2base_pow5_table.h"
 #include "idris2rc2_rc2base_cached_powers.h"
+#include "idris2rc2_numeric.h"
 #include <stdint.h>
 #include <string.h>
 #include <ctype.h>
 #include <math.h>
 #include <stdio.h>
-
-// declared non-static in rc2/support/rc2/numeric.h
-extern double idris2rc2_parse_double(const char *p);
-extern void idris2rc2_shortest_double(double v, char *buf);
 
 // ============================================================
 // Parsing: Eisel-Lemire-style fast path
@@ -209,34 +206,6 @@ static const uint64_t POW10_U64[20] = {
     1000000000000000000ULL,10000000000000000000ULL
 };
 
-// Same string-shaping convention as rc2/support/rc2/numeric.c's own
-// (still-static) idris2rc2_place_point: 0.<ds>*10^k in plain notation
-// for k in (-6,21], <m>e<n> otherwise.
-static void place_point(char *out, const char *ds, int nd, long k) {
-    int o = 0;
-    if (k > -6 && k <= 21) {
-        if (k <= 0) {
-            out[o++] = '0'; out[o++] = '.';
-            for (long i = 0; i < -k; i++) out[o++] = '0';
-            memcpy(out + o, ds, (size_t)nd); o += nd;
-        } else if (k >= nd) {
-            memcpy(out + o, ds, (size_t)nd); o += nd;
-            for (long i = 0; i < k - nd; i++) out[o++] = '0';
-            out[o++] = '.'; out[o++] = '0';
-        } else {
-            memcpy(out + o, ds, (size_t)k); o += (int)k;
-            out[o++] = '.';
-            memcpy(out + o, ds + k, (size_t)(nd - k)); o += nd - (int)k;
-        }
-        out[o] = '\0';
-    } else {
-        out[o++] = ds[0];
-        if (nd > 1) { out[o++] = '.'; memcpy(out + o, ds + 1, (size_t)(nd - 1)); o += nd - 1; }
-        out[o++] = 'e';
-        sprintf(out + o, "%ld", k - 1);
-    }
-}
-
 // Simplified DiyFp digit-generation loop (Loitsch/Grisu2 shape, minus
 // the precise last-digit RoundWeed optimality step -- what it produces
 // is only ever treated as a *candidate*; fast_shortest_double below
@@ -343,14 +312,13 @@ static void adjust_digits(const char *digits, int nd, long K, int delta,
     }
 }
 
-// v finite, > 0. Fast candidate + mandatory exact verification; falls
-// back to idris2rc2_shortest_double outright if the fast candidate
+// v normal, > 0. Fast candidate + mandatory exact verification; falls
+// back to idris2rc2_show_double outright if the fast candidate
 // can't be confirmed at all.
 static void fast_shortest_double(double v, char *buf) {
     uint64_t bits; memcpy(&bits, &v, sizeof bits);
     int be = (int)((bits >> 52) & 0x7FF);
     uint64_t frac = bits & 0xFFFFFFFFFFFFFULL;
-    if (be == 0) { idris2rc2_shortest_double(v, buf); return; } // subnormal: rare, not worth a fast path
 
     uint64_t f = frac | (1ULL << 52);
     int e2 = be - 1075;
@@ -382,7 +350,7 @@ static void fast_shortest_double(double v, char *buf) {
             if (score < best_score) { best_score = score; best_i = i; }
         }
     }
-    if (best_i < 0) { idris2rc2_shortest_double(v, buf); return; }
+    if (best_i < 0) { idris2rc2_show_double(v, buf); return; }
 
     DiyFp cached = { cached_powers[best_i].f, -cached_powers[best_i].e };
     // cached represents 10^dk (the table's own convention: multiplying
@@ -404,7 +372,7 @@ static void fast_shortest_double(double v, char *buf) {
     // possible bound" stance.
     Wp.f -= 1;
     Wm.f += 1;
-    if (Wp.f <= Wm.f) { idris2rc2_shortest_double(v, buf); return; } // margin ate the whole interval -- bail
+    if (Wp.f <= Wm.f) { idris2rc2_show_double(v, buf); return; } // margin ate the whole interval -- bail
 
     char digits[26];
     long kappaStart;
@@ -436,7 +404,7 @@ static void fast_shortest_double(double v, char *buf) {
     // alone can't always detect this at all (multiple adjacent decimal
     // values, especially at extreme magnitudes, routinely round-trip
     // to the exact same double, so "does it round-trip" doesn't imply
-    // "is it the specific value idris2rc2_shortest_double would
+    // "is it the specific value idris2rc2_show_double would
     // produce"). Handled by construction rather than by trying to
     // out-think every way that can happen: search a small bounded
     // neighborhood for a round-tripping candidate, then require it to
@@ -457,21 +425,21 @@ static void fast_shortest_double(double v, char *buf) {
             adjust_digits(cur, nd_cur, K_cur, sign, next, &nd_next, &K_next);
             memcpy(cur, next, (size_t)nd_next); nd_cur = nd_next; K_cur = K_next;
         }
-        place_point(cand, cur, nd_cur, K_cur);
+        idris2rc2_place_point(cand, cur, nd_cur, K_cur);
         if (idris2rc2_fastParseDouble(cand) == v) {
             memcpy(digits, cur, (size_t)nd_cur); nd = nd_cur; K = K_cur; found = 1;
             break;
         }
     }
-    if (!found) { idris2rc2_shortest_double(v, buf); return; }
+    if (!found) { idris2rc2_show_double(v, buf); return; }
 
     char nb[26]; int nd_nb; long K_nb;
     adjust_digits(digits, nd, K, -1, nb, &nd_nb, &K_nb);
-    place_point(cand, nb, nd_nb, K_nb);
-    if (idris2rc2_fastParseDouble(cand) == v) { idris2rc2_shortest_double(v, buf); return; }
+    idris2rc2_place_point(cand, nb, nd_nb, K_nb);
+    if (idris2rc2_fastParseDouble(cand) == v) { idris2rc2_show_double(v, buf); return; }
     adjust_digits(digits, nd, K, +1, nb, &nd_nb, &K_nb);
-    place_point(cand, nb, nd_nb, K_nb);
-    if (idris2rc2_fastParseDouble(cand) == v) { idris2rc2_shortest_double(v, buf); return; }
+    idris2rc2_place_point(cand, nb, nd_nb, K_nb);
+    if (idris2rc2_fastParseDouble(cand) == v) { idris2rc2_show_double(v, buf); return; }
 
     // Minimality: trimming the last digit (with correct rounding of
     // the new last digit) sometimes still round-trips -- if so, that
@@ -492,23 +460,20 @@ static void fast_shortest_double(double v, char *buf) {
         char shifted[24];
         if (carry) { shifted[0] = '1'; memcpy(shifted + 1, trial, (size_t)(nd - 1)); trialNd = nd; trialK += 1; }
         else memcpy(shifted, trial, (size_t)(nd - 1));
-        place_point(cand, shifted, trialNd, trialK);
+        idris2rc2_place_point(cand, shifted, trialNd, trialK);
         if (idris2rc2_fastParseDouble(cand) == v) {
             nd = trialNd; K = trialK; memcpy(digits, shifted, (size_t)nd);
         } else break;
     }
 
-    place_point(buf, digits, nd, K);
+    idris2rc2_place_point(buf, digits, nd, K);
 }
 
 static void fast_show_into(double v, char *buf) {
-    if (isnan(v)) { strcpy(buf, "nan"); return; }
-    if (isinf(v)) { strcpy(buf, signbit(v) ? "-inf" : "inf"); return; }
-    if (v == 0.0) { strcpy(buf, signbit(v) ? "-0.0" : "0.0"); return; }
-    char body[48];
-    fast_shortest_double(fabs(v), body);
-    if (signbit(v)) { buf[0] = '-'; strcpy(buf + 1, body); }
-    else strcpy(buf, body);
+    // zero, subnormal, infinite or NaN: rare, not worth a fast path
+    if (!isnormal(v)) { idris2rc2_show_double(v, buf); return; }
+    if (v < 0) *buf++ = '-';
+    fast_shortest_double(fabs(v), buf);
 }
 
 IDRIS2RC2_Value *idris2rc2_fastShowDouble(double v) {

@@ -58,35 +58,45 @@ folding it, if the exclusion ever regressed, would produce a visibly
 wrong string instead of coincidentally matching) and checks the
 runtime output is the correct UTF-8 encoding.
 
-## `Double -> String`: host `Show Double` vs. rc2's own formatter
+## `Double -> String`: the same answer, still not folded
 
-`castString`'s `Db` case (`Primitives.idr:41`) is `Str (show i)` --
-whatever the *host* Idris2 compiler's own `Show Double` produces
-(typically Chez's `number->string`). rc2's own runtime
-(`support/rc2/numeric.c`'s `idris2rc2_cast_Double_to_string`) now emits
-the shortest decimal that round-trips to the same double -- much closer
-to Chez than the old fixed `"%f"` was, but still not guaranteed
-character-for-character identical: the exponent-notation threshold is
-rc2's own choice (`(-6, 21]` plain, `<m>e<n>` otherwise), and rc2 keeps
-a leading `0` on `0.5` where Chez writes `.5`. So folding could still
-produce a slightly different string at compile time than the runtime
-cast.
+`castString`'s `Db` case (`Primitives.idr:41`) is `Str (show i)`: what the
+host writes, Chez's `number->string`. The type checker uses it too, so a
+proof can rest on the text (`the String (cast 1.0e10) = "1e10"` by
+`Refl`), and `idris2rc2_cast_Double_to_string` keeps to the rule of the
+casts from `String` (below): it gives what the type checker computes.
 
-This stays blocked at a different layer anyway: `ConstFold.safeConst`
-excludes `Db` from *every* PrimFn, not just `Cast` (host-width/rounding
-mismatch risk, same reasoning as excluding `I`), so `constFoldOp`'s
-`all safeConst cs` check already refuses to fold `Cast DoubleType
-StringType` regardless of what `foldableOp` says. `foldableOp`'s own
-`Cast from StringType = isJust (intKind from)` adds a second,
-independent block (`intKind DoubleType = Nothing`). Both are
-intentional -- don't remove either while the other still stands as the
-sole guard. Revisiting this direction now needs a smaller check than
-before (does rc2's shortest-form formatter agree with the host's across
-a boundary-value sweep, exponent-notation and leading-zero conventions
-included?), but still starts with `safeConst`'s project-wide `Db`
-exclusion.
+- **Digits**: the fewest that read back as the same `Double`, of those the
+  nearest to it, and the larger of two as near. `2.0` to the `-25`th,
+  2.98023223876953125e-8, is `2.9802322387695313e-8`. This is the free-format
+  algorithm of Burger and Dybvig, which Chez uses. Rounding the value to 1, 2,
+  ... 17 digits until one reads back is not the same: below a power of two the
+  next `Double` is half as far away as above it, so the nearest 16-digit
+  number may not read back while another one does.
+- **Notation**: plain from 0.001 up to 10^10, `<m>e<n>` otherwise: `0.001`,
+  `1e-4`, `9999999999.0`, `1e10`, `1.2345e-4`.
+- **The rest**: `0.0`, `-0.0`, `+inf.0`, `-inf.0`, `+nan.0`, and a subnormal
+  with the number of bits of its mantissa, `5e-324|1`.
 
-Test: `castDoubleToStringNotFolded` in `Test17ConstFold.idr`.
+Checked on 308,199 values against Chez, byte for byte: every power of two
+and of ten with its neighbours, random bits, subnormals, short binary
+fractions, large integers and short decimals.
+
+- RefC writes `"%f"` and node JavaScript's notation, so there the type
+  checker and the program can still disagree.
+- C reads back only the plain forms in full, and the text costs more time
+  than `snprintf`. Both were given up on purpose (`KNOWN-BUGS.md`, "the
+  text of a number follows the type checker, not C").
+- `Data.Double.Convert.fastShow` of `libs/rc2base` gives the same.
+
+The cast could be folded now, but `ConstFold.safeConst` excludes `Db`
+from every PrimFn (the next section), and `foldableOp`'s own `Cast from
+StringType = isJust (intKind from)` adds a second, independent block
+(`intKind DoubleType = Nothing`).
+
+Test: `castDoubleToStringNotFolded` in `Test17ConstFold.idr`, and
+`Test168NumericEdge/DoubleString`, with the type checker's own answers as
+proofs.
 
 ## `Double` arithmetic and `Int`/`Integer` -> `Double`: fold-safe, held back only by `safeConst`'s blanket `Db` (comparisons now fold)
 
@@ -116,9 +126,9 @@ both round it the same way).
 
 What must stay excluded even if the blanket rule is relaxed:
 
-- `Cast DoubleType StringType` and `Cast StringType DoubleType` -- the
-  formatter / parser mismatches documented in the two neighbouring
-  sections.
+- `Cast DoubleType StringType` and `Cast StringType DoubleType` -- a
+  compiler built by another backend would fold with that backend's rule
+  (the two neighbouring sections).
 - `Cast DoubleType -> (fixed-width int)` -- truncation-toward-zero of
   an out-of-range or NaN operand is platform-defined; blocked for every
   integer target by `intKind DoubleType = Nothing`.
@@ -222,7 +232,7 @@ Test: `castStringToIntegerNotFolded` in `Test17ConstFold.idr`.
   multi-character escaping (`showLitChar`).
 - `idris2-src/src/Libraries/Utils/String.idr` -- `stripQuotes`.
 - `rc2/support/rc2/idris2rc2_numeric.c` -- rc2's own runtime Cast
-  implementations (`idris2rc2_cast_Char_to_string`, the shortest-form
+  implementations (`idris2rc2_cast_Char_to_string`, the
   `Double -> String` formatter, and the `String -> Integer/Int*/Double`
   casts, which share one parser).
 - `rc2/tests/Test168NumericEdge/StringToNumber.idr` -- the table above, for
@@ -251,11 +261,9 @@ Test: `castStringToIntegerNotFolded` in `Test17ConstFold.idr`.
    `safeConst`'s `Db` exclusion project-wide (it excludes `Db` from
    every PrimFn, not just Cast) -- that's a bigger, separate decision,
    scoped in the "`Double` arithmetic ..." section above. If ever taken
-   up, verify `idris2rc2_cast_Double_to_string`'s shortest-form output
-   against the host's own `Show Double` output across a boundary-value
-   sweep (0.0, negative zero, very large/small magnitudes, values on
-   either side of the plain/scientific threshold, `|x| < 1` where the
-   leading-zero convention differs) before trusting any single example.
+   up, mind that a compiler built by another backend would fold with that
+   backend's `show`. To check a change to the formatter, compare it with
+   `number->string` on many bit patterns, not only on single examples.
    The arithmetic/comparison/`Sqrt`/`Floor`/`Ceiling`/`int -> Double`
    subset needs no such sweep (IEEE-exact both sides); the
    transcendentals do (host `libm` vs target `libm`).

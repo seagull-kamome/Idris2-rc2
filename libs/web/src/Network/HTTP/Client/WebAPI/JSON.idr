@@ -30,13 +30,14 @@ quote s = "\"" ++ concatMap esc (unpack s) ++ "\""
     esc c    = if ord c < 0x20 then "\\u" ++ hex4 (ord c) else singleton c
 
 ||| Unlike `Language.JSON`'s `show`, an integral number has no `.0`:
-||| APIs reject `1024.0` for an integer field such as `max_tokens`.
+||| APIs reject `1024.0` for an integer field such as `max_tokens`. Nor is there
+||| the `|1` that `show` puts after a subnormal (`5e-324|1`).
 export
 render : JSON -> String
 render JNull         = "null"
 render (JBoolean b)  = if b then "true" else "false"
 render (JNumber d)   = let i = the Integer (cast d) in
-                       if cast i == d then show i else show d
+                       if cast i == d then show i else pack (takeWhile (/= '|') (unpack (show d)))
 render (JString s)   = quote s
 render (JArray xs)   = "[" ++ joinBy "," (assert_total (map render xs)) ++ "]"
 render (JObject kvs) = "{" ++ joinBy "," (assert_total (map (\(k, v) => quote k ++ ":" ++ render v) kvs)) ++ "}"

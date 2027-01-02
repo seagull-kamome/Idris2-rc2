@@ -396,8 +396,7 @@ static double idris2rc2_realToDouble(const idris2rc2_Real *r) {
 }
 
 // C-string -> double, locale-independent, correctly rounded; 0.0 when the
-// string is no number. Reused by the shortest-string formatter for its
-// round-trip check, and (declared in numeric.h) by libs/rc2base's
+// string is no number. Declared in numeric.h and reused by libs/rc2base's
 // Data.Double.Convert as the exact fallback its Eisel-Lemire fast path
 // defers to on any input its own table-driven approximation can't resolve
 // unambiguously.
@@ -422,10 +421,11 @@ IDRIS2RC2_Value *idris2rc2_cast_string_to_Double(IDRIS2RC2_Value *x) {
 // Place a decimal point in the significant-digit string `ds` (length
 // `nd`, no leading or trailing zero) so that the value is
 // 0.<ds> * 10^k, writing a C-parseable literal into `out`. Plain
-// notation for k in (-6, 21], `<m>e<n>` otherwise.
-static void idris2rc2_place_point(char *out, const char *ds, int nd, long k) {
+// notation from 0.001 up to 10^10, `<m>e<n>` otherwise, as Chez does
+// (doc/cast-fold-scope.md). Shared with libs/rc2base's Data.Double.Convert.
+void idris2rc2_place_point(char *out, const char *ds, int nd, long k) {
   int o = 0;
-  if (k > -6 && k <= 21) {
+  if (k > -3 && k <= 10) {
     if (k <= 0) {
       out[o++] = '0';
       out[o++] = '.';
@@ -455,90 +455,91 @@ static void idris2rc2_place_point(char *out, const char *ds, int nd, long k) {
   }
 }
 
-// Shortest decimal string that round-trips to `v` (finite, > 0), into
-// `buf` (<= 32 bytes needed). Probe significant-digit counts p = 1..17:
-// round `v` to `p` significant decimal digits with an exact GMP
-// division, form the literal, and keep the first that re-parses to
-// exactly `v`. 17 significant digits always round-trip an IEEE double,
-// so the loop always terminates with a match. Declared in numeric.h and
-// reused by libs/rc2base's Data.Double.Convert as its Grisu2 fast path's
-// exact fallback/correctness backstop.
-void idris2rc2_shortest_double(double v, char *buf) {
+// The significant digits of `v` (finite, > 0) into `ds`, their number into
+// `*nd`, and the result k so that v is 0.<ds> * 10^k: the fewest digits that
+// read back as `v`, of those the nearest to it, and the larger of two as near.
+// This is the free-format algorithm of Burger and Dybvig ("Printing
+// Floating-Point Numbers Quickly and Accurately", 1996), which Chez uses, so
+// the type checker has the same digits. v is r / s, and what reads back as v
+// goes from (r - down) / s to (r + up) / s, ends included for an even mantissa.
+// Below a power of two the next double is half as far away as above it.
+static long idris2rc2_shortestDigits(double v, char *ds, int *nd) {
   uint64_t bits;
   memcpy(&bits, &v, sizeof bits);
-  int be = (int)((bits >> 52) & 0x7FF);
-  uint64_t frac = bits & 0xFFFFFFFFFFFFFULL;
-  uint64_t mant;
-  int e2;
-  if (be == 0) { mant = frac;                   e2 = -1074; }
-  else         { mant = frac | (1ULL << 52);    e2 = be - 1075; }
+  int const be = (int)(bits >> 52 & 0x7FF);
+  uint64_t const frac = bits & 0xFFFFFFFFFFFFFULL;
+  bool const powerOf2 = frac == 0 && be > 1, even = !(frac & 1);
+  int const e2 = (be ? be : 1) - 1075;
 
-  int e10 = (int)floor(log10(v));                // rough; off-by-one is self-correcting
-
-  mpz_t num, den, pw, N, R, r2;
-  mpz_inits(num, den, pw, N, R, r2, NULL);
-
-  buf[0] = '\0';
-  for (int p = 1; p <= 17; p++) {
-    // scale v by 10^q10 so the rounded integer has ~p digits:
-    long q10 = (long)p - 1 - e10;
-    // v * 10^q10 = mant * 2^e2 * 10^q10
-    if (q10 >= 0) {
-      // = (mant * 5^q10) * 2^(e2 + q10)
-      mpz_ui_pow_ui(pw, 5, (unsigned long)q10);
-      mpz_mul_ui(num, pw, (unsigned long)mant);   // LP64: mant fits in a ulong
-      mpz_set_ui(den, 1);
-    } else {
-      // = mant * 2^(e2 + q10) / 5^(-q10)
-      mpz_set_ui(num, (unsigned long)mant);
-      mpz_ui_pow_ui(den, 5, (unsigned long)(-q10));
-    }
-    long sh = (long)e2 + q10;
-    if (sh >= 0) mpz_mul_2exp(num, num, (mp_bitcnt_t)sh);
-    else         mpz_mul_2exp(den, den, (mp_bitcnt_t)(-sh));
-
-    // N = round(num / den), ties to even
-    mpz_fdiv_qr(N, R, num, den);
-    mpz_mul_2exp(r2, R, 1);
-    int c = mpz_cmp(r2, den);
-    if (c > 0 || (c == 0 && mpz_odd_p(N))) mpz_add_ui(N, N, 1);
-    if (mpz_sgn(N) == 0) continue;
-
-    // N holds ~p digits (p <= 17, plus at most one from an off-by-one
-    // log10 estimate), so it always fits this buffer.
-    char dstr[24];
-    mpz_get_str(dstr, 10, N);
-    int L = (int)strlen(dstr);
-    int strip = 0;
-    while (L - strip > 1 && dstr[L - 1 - strip] == '0') strip++;
-    int nd = L - strip;
-    dstr[nd] = '\0';
-    long exp10 = (long)strip - q10;               // value ~ dstr * 10^exp10
-    long k = nd + exp10;                          // digits left of the B-D point
-
-    char cand[48];
-    idris2rc2_place_point(cand, dstr, nd, k);
-
-    if (idris2rc2_parse_double(cand) == v) { strcpy(buf, cand); break; }
+  mpz_t r, s, up, down, t;
+  mpz_init_set_ui(r, be ? frac | 1ULL << 52 : frac);
+  mpz_init_set_ui(s, 1);
+  mpz_init_set_ui(up, powerOf2 ? 2 : 1);
+  mpz_init_set_ui(down, 1);
+  mpz_init(t);
+  mpz_mul_2exp(r, r, powerOf2 ? 2 : 1);
+  mpz_mul_2exp(s, s, (mp_bitcnt_t)((powerOf2 ? 2 : 1) + (e2 < 0 ? -e2 : 0)));
+  if (e2 > 0) {
+    mpz_mul_2exp(r, r, (mp_bitcnt_t)e2);
+    mpz_mul_2exp(up, up, (mp_bitcnt_t)e2);
+    mpz_mul_2exp(down, down, (mp_bitcnt_t)e2);
   }
-  mpz_clears(num, den, pw, N, R, r2, NULL);
+
+  long k = (long)ceil(log10(v) - 1e-10); // never too large, and at most one too small
+  mpz_ui_pow_ui(t, 10, (unsigned long)labs(k));
+  if (k >= 0) {
+    mpz_mul(s, s, t);
+  } else {
+    mpz_mul(r, r, t);
+    mpz_mul(up, up, t);
+    mpz_mul(down, down, t);
+  }
+  mpz_add(t, r, up);
+  int const above = mpz_cmp(t, s);
+  if (above > 0 || (above == 0 && even)) {
+    mpz_mul_ui(s, s, 10);
+    k++;
+  }
+
+  int n = 0;
+  bool low, high;
+  do {
+    mpz_mul_ui(r, r, 10);
+    mpz_mul_ui(up, up, 10);
+    mpz_mul_ui(down, down, 10);
+    mpz_tdiv_qr(t, r, r, s);
+    ds[n++] = (char)('0' + mpz_get_ui(t));
+    int const toDown = mpz_cmp(r, down);
+    mpz_add(t, r, up);
+    int const toUp = mpz_cmp(t, s);
+    low = toDown < 0 || (toDown == 0 && even);
+    high = toUp > 0 || (toUp == 0 && even);
+  } while (!low && !high);
+  mpz_mul_2exp(r, r, 1);
+  if (high && (!low || mpz_cmp(r, s) >= 0)) ds[n - 1]++;
+  mpz_clears(r, s, up, down, t, NULL);
+  *nd = n;
+  return k;
+}
+
+// `v` as Chez writes it, into `buf` (<= 32 bytes needed). The number after the
+// '|' of a subnormal is how many bits its mantissa has.
+void idris2rc2_show_double(double v, char *buf) {
+  if (isnan(v)) { strcpy(buf, "+nan.0"); return; }
+  if (isinf(v)) { strcpy(buf, v < 0 ? "-inf.0" : "+inf.0"); return; }
+  if (signbit(v)) *buf++ = '-';
+  if (v == 0.0) { strcpy(buf, "0.0"); return; }
+  v = fabs(v);
+  char ds[20];
+  int nd;
+  long const k = idris2rc2_shortestDigits(v, ds, &nd);
+  idris2rc2_place_point(buf, ds, nd, k);
+  if (v < DBL_MIN) sprintf(buf + strlen(buf), "|%d", ilogb(v) + 1075);
 }
 
 IDRIS2RC2_Value *idris2rc2_cast_Double_to_string(IDRIS2RC2_Value *x) {
-  double v = idris2rc2_to_double(x);
-  char buf[64];
-  if (isnan(v)) {
-    strcpy(buf, "nan");
-  } else if (isinf(v)) {
-    strcpy(buf, signbit(v) ? "-inf" : "inf");
-  } else if (v == 0.0) {
-    strcpy(buf, signbit(v) ? "-0.0" : "0.0");
-  } else {
-    char body[48];
-    idris2rc2_shortest_double(fabs(v), body);
-    if (signbit(v)) { buf[0] = '-'; strcpy(buf + 1, body); }
-    else            { strcpy(buf, body); }
-  }
+  char buf[32];
+  idris2rc2_show_double(idris2rc2_to_double(x), buf);
   size_t n = strlen(buf);
   IDRIS2RC2_String *r = idris2rc2_mkEmptyString(n + 1);
   memcpy(r->str, buf, n + 1);

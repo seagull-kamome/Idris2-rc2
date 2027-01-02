@@ -366,6 +366,32 @@ Safe ways to write such a field (checked with valgrind, 2027-01-01):
 
 Issue #575, B4.
 
+## rc2: the text of a number follows the type checker, not C (on purpose)
+
+The text of a number had better be as simple as possible: turning a number into a
+`String` and back costs time, and C code that exchanges such text with an Idris program
+has to understand it. rc2 gives up part of both. It would rather not, but a program that
+disagrees with the type checker is a fatal problem, and it weighs more. The type checker
+computes these casts on literals itself, on Chez, and accepts the answer as a proof
+(`the String (cast 1.0e10) = "1e10"` by `Refl`). If the program comes to another answer,
+the proof is false, and a total program can reach a branch that was ruled out. So both
+directions follow Chez (`rc2/doc/cast-fold-scope.md`).
+
+What is given up:
+- **C doesn't read every number back in full.** `strtod` stops before the `.0` of
+  `+inf.0`, `-inf.0` and `+nan.0`, and before the `|1` of `5e-324|1` (a number below the
+  normal range carries its precision). None of these is a literal in C or a number in
+  JSON. `1e10` and `1e-4` are fine.
+- **An Idris program doesn't read all that C writes.** `cast "inf"`, `cast "nan"`,
+  `cast " 5"` and `cast "0x10"` are 0.
+- **Time.** On the machine used for the measurement, one `Double` takes about 710 ns to
+  write (`snprintf` with `%.17g`: 250 ns) and 360 ns to read (`strtod`: 70 ns).
+
+Workaround: hand the number itself to C, not its text. For text that other programs read,
+call C's own functions through `%foreign`, or cut the string at the `|`, as
+`Network.HTTP.Client.WebAPI.JSON` of `libs/web` does. `Data.Double.Convert` of
+`libs/rc2base` gives the same text in about 480 ns and reads it in about 30 ns.
+
 ## rc2: a call into another module is still wrapped in a trampoline
 
 `Compiler.RC2.Opts.Pending` (`rc2/doc/trampoline-elision.md`) leaves `idris2rc2_trampoline` off

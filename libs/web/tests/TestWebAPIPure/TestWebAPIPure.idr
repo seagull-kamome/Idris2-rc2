@@ -33,6 +33,7 @@ main = do
     putStrLn (challengeS256 "dBjftJeZ4CVP-mB92K9uXqQVuqjTBamvjtQ4RItLx5A")
 
     putStrLn (render (JObject [ ("n", JNumber 1024), ("x", JNumber 0.5), ("neg", JNumber (-3))
+                              , ("tiny", JNumber 5.0e-324), ("small", JNumber 1.5e-7)
                               , ("s", JString "q\"b\\n\n\t\x01é"), ("a", JArray [JNull, JBoolean True]) ]))
 
     let req = { maxTokens := Just 256, temperature := Just 0.25 }

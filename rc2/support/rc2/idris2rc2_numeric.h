@@ -625,7 +625,7 @@ IDRIS2RC2_Value *idris2rc2_cast_Integer_to_string(IDRIS2RC2_Value *);
 // in numeric.c. Double is NOT atof: it uses a locale-independent,
 // correctly-rounded GMP parser matching the frontend's literal syntax.
 //
-// The two raw (non-Value-boxed) helpers behind the Double<->string casts
+// The raw (non-Value-boxed) helpers behind the Double<->string casts
 // are exposed here (not just used internally by numeric.c) so that
 // libs/rc2base's Data.Double.Convert can call them directly as the
 // exact fallback its Eisel-Lemire/Grisu2 fast paths defer to on any
@@ -634,7 +634,8 @@ IDRIS2RC2_Value *idris2rc2_cast_Integer_to_string(IDRIS2RC2_Value *);
 // symbol, resolved at final link time" shape Data.Integer.GMP already
 // uses for real `mpz_*` symbols.
 double idris2rc2_parse_double(const char *p);
-void idris2rc2_shortest_double(double v, char *buf);
+void idris2rc2_show_double(double v, char *buf);
+void idris2rc2_place_point(char *out, const char *ds, int nd, long k);
 uint64_t idris2rc2_stringToWrapped(IDRIS2RC2_Value *x);
 static inline IDRIS2RC2_Value *idris2rc2_cast_string_to_Int8(IDRIS2RC2_Value *x) { return idris2rc2_mkInt8((int8_t)idris2rc2_stringToWrapped(x)); }
 static inline IDRIS2RC2_Value *idris2rc2_cast_string_to_Int16(IDRIS2RC2_Value *x) { return idris2rc2_mkInt16((int16_t)idris2rc2_stringToWrapped(x)); }

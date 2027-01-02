@@ -6,21 +6,20 @@ module Data.Double.Convert
 -- An **opt-in** fast path for `Double`<->`String`, next to (never
 -- replacing) rc2's own `cast`, which always goes through
 -- `rc2/support/rc2/numeric.c`'s correct-but-GMP-per-call
--- `idris2rc2_parse_double`/`idris2rc2_shortest_double` -- see
+-- `idris2rc2_parse_double`/`idris2rc2_show_double` -- see
 -- TODO.md's "Performance: `Double <-> String` cast has no fast path"
 -- entry, which names exactly this design (a branch-free
 -- `uint64_t`/`__uint128_t` route, GMP kept as the slow-path fallback).
 -- `fastParse`/`fastShow` are drop-in replacements for
 -- `cast {to=Double}`/`cast {to=String}` specifically for `Double`,
 -- not a general string-parsing library -- same total semantics
--- (input that is no number as a whole -> 0.0), same output shape (`nan`/`inf`/`-inf`/
--- `-0.0`/shortest-round-trip decimal), just faster on the inputs its
--- own table-driven fast paths can resolve with full confidence.
+-- (input that is no number as a whole -> 0.0), same output, just faster on
+-- the inputs its own table-driven fast paths can resolve with full confidence.
 --
 -- `libs/rc2base/support/c/double_convert.c` has the real design
 -- writeup (Eisel-Lemire-style parsing, DiyFp/Grisu2-style formatting,
 -- both wrapped in an unconditional exact-verification/fallback net
--- onto rc2 core's own `idris2rc2_parse_double`/`idris2rc2_shortest_double`,
+-- onto rc2 core's own `idris2rc2_parse_double`/`idris2rc2_show_double`,
 -- exposed non-static there for exactly this reuse). See
 -- `libs/rc2base/README.md`'s own "Data.Double.Convert" section for the
 -- user-facing summary.
@@ -50,8 +49,7 @@ data RawStr : Type
 %foreign "C:idris2rc2_fastShowDouble, libidris2rc2base, idris2rc2_rc2base_double_convert.h"
 prim__fastShowDouble : Double -> PrimIO RawStr
 
-||| Same output as `cast {to=String}` (shortest round-trip decimal,
-||| `nan`/`inf`/`-inf`/`-0.0` handled identically) -- just faster.
+||| Same output as `cast {to=String}` for every Double -- just faster.
 export
 fastShow : Double -> String
 fastShow d = believe_me (unsafePerformIO (primIO (prim__fastShowDouble d)))

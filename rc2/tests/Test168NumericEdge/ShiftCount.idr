@@ -4,9 +4,7 @@ module Test168NumericEdge.ShiftCount
 -- Licensed under the BSD 3-Clause License.
 
 -- A shift by a count of any size or sign gives what the type checker computes,
--- which is what Chez gives (rc2/doc/shifts.md). rc2 kept the low 64 bits of an
--- Integer's count, so that a shift right by 2^64 gave the value itself, and
--- took a negative count for its magnitude, or for one past the type's width.
+-- which is what Chez gives (rc2/doc/shifts.md).
 --
 -- Chez prints the saved output up to "--- wrapped ---" too. There the type
 -- checker's answer, and Chez's, is not a number of the type.
@@ -27,7 +25,7 @@ proofFixed : (prim__shl_Int 5 (-1) = 2, prim__shr_Int 5 (-1) = 10, prim__shl_Int
 proofFixed = (Refl, Refl, Refl)
 
 -- For a count that turns out to be 2^64 the type checker knows the answer, so
--- it accepts that the last clause can't happen. The program used to get there.
+-- it accepts that the last clause can't happen. Nor may the program get there.
 answer : (n : Integer) -> n = 18446744073709551616 -> Dec (prim__shr_Integer 12345 n = 0) -> String
 answer _ _ (Yes _) = "0, as the type checker says"
 answer _ prf (No contra) = void (contra (rewrite prf in Refl))

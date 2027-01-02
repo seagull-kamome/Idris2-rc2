@@ -1,6 +1,6 @@
 // Throwaway standalone fuzz harness (not part of the shipped build) --
 // compares idris2rc2_fastParseDouble/idris2rc2_fastShowDouble against
-// the exact idris2rc2_parse_double/idris2rc2_shortest_double for a
+// the exact idris2rc2_parse_double/idris2rc2_show_double for a
 // large number of cases. Used only during development; not installed,
 // not referenced by rc2base.ipkg or the Makefile.
 #include "idris2rc2_rc2base_double_convert.h"
@@ -11,20 +11,10 @@
 #include <stdlib.h>
 
 extern double idris2rc2_parse_double(const char *p);
-extern void idris2rc2_shortest_double(double v, char *buf);
+extern void idris2rc2_show_double(double v, char *buf);
 
 static const char *fastShowStr(double v) {
     return (const char *)((IDRIS2RC2_String *)idris2rc2_fastShowDouble(v))->str;
-}
-
-static void exact_show(double v, char *buf) {
-    if (isnan(v)) { strcpy(buf, "nan"); return; }
-    if (isinf(v)) { strcpy(buf, signbit(v) ? "-inf" : "inf"); return; }
-    if (v == 0.0) { strcpy(buf, signbit(v) ? "-0.0" : "0.0"); return; }
-    char body[48];
-    idris2rc2_shortest_double(fabs(v), body);
-    if (signbit(v)) { buf[0] = '-'; strcpy(buf + 1, body); }
-    else strcpy(buf, body);
 }
 
 static uint64_t rng_state = 0x2545F4914F6CDD1DULL;
@@ -50,7 +40,7 @@ int main(int argc, char **argv) {
 
         const char *fast_buf = fastShowStr(v);
         char exact_buf[64];
-        exact_show(v, exact_buf);
+        idris2rc2_show_double(v, exact_buf);
         if (strcmp(fast_buf, exact_buf) != 0) {
             if (show_fail < 20) printf("SHOW MISMATCH: bits=%016llx fast=%s exact=%s\n", (unsigned long long)bits, fast_buf, exact_buf);
             show_fail++;
@@ -108,7 +98,7 @@ int main(int argc, char **argv) {
         double v = edge_vals[i];
         const char *fast_buf = fastShowStr(v);
         char exact_buf[64];
-        exact_show(v, exact_buf);
+        idris2rc2_show_double(v, exact_buf);
         printf("EDGE v=%.20g fast=%s exact=%s %s\n", v, fast_buf, exact_buf, strcmp(fast_buf,exact_buf)==0 ? "OK" : "MISMATCH");
         if (strcmp(fast_buf, exact_buf) != 0) show_fail++;
     }

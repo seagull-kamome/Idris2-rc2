@@ -587,12 +587,10 @@ boxedCmpExpr (LTE ty) [x, y] = "idris2rc2_lte_" ++ cPrimType ty ++ "_raw(" ++ x 
 boxedCmpExpr (GTE ty) [x, y] = "idris2rc2_gte_" ++ cPrimType ty ++ "_raw(" ++ x ++ ", " ++ y ++ ")"
 boxedCmpExpr fn _ = "0 /* [rc2] unreachable boxed comparison " ++ show fn ++ " */"
 
-||| A `Double` as a C literal, the same whichever backend built rc2: `show`
-||| gives the shortest digits on both, but Chez writes `4.611686018427388e18`
-||| where rc2 writes `4611686018427388000.0`. The digits and the power of ten
-||| are written again as `d.ddde<n>`; what is not a plain number is left to
-||| `show` (rc2/doc/self-hosting.md, the fixed point). Chez also marks a
-||| subnormal with its precision (`5e-324|1`), which C would read as an `or`.
+||| A `Double` as a C literal, in one spelling: the digits and the power of ten
+||| of `show` as `d.ddde<n>`. `show` marks a subnormal with its precision
+||| (`5e-324|1`), which C would read as an `or`. What is not a plain number is
+||| left to `show`.
 export
 cDouble : Double -> String
 cDouble x =

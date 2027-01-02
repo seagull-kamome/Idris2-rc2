@@ -474,11 +474,11 @@ build's own runtime also happens to provide.
 `TODO.md`'s "Performance: `Double <-> String` cast has no fast path"
 entry named the fix: rc2's own `cast {to=Double}`/`cast {to=String}`
 (`rc2/support/rc2/numeric.c`'s `idris2rc2_parse_double`/
-`idris2rc2_shortest_double`) are correct and locale-independent but pay
+`idris2rc2_show_double`) are correct and locale-independent but pay
 for GMP bignum temporaries on every call. `fastParse`/`fastShow` are an
 **opt-in** drop-in replacement for those two casts specifically (same
-total semantics -- input that is no number as a whole becomes `0.0`, same
-`nan`/`inf`/`-inf`/`-0.0`/shortest-round-trip-decimal output shape) --
+total semantics -- input that is no number as a whole becomes `0.0` -- and the
+same output) --
 not a change to `cast` itself, which stays on the always-correct slow
 path unconditionally.
 
@@ -499,7 +499,7 @@ starting guess, occasionally off from the true value by more than one
 can't always catch this (multiple adjacent decimal strings, especially
 at extreme magnitudes, routinely parse back to the exact same
 `Double`, so "does it round-trip" doesn't imply "is it the specific
-digits `idris2rc2_shortest_double` would produce"). So the formatter
+digits `idris2rc2_show_double` would produce"). So the formatter
 never trusts the generated digits on their own: it searches a small
 bounded neighborhood (still all `idris2rc2_fastParseDouble` calls, no
 GMP) for a round-tripping candidate, then requires it to be the

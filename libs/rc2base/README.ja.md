@@ -280,9 +280,9 @@ static inline double idris2rc2_inf(void)          { return INFINITY; }
 
 ### `Data.Double.Convert`
 
-`TODO.md`の「Performance: `Double <-> String` cast has no fast path」の項目が、修正の方向を示していました。rc2自身の`cast {to=Double}`/`cast {to=String}`（`rc2/support/rc2/numeric.c`の`idris2rc2_parse_double`/`idris2rc2_shortest_double`）は、正しく、ロケールにも依存しませんが、呼び出しのたびにGMPの多倍長の一時値の費用を払います。
+`TODO.md`の「Performance: `Double <-> String` cast has no fast path」の項目が、修正の方向を示していました。rc2自身の`cast {to=Double}`/`cast {to=String}`（`rc2/support/rc2/numeric.c`の`idris2rc2_parse_double`/`idris2rc2_show_double`）は、正しく、ロケールにも依存しませんが、呼び出しのたびにGMPの多倍長の一時値の費用を払います。
 
-`fastParse`/`fastShow`は、この2つのキャストだけに対する**任意利用**の置き換えです。全域な意味論は同じです。解析できない入力は`0.0`になり、`nan`/`inf`/`-inf`/`-0.0`と、最短で往復できる10進表記という出力の形も同じです。`cast`自体は変えず、常に正しい低速な経路のままです。
+`fastParse`/`fastShow`は、この2つのキャストだけに対する**任意利用**の置き換えです。全域な意味論は同じです。解析できない入力は`0.0`になり、出力の文字列も同じです。`cast`自体は変えず、常に正しい低速な経路のままです。
 
 どちらの方向も、よく知られた表引きの高速な計算を、素の`uint64_t`/`__uint128_t`の算術だけで行い、GMPは使いません。解析にはEisel-Lemire、整形にはDiyFp/Grisu2系のスケール済みの桁生成を使います。
 
@@ -290,7 +290,7 @@ static inline double idris2rc2_inf(void)          { return INFINITY; }
 
 整形器の正しさは、桁生成が正確であることには頼っていません。頼れないからです。Grisu2系のループは、`v`自身ではなく`v`の上側の*境界*から桁を生成します。最後に落ち着く「最後の桁」は出発点の推測にすぎず、真の値から2以上ずれることもあります（開発中に直接確認しました）。
 
-往復の確認だけでは、これを常に捕まえられるとも限りません。特に極端な大きさでは、隣り合う複数の10進文字列が、まったく同じ`Double`に解析し直されるのがふつうです。「往復できる」ことは、「`idris2rc2_shortest_double`が出すはずの桁である」ことを意味しません。
+往復の確認だけでは、これを常に捕まえられるとも限りません。特に極端な大きさでは、隣り合う複数の10進文字列が、まったく同じ`Double`に解析し直されるのがふつうです。「往復できる」ことは、「`idris2rc2_show_double`が出すはずの桁である」ことを意味しません。
 
 そこで整形器は、生成された桁を単独では決して信用しません。小さく限られた近傍を探して、往復できる候補を見つけます（これも`idris2rc2_fastParseDouble`の呼び出しだけで、GMPは使いません）。その候補がそこで**唯一**であること、つまり両隣のどちらも往復できないことを確かめてから、受け入れます。これほど近くに往復できる候補が複数ある値（上と同じ極端な大きさの場合）は、この唯一性の検査に落ちて、丸ごと元の関数へ戻ります。
 

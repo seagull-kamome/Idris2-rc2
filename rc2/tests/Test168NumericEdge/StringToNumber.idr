@@ -5,12 +5,11 @@ module Test168NumericEdge.StringToNumber
 
 -- A cast from String to a number gives what the type checker computes, which
 -- is what Chez reads: the whole string is one number, or the answer is 0, for
--- every target type. rc2 used C's atoi and friends, which differ from type to
--- type: "1 2" was 12 as an Integer and 1 as an Int, "3.7" was 0 and 3.
+-- every target type (rc2/doc/cast-fold-scope.md).
 --
--- Chez prints the saved output up to "--- no answer ---" too, but for how it
--- writes an infinity, NaN or a very small Double. At the strings after it a
--- Chez program stops (an infinity as an Integer), or the value is not real.
+-- Chez prints the saved output up to "--- no answer ---" too. At the strings
+-- after it a Chez program stops (an infinity as an Integer), or the value is
+-- not real.
 
 -- The type checker works these out itself; the program prints the same.
 proofs : ( the Integer (cast "1 2") = 0, the Integer (cast "+5") = 5

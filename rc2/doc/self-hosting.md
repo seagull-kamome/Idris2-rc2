@@ -197,8 +197,8 @@ seed        ->  stage1                 ->  stage2 (the proof)
   not depend on which backend built rc2. Two things did (2026-11-25):
   `ShareSubtrees` named its new functions in the order of buckets keyed by
   `FunDedup.leafHash`, which hashes `show` of constants, and Emit wrote a
-  `Double` literal with `show`, which Chez spells `4.611686018427388e18` and
-  rc2 `4611686018427388000.0`. Both now follow the program instead
+  `Double` literal with `show`, which Chez spelled `4.611686018427388e18` and
+  rc2, at that time, `4611686018427388000.0`. Both now follow the program instead
   (`shared-subtrees.md`; `Emit.Util.cDouble`). `rc2-norepl.ipkg` takes `rc2`
   from the installed package, so `idris2 --install rc2.ipkg` comes first.
 

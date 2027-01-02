@@ -91,32 +91,6 @@ boxing/reboxing gap above, just removes one small cost that used to sit
 on top of it.
 
 
-## Compatibility: `show` of a `Double` picks exponent notation differently from Chez (found 2026-09-27)
-
-Both print the same value, in different notation:
-
-| value | Chez | rc2 |
-|---|---|---|
-| `1.0e10` | `1e10` | `10000000000.0` |
-| `123456789012.5` | `1.234567890125e11` | `123456789012.5` |
-| `2.305843009213694e18` | `2.305843009213694e18` | `2305843009213694000.0` |
-| `1.0e-5` | `1e-5` | `0.00001` |
-| `1.0e21`, `1.0e-7`, `1.0e9`, `0.001` | same | same |
-
-- **Chez** (`number->string`) switches to exponent notation whenever it
-  is the shorter spelling.
-- **rc2** does so only at 1e21 and above, or below 1e-6, as JavaScript
-  does.
-
-Only programs that print large or small doubles see it. Found when
-comparing `Test112Numeric/ImmediateInts.idr`' `Int` to `Double` casts against Chez;
-that test now avoids such values. Decide whether rc2 should follow
-Chez's rule; nothing in Idris itself fixes the format.
-
-The C rc2 writes no longer depends on it: a `Double` literal goes out in one
-spelling whichever backend built rc2 (`Emit.Util.cDouble`, 2026-11-25,
-`rc2/doc/self-hosting.md`). What is left is what a program prints.
-
 ## Upstream stdlib `%foreign` declarations with no C/RefC backend at all
 
 Surveyed every `%foreign` declaration in `idris2-src/libs` (206 across

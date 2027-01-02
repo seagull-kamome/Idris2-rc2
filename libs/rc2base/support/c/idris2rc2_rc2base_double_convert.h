@@ -16,7 +16,7 @@
 // rc2's own `cast {to=Double}` / `cast {to=String}` -- the fast path
 // either produces the exact same double as `idris2rc2_parse_double`,
 // or the exact same shortest-round-trip string as
-// `idris2rc2_shortest_double`, or defers outright to whichever of
+// `idris2rc2_show_double`, or defers outright to whichever of
 // those exact functions it wasn't confident about.
 
 double idris2rc2_fastParseDouble(const char *s);

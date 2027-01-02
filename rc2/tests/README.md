@@ -114,7 +114,7 @@ program's generated C.
 | `Test168NumericEdge/DoubleNonFiniteToInteger` | a NaN or infinite `Double` cast to `Integer` gives 0, not SIGFPE | saved valgrind |
 | `Test168NumericEdge/DoubleToIntWrap` | `Double` to a fixed-width integer truncates and wraps; NaN and infinity give 0 | saved valgrind |
 | `Test49IntegerOpReuse` | boxed `Integer` ops reusing a unique operand's `mpz_t` (`doc/rop-reuse.md`) | saved valgrind |
-| `Test168NumericEdge/DoubleString` | locale-independent `Double` <-> `String` | saved |
+| `Test168NumericEdge/DoubleString` | locale-independent `Double` <-> `String`; `show` gives the type checker's answer, stated as proofs (digits, exponents, infinities, NaN, subnormals) | saved |
 | `Test168NumericEdge/DoubleEq` | `==` on `Double` is exact for every pair of 14 values (neighbours, signed zeros, infinities, NaN): at run time, through a field, a `Maybe` and a closure, against a literal, in a constant `case` and folded | saved valgrind |
 | `Test168NumericEdge/SubnormalLiteral` | a `Double` literal below the smallest normal number keeps its value: boxed, in arithmetic, on either side of a comparison, through a top-level constant and in a constant `case` | saved valgrind |
 | `Test168NumericEdge/StringToNumber` | a cast from `String` to every number type gives what the type checker computes: numbers, strings that are none, Scheme's other number syntax | saved valgrind |

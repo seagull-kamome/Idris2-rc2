@@ -399,7 +399,7 @@ Upstream RefC ignores `%export` pragmas completely. rc2 generates true native C 
 
 rc2's generated `main()` invokes lifecycle hooks `idris2rc2_rtInit()` and `idris2rc2_rtFinish()`. `rtInit` calls `setlocale(LC_ALL, "")` so POSIX regex functions correctly interpret UTF-8 environments, while `rtFinish` flushes standard streams via `fflush(NULL)`.
 
-Number conversions (`Double <-> String`) employ a custom decimal converter that outputs exact, minimal round-trip strings, remaining entirely independent of locale decimal point conventions (`LC_NUMERIC`).
+Number conversions (`Double <-> String`) employ a custom decimal converter that outputs exact, minimal round-trip strings in Chez Scheme's notation (section 8), remaining entirely independent of locale decimal point conventions (`LC_NUMERIC`).
 
 ### 6. CAF and Lazy / Inf Memoization
 
@@ -414,9 +414,10 @@ Similarly, upstream RefC lowered `Delay`/`Force` into standard closures, re-runn
 
 The type checker computes operations on literals itself, on Chez Scheme, and accepts the answer as a proof: `the Integer (cast "1 2") = 0` holds by `Refl`. The compiled program has to come to the same answer. Otherwise the proof is false when the program runs, and a total program can reach a branch that the type checker ruled out.
 
-Upstream RefC gives other answers in the three places below. rc2 used to do the same, and now follows the type checker:
+Upstream RefC gives other answers in the four places below. rc2 used to differ too, and now follows the type checker:
 
 - **Casts from `String` to a number**: the whole string has to be one number, and anything else is 0, for every target type. `cast " 5"` and `cast "12abc"` are 0, `cast "3.7"` is 3 as an `Integer`, and `cast "1/2"` is 0.5 as a `Double`. RefC uses C's conversions, which read as far as they can and differ from type to type. See [`rc2/doc/cast-fold-scope.md`](rc2/doc/cast-fold-scope.md).
+- **Casts from `Double` to `String`, and so `show`**: the fewest digits that read back as the same number, in Chez's notation: `9999999999.0` but `1e10`, `0.001` but `1e-4`, `+inf.0`, `-inf.0`, `+nan.0`, and `5e-324|1` for a number below the normal range. RefC prints six decimals (`0.000100`). C code can't read every one of these strings in full; [`KNOWN-BUGS.md`](KNOWN-BUGS.md) says why rc2 accepts that.
 - **Shifts by any count**: a count past every bit of the value gives 0, or -1 for a negative value shifted right, and a negative count shifts the other way. RefC keeps only the low 64 bits of an `Integer`'s count and drops its sign, so 12345 shifted right by 2^64 is 12345 there. See [`rc2/doc/shifts.md`](rc2/doc/shifts.md), also for the one case where rc2 cuts an answer to the type and the type checker doesn't.
 - **Very small `Double` literals** (below about 2.2e-308, such as `5.0e-324`): the literal keeps its value. RefC writes C that doesn't compile, or a pattern that matches every number.
 

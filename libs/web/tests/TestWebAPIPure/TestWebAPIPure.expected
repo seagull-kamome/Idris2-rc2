@@ -8,7 +8,7 @@ aGk
 aGk_
 aGk_Pg
 DS1cRNJwQV88tguEdedYu9p9zfqyy0SarFNimeoD0Mc
-{"n":1024,"x":0.5,"neg":-3,"s":"q\"b\\n\n\t\u0001é","a":[null,true]}
+{"n":1024,"x":0.5,"neg":-3,"tiny":5e-324,"small":1.5e-7,"s":"q\"b\\n\n\t\u0001é","a":[null,true]}
 {"model":"claude-sonnet-5","messages":[{"role":"system","content":"Be brief."},{"role":"user","content":"Hi"}],"max_tokens":256,"temperature":0.25}
 {"model":"m","messages":[]}
 ("gemini-3-flash", [("assistant", ("Hello!", Just "stop")), ("assistant", ("", Nothing))])
