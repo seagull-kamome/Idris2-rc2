@@ -212,3 +212,23 @@ a retpack field reads it: used
 a stackcon field reads it: used
 an ffi inline argument reads it: used
 a memoize body stays skipped, as removeVarDrop does: not used
+-- cName: how a name is written in C
+Main.f = Main_f
+Main.f' = Main_f_tick
+Main.f_tick = Main_f__tick
+Main.{f:0} = Main_f_0
+Main.f_0 = Main_f__0
+Main.(-) = Main__minus
+Main.__ = Main_____
+Main.(.x) = Main__dotx
+Main.fé = Main_f_u00e9_
+Main.あ = Main__0u3042_
+Main.u3042 = Main_u3042
+A.B.g = A_B_g
+A_B.g = A_0_B_g
+A.B_g = A_B_0_g
+A.B' = A_B_0tick
+A.B.tick = A_B_tick
+{idris2rc2_worker_Main_f__0:3} = idris2rc2_worker_Main_f__0_3
+a_c_function = a_c_function
+25800 short names

@@ -105,7 +105,8 @@ own constructor name, or a `#Name@tag`/`#Name/n~closure` constant value (`#Name/
 Name` (`idris2-src/src/Core/Name.idr`), with two adjustments. First, a
 `DN` (display name -- e.g. an interface implementation's method) shows the
 name it *stands for* instead of its own short display string, the same
-name `Compiler.RC2.Emit.Util`'s `cName` uses for the actual C symbol:
+name `Compiler.RC2.Emit.Util`'s `cName` uses for the actual C symbol
+(`c-names.md`):
 `Prelude.Show.(show_Show_(List $a))`, not a bare `Prelude.Show.show`
 shared by every `Show` implementation. Second, a `CaseBlock`/`WithBlock`
 name includes its own index (`case block in f:3`, not a bare `case block

@@ -61,8 +61,8 @@ isWorkerName _ = False
 ||| `static` storage class.
 |||
 ||| The worker's `MN` string is `workerPrefix` ++ the merged function's C name,
-||| which `Emit.Util.cName` renders `<mutualLoopTag>_<id>` (both parts are plain
-||| identifier characters, so `cCleanString` leaves them alone).
+||| which `Emit.Util.cName` renders `<mutualLoopTag>_<id>` (the tag is a C name
+||| already).
 export
 isMutualLoopWorker : Name -> Bool
 isMutualLoopWorker (MN s _) = isPrefixOf (workerPrefix ++ mutualLoopTag ++ "_") s

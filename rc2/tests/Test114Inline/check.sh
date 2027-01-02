@@ -12,7 +12,7 @@ fail() { echo "FAIL  $name ($1)"; }
 # definition.
 dump="$TMP/${name}_rc2.rcexpr"
 m="Test114Inline[._]InlineCalleeFirst"
-left="$(grep -cE "(call|callRep|def).*${m}[._](f|g|h|piece|leqInt|leqNat)[^A-Za-z0-9_]|_Eq_Ordering" "$dump" || true)"
+left="$(grep -cE "(call|callRep|def).*${m}[._](f|g|h|piece|leqInt|leqNat)[^A-Za-z0-9_]|_Eq_+Ordering" "$dump" || true)"
 if [ "$left" = "0" ]; then
     pass "chain f -> g -> h, piece and the compare-based <= all inlined: no call or definition left"
 else

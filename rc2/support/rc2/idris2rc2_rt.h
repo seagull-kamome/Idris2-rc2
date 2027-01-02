@@ -102,7 +102,7 @@ extern char const idris2rc2_constr_Double[];
 extern char const idris2rc2_constr_Integer[];
 extern char const idris2rc2_constr_Char[];
 extern char const idris2rc2_constr_String[];
-extern char const idris2rc2_constr____gt[];
+extern char const idris2rc2_constr__minus_gt[];
 extern char const idris2rc2_constr__percentWorld[]; // see idris2rc2_rt.c's own comment
 
 // idris2-src's own support/c headers are missing a handful of prototypes
@@ -115,7 +115,7 @@ extern char const idris2rc2_constr__percentWorld[]; // see idris2rc2_rt.c's own 
 // always removes an unused one first); --inc rc2 does, since it compiles
 // every module's own toIR regardless of local reachability -- see
 // rc2/doc/incremental-compile.md's "Major finding" section. Predeclared
-// here, same fix as idris2rc2_constr____gt above, rather than patching
+// here, same fix as idris2rc2_constr__minus_gt above, rather than patching
 // idris2-src itself (out of scope for this project to maintain a fork of).
 int idris2_fileIsTTY(FILE *f);                    // support/c/idris_file.c
 int idris2_enableRawMode(void);                   // support/c/idris_support.c

@@ -19,7 +19,7 @@ fi
 
 # Each of these workers has a borrowed twin (rc2/doc/borrow-params.md).
 missing=""
-for f in eq_eq_Eq_Ty allBig evens odds; do
+for f in eq_eq__Eq__Ty allBig evens odds; do
     grep -qE "^def \{idris2rc2_worker_.*${f}.*_borrowed:" "$on" || missing="$missing $f"
 done
 if [ -z "$missing" ]; then
@@ -30,7 +30,7 @@ fi
 
 # main compares t with itself and keeps it for later calls. The two
 # references lent to (==) should both cancel against their postDrops.
-self=$(grep -E 'callRep .*_eq_eq_Eq_Ty_borrowed:.* \[(v[0-9]+), \1\]$' "$on")
+self=$(grep -E 'callRep .*_eq_eq__Eq__Ty_borrowed:.* \[(v[0-9]+), \1\]$' "$on")
 if [ -z "$self" ]; then
     fail "missing borrowed comparison of a value with itself"
 elif grep -qE 'postDrop= \[(v[0-9]+), \1\] \[\1, \1\]$' <<<"$self"; then

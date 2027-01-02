@@ -9,9 +9,11 @@ module Main
 -- `structSites` (`DualABI`, the pass that rewrites such a `case`) builds its case with it. `namedFold` is given the
 -- shapes the inlining does not make: a name hidden by a lambda, a `let` or an alternative, and constants it
 -- must not fold. `contextSites` (`ClosureCtx`) is given a wrapper, which no body reaching it has today: its
--- rewrite walks every child, so a self call under one must make the function ineligible. Run by `run.sh`;
+-- rewrite walks every child, so a self call under one must make the function ineligible. `CNames` tests the C
+-- names of Idris names. Run by `run.sh`;
 -- the output is compared with `unit.expected`.
 
+import CNames
 import Refs
 import Compiler.RC2.Opts.ClosureCtx
 import Compiler.RC2.Opts.CmpMerge
@@ -239,3 +241,5 @@ main = do
   gUsed "a stackcon field reads it" (RStackCon EmptyFC (UN (Basic "C")) DATACON 0 [v])
   gUsed "an ffi inline argument reads it" (RAppFFIInline EmptyFC [] [] CFInt [] [v])
   gUsed "a memoize body stays skipped, as removeVarDrop does" (RMemoize EmptyFC (UN (Basic "m")) RBoxed readV)
+
+  cNames

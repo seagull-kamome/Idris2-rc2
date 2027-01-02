@@ -460,7 +460,8 @@ echo "=== Smoke tests ==="
 # Test213FoldrLoop overflows RefC's stack.
 # Test215StringPositions counts characters, and RefC counts bytes; its expected output is what Chez prints,
 # and after it what C reads of Strings passed to it.
-NO_REFC_DIFF_TESTS="Test173DataRep Test168NumericEdge Test17ConstFold Test27FFIDualABI Test28Utf8Strings Test35NetworkLoopback Test42SupportMisc Test49IntegerOpReuse Test59Export Test66ClosureFastPath Test82RuntimeLocale Test86CafMemoization Test119FFINoRefc Test121CgRuntime Test24CStructSupport Test120CStruct Test169Strings Test125LazyMemo Test126LazySelfForce Test136NetBufLength Test138ExportWideIO Test148TargetOs Test149StrLiteralFold Test192SmallFolds Test193ThreadStack Test196GetLineOwnership Test200NamedFold Test202DeadTargetBranch Test209LazyForceFrames Test211IntegerLiteralAlts Test213FoldrLoop Test215StringPositions Test234RefcountSaturation Test235ExitWhileThreadRuns Test236StructReadOrder Test237StructAccess"
+# Test238CNames has names that RefC gives one C name, so its C doesn't compile.
+NO_REFC_DIFF_TESTS="Test238CNames Test173DataRep Test168NumericEdge Test17ConstFold Test27FFIDualABI Test28Utf8Strings Test35NetworkLoopback Test42SupportMisc Test49IntegerOpReuse Test59Export Test66ClosureFastPath Test82RuntimeLocale Test86CafMemoization Test119FFINoRefc Test121CgRuntime Test24CStructSupport Test120CStruct Test169Strings Test125LazyMemo Test126LazySelfForce Test136NetBufLength Test138ExportWideIO Test148TargetOs Test149StrLiteralFold Test192SmallFolds Test193ThreadStack Test196GetLineOwnership Test200NamedFold Test202DeadTargetBranch Test209LazyForceFrames Test211IntegerLiteralAlts Test213FoldrLoop Test215StringPositions Test234RefcountSaturation Test235ExitWhileThreadRuns Test236StructReadOrder Test237StructAccess"
 
 # Test201CafEval updates counter and then reads it. rc2 memoizes the IORef
 # and prints 4. RefC creates a second IORef and prints its initial 3.

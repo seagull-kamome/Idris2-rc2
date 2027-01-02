@@ -1205,11 +1205,14 @@ emitRC sink (RExtPrim fc _ p args postDrop) _ = do
         ["prim__newIORef", "prim__readIORef", "prim__writeIORef", "prim__newArray",
          "prim__arrayGet", "prim__arraySet",
          "prim__os", "prim__codegen", "prim__onCollect", "prim__onCollectAny" ]
-    case p of
-        NS _ (UN (Basic pn)) =>
-           unless (elem pn prims) $ throw $ InternalError $ "[rc2] Unknown primitive: " ++ cName p
-        _ => throw $ InternalError $ "[rc2] Unknown primitive: " ++ cName p
-    emit fc $ "// call to external primitive " ++ cName p
+    -- Not `cName`: these are functions of the runtime (`idris2rc2_ioprims.h`).
+    prim : String <- case p of
+        NS ns (UN (Basic pn)) =>
+           if elem pn prims
+              then pure "idris2rc2_\{showNSWithSep "_" ns}_\{pn}"
+              else throw $ InternalError "[rc2] Unknown primitive: \{show p}"
+        _ => throw $ InternalError "[rc2] Unknown primitive: \{show p}"
+    emit fc "// call to external primitive \{show p}"
     -- ext-prim args follow the same borrow/move contract as an
     -- ordinary ROp's operands (see RC.idr's own annotate RExtPrim
     -- case) -- box any that happen to be native locals first.
@@ -1221,7 +1224,7 @@ emitRC sink (RExtPrim fc _ p args postDrop) _ = do
     -- dropped after the call as well: doc/c-struct-support.md, "A native
     -- operand of `RExtPrim`".
     finalizeSinkWithDrop fc sink
-      "idris2rc2_\{cName p}(\{showSep ", " (map (\(e, _, _) => e) argsWithFresh)})"
+      "\{prim}(\{showSep ", " (map (\(e, _, _) => e) argsWithFresh)})"
       (map idName postDrop ++ mapMaybe (\(_, fresh, _) => fresh) argsWithFresh
          ++ concatMap (\(_, _, pending) => pending) argsWithFresh)
 

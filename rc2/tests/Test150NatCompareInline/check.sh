@@ -12,7 +12,7 @@ fail() { echo "FAIL  $name ($1)"; }
 
 dump="$TMP/${name}_rc2.rcexpr"
 
-calls="$(grep -c 'compare_Ord_Integer' "$dump" || true)"
+calls="$(grep -cE 'compare_+Ord_+Integer' "$dump" || true)"
 if [ "$calls" = "0" ]; then
     pass "Nat comparisons: no call to the 3-way Integer compare"
 else

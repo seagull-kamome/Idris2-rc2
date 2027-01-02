@@ -37,77 +37,102 @@ import Protocol.Hex
 
 %default total
 
--- Name mangling (matches Compiler.RC2.RC2's original scheme, kept for
--- generated-symbol stability)
+-- The C name of an Idris name (rc2/doc/c-names.md). Each can be read back from
+-- left to right, so no two names get the same one, and it depends on nothing but
+-- the name, so modules compiled apart (`--inc rc2`) agree on it.
 
-export
-cCleanString : String -> String
-cCleanString cs = showcCleanString (unpack cs) ""
+||| The word for a character that can't stand in a C name as it is.
+symbolWord : Char -> String
+symbolWord ' ' = "space"
+symbolWord '!' = "bang"
+symbolWord '"' = "quotation"
+symbolWord '#' = "number"
+symbolWord '$' = "dollar"
+symbolWord '%' = "percent"
+symbolWord '&' = "and"
+symbolWord '\'' = "tick"
+symbolWord '(' = "parenOpen"
+symbolWord ')' = "parenClose"
+symbolWord '*' = "star"
+symbolWord '+' = "plus"
+symbolWord ',' = "comma"
+symbolWord '-' = "minus"
+symbolWord '.' = "dot"
+symbolWord '/' = "slash"
+symbolWord ':' = "colon"
+symbolWord ';' = "semicolon"
+symbolWord '<' = "lt"
+symbolWord '=' = "eq"
+symbolWord '>' = "gt"
+symbolWord '?' = "question"
+symbolWord '@' = "at"
+symbolWord '[' = "bracketOpen"
+symbolWord '\\' = "backslash"
+symbolWord ']' = "bracketClose"
+symbolWord '^' = "hat"
+symbolWord '`' = "backquote"
+symbolWord '{' = "braceOpen"
+symbolWord '|' = "or"
+symbolWord '}' = "braceClose"
+symbolWord '~' = "tilde"
+symbolWord c = "u" ++ leftPad '0' 4 (asHex (cast c)) ++ "_"
+
+||| A letter or digit of a C name, which is ASCII.
+isPlain : Char -> Bool
+isPlain c = c < chr 128 && isAlphaNum c
+
+||| `s` with each `_` as `underscore` and each other symbol as `mark` and its word.
+spell : (underscore : String) -> (mark : String) -> String -> String
+spell underscore mark = concatMap char . unpack
   where
-    showcCleanString : List Char -> String -> String
-    showcCleanString [] = id
-    showcCleanString (c ::cs) = (showcCleanStringChar c) . showcCleanString cs
-      where
-        showcCleanStringChar : Char -> String -> String
-        showcCleanStringChar ' ' = ("_" ++)
-        showcCleanStringChar '!' = ("_bang" ++)
-        showcCleanStringChar '"' = ("_quotation" ++)
-        showcCleanStringChar '#' = ("_number" ++)
-        showcCleanStringChar '$' = ("_dollar" ++)
-        showcCleanStringChar '%' = ("_percent" ++)
-        showcCleanStringChar '&' = ("_and" ++)
-        showcCleanStringChar '\'' = ("_tick" ++)
-        showcCleanStringChar '(' = ("_parenOpen" ++)
-        showcCleanStringChar ')' = ("_parenClose" ++)
-        showcCleanStringChar '*' = ("_star" ++)
-        showcCleanStringChar '+' = ("_plus" ++)
-        showcCleanStringChar ',' = ("_comma" ++)
-        showcCleanStringChar '-' = ("__" ++)
-        showcCleanStringChar '.' = ("_dot" ++)
-        showcCleanStringChar '/' = ("_slash" ++)
-        showcCleanStringChar ':' = ("_colon" ++)
-        showcCleanStringChar ';' = ("_semicolon" ++)
-        showcCleanStringChar '<' = ("_lt" ++)
-        showcCleanStringChar '=' = ("_eq" ++)
-        showcCleanStringChar '>' = ("_gt" ++)
-        showcCleanStringChar '?' = ("_question" ++)
-        showcCleanStringChar '@' = ("_at" ++)
-        showcCleanStringChar '[' = ("_bracketOpen" ++)
-        showcCleanStringChar '\\' = ("_backslash" ++)
-        showcCleanStringChar ']' = ("_bracketClose" ++)
-        showcCleanStringChar '^' = ("_hat" ++)
-        showcCleanStringChar '_' = ("_" ++)
-        showcCleanStringChar '`' = ("_backquote" ++)
-        showcCleanStringChar '{' = ("_braceOpen" ++)
-        showcCleanStringChar '|' = ("_or" ++)
-        showcCleanStringChar '}' = ("_braceClose" ++)
-        showcCleanStringChar '~' = ("_tilde" ++)
-        showcCleanStringChar c
-           = if c < chr 32 || c > chr 126
-                then (("u" ++ leftPad '0' 4 (asHex (cast c))) ++)
-                else strCons c
+    char : Char -> String
+    char '_' = underscore
+    char c = if isPlain c then singleton c else mark ++ symbolWord c
 
-||| Idris `Name` -> C identifier mangling. `export`ed for
-||| `Compiler.RC2.Opts.DualABI`'s own reuse (Stage 4's own worker naming
-||| embeds the *original* function's own mangled name -- see
-||| `DualABI.idr`'s own `freshName` doc comment -- so a worker's own C
-||| name is legible on sight instead of an opaque counter).
+||| A part of a namespace, or a name written like one. What follows it can be a
+||| `_` and another name, so what its own `_` and symbols become starts with
+||| `_0`, which no name after a `_` does.
+cCapitalised : String -> String
+cCapitalised = spell "_0_" "_0"
+
+||| An identifier, an operator or the text of a generated name.
+export
+cIdent : String -> String
+cIdent s = case strM s of
+    StrCons c _ => if isUpper c || c >= chr 128 then cCapitalised s else spell "__" "_" s
+    StrNil => ""
+
+||| The C name of `n`, or the rest of one after its namespace.
+spellName : Name -> String
+spellName (NS ns n) = concatMap (\part => cCapitalised part ++ "_") (reverse (unsafeUnfoldNamespace ns)) ++ spellName n
+spellName (UN (Basic n)) = cIdent n
+spellName (UN (Field n)) = cIdent ("." ++ n)
+spellName (UN Underscore) = cIdent "_"
+spellName (MN n i) = cIdent n ++ "_" ++ cIdent (show i)
+spellName (PV n d) = "pat_0" ++ spellName n
+spellName (DN _ n) = spellName n
+spellName (Nested i n) = "n__" ++ cIdent (show i) ++ "_" ++ spellName n
+spellName (CaseBlock x y) = "case__" ++ cIdent (show x) ++ "_" ++ cIdent (show y)
+spellName (WithBlock x y) = "with__" ++ cIdent (show x) ++ "_" ++ cIdent (show y)
+spellName (Resolved i) = "fn_0" ++ cIdent (show i)
+
+||| Idris `Name` -> C identifier. `export`ed for the passes that name the
+||| functions they make after the original one (`DualABI.freshName`,
+||| `SpecClosure`, `Trmc`, ...), so that such a C name is legible on sight
+||| instead of an opaque counter.
+|||
+||| A name outside any namespace is not the program's: it is a C function's
+||| (`Emit.Foreign`), or one a pass made from `cName`'s result. So a string that
+||| is a C name already stays as it is there.
 export
 cName : Name -> String
-cName (NS ns n) = cCleanString (showNSWithSep "_" ns) ++ "_" ++ cName n
-cName (UN n) = cUserName n
+cName n = case n of
+    UN (Basic s) => asIs s
+    MN s i => asIs s ++ "_" ++ cIdent (show i)
+    _ => spellName n
   where
-    cUserName : UserName -> String
-    cUserName (Basic n) = cCleanString n
-    cUserName (Field n) = "rec__" ++ cCleanString n
-    cUserName Underscore = cCleanString "_"
-cName (MN n i) = cCleanString n ++ "_" ++ cCleanString (show i)
-cName (PV n d) = "pat__" ++ cName n
-cName (DN _ n) = cName n
-cName (Nested i n) = "n__" ++ cCleanString (show i) ++ "_" ++ cName n
-cName (CaseBlock x y) = "case__" ++ cCleanString (show x) ++ "_" ++ cCleanString (show y)
-cName (WithBlock x y) = "with__" ++ cCleanString (show x) ++ "_" ++ cCleanString (show y)
-cName (Resolved i) = "fn__" ++ cCleanString (show i)
+    asIs : String -> String
+    asIs s = if all (\c => isPlain c || c == '_') (unpack s) then s else cIdent s
 
 ||| The C function a module defining `main` gets for running it, which the
 ||| `main()` written at the link of an incremental build calls.
@@ -968,23 +993,23 @@ boxedConstExpr c = do
     dyngen = case c of
         I x => if immInt64 (cast x)
             then pure "IDRIS2RC2_IMM_INT64(INT64_C(\{show x}))"
-            else orStagen $ CDI64 $ cCleanString $ show x
+            else orStagen $ CDI64 $ cIdent $ show x
         I8 x  => pure "idris2rc2_mkInt8(INT8_C(\{show x}))"
         I16 x => pure "idris2rc2_mkInt16(INT16_C(\{show x}))"
         I32 x => pure "idris2rc2_mkInt32(INT32_C(\{show x}))"
         I64 x => if immInt64 (cast x)
             then pure "IDRIS2RC2_IMM_INT64(INT64_C(\{show x}))"
-            else orStagen $ CDI64 $ cCleanString $ show x
+            else orStagen $ CDI64 $ cIdent $ show x
         BI x => if immInt64 x
             then pure "IDRIS2RC2_IMM_INT64(INT64_C(\{show x}))"
-            else orStagen $ CDInt $ cCleanString $ show x
+            else orStagen $ CDInt $ cIdent $ show x
         B8 x  => pure "idris2rc2_mkBits8(UINT8_C(\{show x}))"
         B16 x => pure "idris2rc2_mkBits16(UINT16_C(\{show x}))"
         B32 x => pure "idris2rc2_mkBits32(UINT32_C(\{show x}))"
         B64 x => if cast x < the Integer 9223372036854775808
            then pure "IDRIS2RC2_IMM_BITS64(UINT64_C(\{show x}))"
            else orStagen $ CDB64 $ show x
-        Db x => orStagen $ CDDb $ cCleanString $ cDouble x
+        Db x => orStagen $ CDDb $ cIdent $ cDouble x
         Ch x  => pure "idris2rc2_mkChar(\{escapeChar x})"
         Str _ => orStagen $ CDStr !(getNextCounter)
         PrT t => pure $ cPrimType t

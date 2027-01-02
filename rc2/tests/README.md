@@ -19,7 +19,8 @@ them; its header comment says how to run one by hand.
 7. **cell pool, String primitives and libraries** (`pool/run.sh`, `strings/run.sh`, `library/run.sh`).
 8. **unit tests** (`unit/`): the compiler package on `RCExp` built by hand, for shapes of a
    `case` that no program of the suite produces (`mkConCase`/`mkConstCase`, `DualABI.structCase`
-   and `structSites`), built against the **installed** `rc2` and compared with `unit/unit.expected`.
+   and `structSites`), and the C names of Idris names (`doc/c-names.md`), built against the
+   **installed** `rc2` and compared with `unit/unit.expected`.
    `verify.sh --skip-build` does not install: after a change to the compiler, run
    `idris2 --install rc2.ipkg` in `rc2/` first, or the test checks the old one.
 
@@ -264,6 +265,7 @@ program's generated C.
 | `Test235ExitWhileThreadRuns` | `main` ends while a `fork`ed thread still reads a top-level value (`doc/runtime-lifecycle.md`) | saved |
 | `Test236StructReadOrder` | a struct field read before a C call, an unknown action or a finalizer changes the struct keeps the value from before (`doc/branch-sinking.md`) | saved valgrind C |
 | `Test237StructAccess` | the C compiler keeps `setField` in front of a header's inline function that reads the field, and reads a field again in a loop that waits for another thread (`doc/c-struct-support.md`) | saved valgrind C |
+| `Test238CNames` | names that used to become one C name (`f'` and `f_tick`, a lambda in `f` and `f_0`, `P_Q.g` and `P.Q.g`, `あ` and `u3042`), called from another module; the same with `--inc rc2` (`doc/c-names.md`) | saved check.sh |
 | `Test193ThreadStack` | the stack of a `fork` and of a `forkJoin` thread: the stack limit, 16 MB when it is unlimited, `IDRIS2RC2_THREAD_STACK` (`doc/concurrency.md`) | saved valgrind check.sh C |
 | `Test209LazyForceFrames` | a lazy cell forcing itself is found at any nesting depth: chains of 1 to 10,000 cells evaluate each thunk once; cells that lead into a cycle, directly or through a new cell at each step, stop the program before one is entered twice (cells built in C, `doc/lazy-memoization.md`) | saved |
 

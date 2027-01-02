@@ -798,7 +798,7 @@ char const idris2rc2_constr_Double[] = "Double";
 char const idris2rc2_constr_Integer[] = "Integer";
 char const idris2rc2_constr_Char[] = "Char";
 char const idris2rc2_constr_String[] = "String";
-char const idris2rc2_constr____gt[] = "->";
+char const idris2rc2_constr__minus_gt[] = "->";
 // `%World` joins this set for the same reason as everything else here --
 // `PrimIO.unsafeCreateWorld`'s own `%MkWorld` construction references it as
 // a bare typecase `TyCon` value (Compiler.CompileExpr.toCExpTm's `Ref fc
