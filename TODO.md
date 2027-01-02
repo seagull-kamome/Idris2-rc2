@@ -135,7 +135,7 @@ this survey is a complete index.
 
 - `ForeignDivert.idr`の`diverted`の`prim__currentDir`の行と、その上のコメントの理由。
 - `idris2rc2_ioprims.c`/`.h`の`idris2rc2_currentDirFixed`。
-- `rc2/doc/fastpack-fix.md`と`rc2/doc/ja/fastpack-fix.md`の表の行、`Test37SystemMisc`の先頭のコメント。
+- `rc2/doc/fastpack-fix.md`の表の行と、`Test37SystemMisc`の先頭のコメント。
 
 `Test37SystemMisc`の、消したフォルダの中で`currentDir`を呼ぶ部分は残す。外した後にvalgrindで漏れが
 0なら、上流の直しが入っている。
