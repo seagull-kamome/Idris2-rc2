@@ -7,11 +7,27 @@ name="$2"
 pass() { echo "PASS  $name ($1)"; }
 fail() { echo "FAIL  $name ($1)"; }
 
-# Each wide alternative compares with its literal's static.
+# Count distinct statics. Inlining can duplicate classify's comparisons.
 c="$TMP/${name}_rc2.c"
-alts="$(grep -cE 'idris2rc2_eq_Integer_raw\([a-z_0-9]+, \(\(IDRIS2RC2_Value\*\)&idris2rc2_constant_Integer_' "$c" || true)"
-if [ "$alts" -ge 3 ]; then
-    pass "$alts wide alternative(s) compared with a static"
+alts="$(grep -oE 'idris2rc2_eq_Integer_raw\([a-z_0-9]+, \(\(IDRIS2RC2_Value\*\)&idris2rc2_constant_Integer_[0-9_]+' "$c" |
+    cut -d'&' -f2 | sort -u | wc -l)"
+if [ "$alts" -ge 4 ]; then
+    pass "$alts distinct wide alternatives compared with statics"
 else
-    fail "$alts wide alternative(s) compared with a static (want at least 3) in $c"
+    fail "$alts distinct wide alternatives compared with statics (want at least 4) in $c"
+fi
+
+# Find the definition containing isig's alternatives, even after inlining.
+# Ignore any comparisons in unrelated definitions.
+dump="$TMP/${name}_rc2.rcexpr"
+if awk -v RS='' '
+    / 100000000000000000000:BI ->/ && / 7:BI ->/ {
+        found = 1
+        if (/ (cmp|op) (==|<|<=|>|>=)Integer /) bad = 1
+    }
+    END { exit !(found && !bad) }
+' "$dump"; then
+    pass "comparisons in both Integer alternatives folded"
+else
+    fail "missing Integer alternative or unfolded comparison in $dump"
 fi

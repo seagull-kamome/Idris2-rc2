@@ -127,7 +127,7 @@ the GMP expressions that need rc2's `Integer` calling convention.
 | `Test168NumericEdge/ShiftCount` | shifts by a count past 64 bits and by a negative one give what the type checker computes, for `Integer` and the signed types (`doc/shifts.md`) | saved valgrind |
 | `Test91IntConstFold` | `Int` folded like `Int64`, large `Integer` literals read at compile time | refc valgrind check.sh |
 | `Test210StaticInteger` | an `Integer` literal outside the immediate range is a read-only GMP static (one, two and three limbs, negative), no operation writes into it, and a list of them is a constant constructor; `check.sh` asserts the commented statics, the constructors and no run-time parse | refc valgrind check.sh |
-| `Test211IntegerLiteralAlts` | a `case` alternative on a wide `Integer` literal compares the scrutinee with the literal's static; `check.sh` asserts the comparisons | saved valgrind check.sh |
+| `Test211IntegerLiteralAlts` | wide `Integer` alternatives compare against GMP statics and comparisons inside wide and small alternatives fold (`doc/const-caf-fold.md`) | saved valgrind check.sh |
 | `Test212CompileFailStatus` | `idris2-rc2` exits nonzero when code generation fails: `check.sh` compiles a program with an `%export` of an unsupported type (rc2 throws) and one calling an undeclared C function (the C compiler fails) | refc check.sh |
 | `Test233IROnly` | `ironly` produces the final whole-program IR and skips C generation | refc check.sh |
 
@@ -203,6 +203,7 @@ the GMP expressions that need rc2's `Integer` calling convention.
 | `Test114Inline/InlineCalleeFirst` | Criterion A judged on the callee's rewritten body, callees first: a call chain and compare-based `<=` vanish, recursion and an over-threshold sum of small pieces stay calls (`doc/inlining.md`) | refc valgrind check.sh |
 | `Test114Inline/FunDedup` | functions with equal bodies become one (`doc/fun-dedup.md`): two equal loops, a second round; a loop with another constant stays | refc valgrind check.sh |
 | `Test114Inline/incremental` | Two exported names keep separate entry points and share one private worker. Compare the module dumps with `nofundedup`. | check.sh |
+| `Test190ConstAltFold` | comparisons in `Int` and `Double` alternatives fold while preserving signed zero and NaN (`doc/const-caf-fold.md`) | refc valgrind check.sh |
 | `Test17ConstFold` | constant folding of ops, cases, comparisons and casts | saved valgrind |
 | `Test115ConstFoldClosure/ConstFoldClosure` | folding of closures, CAFs and case scrutinees | refc valgrind |
 | `Test115ConstFoldClosure/ConstFoldClosureCallthrough` | dispatch through a folded interface dictionary | refc valgrind |
