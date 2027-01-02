@@ -281,9 +281,10 @@ in `idris2rc2_memory.h`.
 **ThreadSanitizer: `tests/tsan.sh`**, run as `verify.sh`'s last phase
 (`--no-tsan` skips it). It builds the runtime and rc2base's C with
 `-fsanitize=thread`, links them with the generated C of these programs,
-and fails on any TSan warning:
-- `Test102` and `Test104`;
-- rc2base's `TestConcurrency`, `TestMVar` and `TestMultiThreadRC2`.
+and fails on any TSan warning, a wrong output or a status other than 0:
+- `Test102`, `Test104` and `Test234`;
+- rc2base's `TestConcurrency`, `TestMVar` and `TestMultiThreadRC2`;
+- control-async's `TestTask`.
 
 Each runs `TSAN_RUNS` times (default 3), since a race may show up in
 only some interleavings. Over 10 runs each they produced no warnings;

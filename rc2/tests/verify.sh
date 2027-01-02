@@ -806,6 +806,8 @@ elif [ "$DO_VALGRIND" -eq 1 ]; then
             report_fail "$name (valgrind)" "no ERROR SUMMARY: valgrind did not finish (a crash of its own) -- see $TMP/${name}_valgrind.log"
         elif [ "$errors" -ne 0 ]; then
             report_fail "$name (valgrind)" "$errors memory error(s) -- see $TMP/${name}_valgrind.log"
+        elif [ "$vg_status" != 0 ]; then
+            report_fail "$name (valgrind)" "exited ${vg_status:-without a status} -- see $TMP/${name}_valgrind.log"
         elif [ "$leaked" -eq 0 ]; then
             report_pass "$name (valgrind, 0 bytes definitely lost)"
         elif [ "$leaked" -eq "$expected_leak" ]; then

@@ -11,8 +11,9 @@
 # each program below with rc2/build/exec/idris2-rc2, links them
 # together, and runs each TSAN_RUNS times (default 3). Thread
 # interleavings differ from run to run, so a race may show up in only
-# some of them. Any "WARNING: ThreadSanitizer" is a FAIL; the reports
-# are kept in build/tsan/<name>.<run>.log.
+# some of them. A run fails on any "WARNING: ThreadSanitizer", when it does
+# not exit 0 or when its output is not the test's saved one. The reports are
+# kept in build/tsan/<name>.<run>.log, with the reason as the last line.
 #
 # Prints PASS/FAIL lines like verify.sh; exits non-zero on any FAIL.
 # Expects idris2-rc2 already built and rc2base and control-async installed
@@ -87,24 +88,36 @@ for p in "${PROGRAMS[@]}"; do
         fail "$name (tsan)" "C build failed, see $work/cc.log"
         continue
     fi
-    warnings=0
+    failed_runs=0
     for run in $(seq 1 "$RUNS"); do
+        log="$OUT/$name.$run.log"
+        out="$OUT/$name.$run.out"
         # TSan's shadow memory needs a fixed address layout; newer kernels
         # randomise too much of it otherwise.
         # Ten times verify.sh's TEST_TIMEOUT: TSan slows a program down a lot.
         timeout --kill-after=5 "$((${TEST_TIMEOUT:-60} * 10))" \
-            setarch -R "$work/$name" > /dev/null 2> "$OUT/$name.$run.log"
-        case $? in
-            124|137) echo "timed out after $((${TEST_TIMEOUT:-60} * 10))s (TEST_TIMEOUT)" >> "$OUT/$name.$run.log"
-                     warnings=$((warnings + 1)) ;;
-        esac
-        n="$(grep -c 'WARNING: ThreadSanitizer' "$OUT/$name.$run.log")"
-        warnings=$((warnings + n))
+            setarch -R "$work/$name" > "$out" 2> "$log"
+        status=$?
+        # TSan makes a run with warnings exit 66.
+        warnings="$(grep -c 'WARNING: ThreadSanitizer' "$log")"
+        if [ "$warnings" -ne 0 ]; then
+            reason="$warnings warning(s)"
+        elif [ "$status" -eq 124 ] || [ "$status" -eq 137 ]; then
+            reason="timed out after $((${TEST_TIMEOUT:-60} * 10))s (TEST_TIMEOUT)"
+        elif [ "$status" -ne 0 ]; then
+            reason="exited $status"
+        elif ! cmp -s "${src%.idr}.expected" "$out"; then
+            reason="output other than $name.expected"
+        else
+            continue
+        fi
+        failed_runs=$((failed_runs + 1))
+        echo "$reason" >> "$log"
     done
-    if [ "$warnings" -eq 0 ]; then
+    if [ "$failed_runs" -eq 0 ]; then
         pass "$name (tsan, $RUNS runs)"
     else
-        fail "$name (tsan)" "$warnings warning(s) over $RUNS runs, see $OUT/$name.*.log"
+        fail "$name (tsan)" "$failed_runs of $RUNS runs failed, the last one: $reason; see $OUT/$name.*"
     fi
 done
 

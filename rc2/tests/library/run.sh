@@ -17,6 +17,11 @@ fail() { echo "FAIL  library ($1)"; status=1; }
 check() { # check <what> <expected file> <actual file>
   if diff -u "$2" "$3" > "$OUT/diff.txt"; then pass "$1"; else fail "$1: see $OUT/diff.txt"; head -n 10 "$OUT/diff.txt"; fi
 }
+run() { # run <output file> <program...>: a status other than 0 becomes the last line
+  local out=$1 code; shift
+  "$@" > "$out" 2>&1; code=$?
+  [ "$code" -eq 0 ] || echo "exited $code" >> "$out"
+}
 
 for kind in static shared; do
   for pair in "addlib AddLib" "add2lib Add2Lib"; do
@@ -50,25 +55,25 @@ WANT
 # the static libraries into one C program: the same internal names in both, no clash
 S="$OUT/static/build/exec"
 if gcc -I"$RT" -I"$S" "$HERE/host.c" "$S/libaddlib.a" "$S/libadd2lib.a" $(cat "$S/addlib.link") -o "$OUT/host_static" 2> "$OUT/host_static.log"; then
-  "$OUT/host_static" > "$OUT/host_static.out" 2>&1; check "static libraries in a C host" "$OUT/host.want" "$OUT/host_static.out"
+  run "$OUT/host_static.out" "$OUT/host_static"; check "static libraries in a C host" "$OUT/host.want" "$OUT/host_static.out"
 else fail "static libraries: link, see $OUT/host_static.log"; fi
 
 # the shared libraries, the runtime shared as well
 H="$OUT/shared/build/exec"
 if gcc -I"$RT" -I"$H" "$HERE/host.c" -L"$H" -laddlib -ladd2lib $(cat "$H/addlib.link") -Wl,-rpath,"$H" -o "$OUT/host_shared" 2> "$OUT/host_shared.log"; then
-  "$OUT/host_shared" > "$OUT/host_shared.out" 2>&1; check "shared libraries in a C host" "$OUT/host.want" "$OUT/host_shared.out"
+  run "$OUT/host_shared.out" "$OUT/host_shared"; check "shared libraries in a C host" "$OUT/host.want" "$OUT/host_shared.out"
 else fail "shared libraries: link, see $OUT/host_shared.log"; fi
 
 # a host that loads a library when it runs
 printf '3\n' > "$OUT/dl.want"
 if gcc -I"$RT" "$HERE/dl.c" $(cat "$H/addlib.link") -ldl -o "$OUT/host_dl" 2> "$OUT/host_dl.log"; then
-  "$OUT/host_dl" "$H/libaddlib.so" > "$OUT/host_dl.out" 2>&1; check "a library loaded with dlopen" "$OUT/dl.want" "$OUT/host_dl.out"
+  run "$OUT/host_dl.out" "$OUT/host_dl" "$H/libaddlib.so"; check "a library loaded with dlopen" "$OUT/dl.want" "$OUT/host_dl.out"
 else fail "dlopen host: link, see $OUT/host_dl.log"; fi
 
 # an rc2 program as the host, with one runtime for it and for both libraries
 mkdir -p "$OUT/rc2host" && cp "$HERE/Host.idr" "$OUT/rc2host/"
 if ( cd "$OUT/rc2host" && IDRIS2_CFLAGS="-I$H" IDRIS2_LDFLAGS="-L$H -Wl,-rpath,$H" "$RC2" --cg rc2 --directive sharedruntime -o host Host.idr > build.log 2>&1 ); then
-  "$OUT/rc2host/build/exec/host" > "$OUT/rc2host.out" 2>&1; printf '(3, 30)\n' > "$OUT/rc2host.want"
+  run "$OUT/rc2host.out" "$OUT/rc2host/build/exec/host"; printf '(3, 30)\n' > "$OUT/rc2host.want"
   check "an rc2 program using two shared libraries" "$OUT/rc2host.want" "$OUT/rc2host.out"
   if ldd "$OUT/rc2host/build/exec/host" | grep -q "libidris2rc2.so"; then pass "the rc2 host links the shared runtime"; else fail "the rc2 host does not use libidris2rc2.so"; fi
 else fail "rc2 host: build, see $OUT/rc2host/build.log"; fi

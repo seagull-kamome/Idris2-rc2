@@ -19,7 +19,7 @@ if ( cd "$OUT" && idris2 --build unit.ipkg > build.log 2>&1 ); then
 else
   echo "FAIL  unit (build, see $OUT/build.log)"; tail -n 5 "$OUT/build.log"; exit 1
 fi
-"$OUT/build/exec/rc2-unit" > "$OUT/unit.out" 2>&1
+"$OUT/build/exec/rc2-unit" > "$OUT/unit.out" 2>&1 || echo "exited $?" >> "$OUT/unit.out"
 if diff -u "$HERE/unit.expected" "$OUT/unit.out" > "$OUT/diff.txt"; then
   echo "PASS  unit (mkConCase, mkConstCase, structCase, mergeCmp, namedFold)"
 else

@@ -14,7 +14,8 @@ them; its header comment says how to run one by hand.
    `--directive dumprcexpr` and run.
 4. **valgrind**: the leak-sensitive tests again, failing on any memory
    error or on any leak (`KNOWN_LEAK_BYTES` is empty).
-5. **tsan**: the threaded tests under ThreadSanitizer (`tsan.sh`).
+5. **tsan**: the threaded tests under ThreadSanitizer (`tsan.sh`), failing on any
+   warning or on a wrong output.
 6. **Expected output regeneration** (`test-regen.sh`), using stand-in compilers in a temporary tree.
 7. **cell pool, String primitives and libraries** (`pool/run.sh`, `strings/run.sh`, `library/run.sh`).
 8. **unit tests** (`unit/`): the compiler package on `RCExp` built by hand, for shapes of a
@@ -49,6 +50,9 @@ The runner counts each `FAIL  ` line from a `check.sh` or suite script.
 If a script exits unsuccessfully without reporting a failure, the runner
 counts one failure for that script. A failed `check.sh` prevents its own
 test's saved answer from being replaced.
+
+Every pass also fails a program that does not exit 0, even when its output
+is right: one can crash while it releases its values at the end.
 
 Other marks in the tables below:
 
