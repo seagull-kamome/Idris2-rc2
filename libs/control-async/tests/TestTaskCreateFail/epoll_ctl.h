@@ -6,14 +6,14 @@
 #include <errno.h>
 #include <sys/epoll.h>
 
-static int epoll_add_fails_at; // 0: no addition fails
+static int idris2rc2_test_epoll_add_fails_at; // 0: no addition fails
 
-static inline int epoll_ctl_or_fail(int epfd, int op, int fd, struct epoll_event *event) {
-  if (op == EPOLL_CTL_ADD && epoll_add_fails_at > 0 && --epoll_add_fails_at == 0) {
+static inline int idris2rc2_test_epoll_ctl(int epfd, int op, int fd, struct epoll_event *event) {
+  if (op == EPOLL_CTL_ADD && idris2rc2_test_epoll_add_fails_at > 0 && --idris2rc2_test_epoll_add_fails_at == 0) {
     errno = ENOSPC;
     return -1;
   }
   return epoll_ctl(epfd, op, fd, event);
 }
 
-#define epoll_ctl epoll_ctl_or_fail
+#define epoll_ctl idris2rc2_test_epoll_ctl

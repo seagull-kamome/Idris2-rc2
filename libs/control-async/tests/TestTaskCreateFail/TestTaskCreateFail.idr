@@ -19,7 +19,7 @@ import System.Posix.FileDesc
 %default covering
 
 -- The n-th addition to an `epoll` from now fails with ENOSPC.
-%foreign "CExpr:(epoll_add_fails_at = $1),libc,sys/epoll.h"
+%foreign "CExpr:(idris2rc2_test_epoll_add_fails_at = $1),libc,sys/epoll.h"
 prim__failAt : Int32 -> PrimIO Int32
 
 failAt : Int32 -> IO ()
