@@ -16,7 +16,7 @@ rc2 is developed without modifying the upstream Idris 2 codebase. It lives in it
 - [Quick Start](#quick-start) ([Environment](#1-environment-setup) / [Build & Install](#2-building-and-installing-rc2) / [Companion Library](#3-installing-the-support-library-rc2base) / [Compiling Programs](#4-compiling-and-running-programs) / [Self-Hosting](#5-building-the-compiler-with-rc2-itself-self-hosting-no-chez-scheme) / [Profiling](#profiling-build-performance---timing))
 - [Ecosystem and Developer Tools](#ecosystem-and-developer-tools) ([rc2base](#libsrc2base-native-c-abi-toolkit) / [control-async](#libscontrol-async-tasks-and-non-blocking-sockets) / [web](#libsweb-http-client-and-servers) / [text-re2](#libstext-re2-google-re2-regex-bindings) / [sqlite, notcurses, sdl3, opengl, stb-image & termui](#other-bindings-sqlite-notcurses-sdl3-opengl-stb-image-termui) / [rcexpr-lint](#toolsrcexpr-lint-ir-static-checker) / [rcexpr-diff](#toolsrcexpr-diff-ir-diff-tool) / [c-split](#toolsc-split-c-file-splitter) / [idris2-browser](#toolsidris2-browser-package-browser))
 - [Architecture and Optimization Pipeline](#architecture-and-optimization-pipeline) ([Repository Layout](#repository-layout) / [Compiler Structure](#compiler-structure-rc2) / [Pipeline Order](#pipeline-order) / [Optimization Passes](#ten-key-optimizations))
-- [Deliberate Differences from Upstream RefC](#deliberate-differences-from-upstream-refc) ([Char](#1-full-unicode-scalar-values-for-char) / [String](#2-codepoint-semantics-and-nul-safe-string) / [pthread](#3-real-multithreaded-concurrency-pthread) / [%export](#4-native-c-abi-export-export) / [Lifecycle](#5-process-lifecycle-and-locale-independent-formatting) / [CAF & Lazy Memoization](#6-caf-and-lazy--inf-memoization))
+- [Deliberate Differences from Upstream RefC](#deliberate-differences-from-upstream-refc) ([Char](#1-full-unicode-scalar-values-for-char) / [String](#2-codepoint-semantics-and-nul-safe-string) / [pthread](#3-real-multithreaded-concurrency-pthread) / [%export](#4-native-c-abi-export-export) / [Lifecycle](#5-process-lifecycle-and-locale-independent-formatting) / [CAF & Lazy Memoization](#6-caf-and-lazy--inf-memoization) / [Numbers](#8-numbers-that-agree-with-the-type-checker))
 - [%cg rc2 Directives](#cg-rc2-directives)
 - [Incremental Compilation (--inc rc2)](#incremental-compilation---inc-rc2)
 - [Testing and Quality Assurance](#testing-and-quality-assurance) ([verify.sh](#full-regression-suite-verifysh) / [snapshot & nopass](#verifying-non-altering-changes-snapshotsh-nopasssh) / [bench.sh](#performance-benchmarks-benchsh) / [Linter Tests](#ir-linter-unit-tests))
@@ -401,8 +401,6 @@ rc2's generated `main()` invokes lifecycle hooks `idris2rc2_rtInit()` and `idris
 
 Number conversions (`Double <-> String`) employ a custom decimal converter that outputs exact, minimal round-trip strings, remaining entirely independent of locale decimal point conventions (`LC_NUMERIC`).
 
-A cast from `String` to a number gives what the type checker computes for the same string, so that a proof such as `the Integer (cast "1 2") = 0` by `Refl` holds in the running program too. The whole string has to be one number, and anything else is 0, for every target type: `cast " 5"` and `cast "12abc"` are 0, `cast "3.7"` is 3 as an `Integer`, and `cast "1/2"` is 0.5 as a `Double`, because the type checker runs on Chez Scheme and reads what it reads. RefC uses C's conversions, which read as far as they can and differ from type to type. `rc2/doc/cast-fold-scope.md` has the full table.
-
 ### 6. CAF and Lazy / Inf Memoization
 
 In upstream RefC, zero-argument top-level definitions (CAFs) were re-evaluated on every reference. For example, `counter = unsafePerformIO (newIORef 0)` generated separate IORef instances upon each access. rc2 inserts `RMemoize` IR nodes after constant folding to atomically evaluate, cache, and share results across all references (producing the expected `0 1 2` output matching Chez Scheme).
@@ -411,6 +409,18 @@ Similarly, upstream RefC lowered `Delay`/`Force` into standard closures, re-runn
 
 ### 7. C Expressions as `%foreign` Targets (`CExpr:`)
 `%foreign "CExpr:abs($1),libc,stdlib.h"` binds a declaration to a C expression or constant (a macro, `O_CREAT`) instead of a function name, so no C shim is needed; `$1`, `$2`, ... are the arguments and are substituted in parentheses. In a declaration with an `Integer` result, `$r` is the GMP out-parameter (`"CExpr:mpz_add($r, $1, $2),libgmp,gmp.h"`), so GMP functions bind without a shim. The header option may list several headers separated by `;` (`fcntl.h;sys/stat.h`; RefC reads it as one name). It has top priority among rc2's tags and other backends ignore it. See [`rc2/doc/ffi-cexpr.md`](rc2/doc/ffi-cexpr.md).
+
+### 8. Numbers That Agree with the Type Checker
+
+The type checker computes operations on literals itself, on Chez Scheme, and accepts the answer as a proof: `the Integer (cast "1 2") = 0` holds by `Refl`. The compiled program has to come to the same answer. Otherwise the proof is false when the program runs, and a total program can reach a branch that the type checker ruled out.
+
+Upstream RefC gives other answers in the three places below. rc2 used to do the same, and now follows the type checker:
+
+- **Casts from `String` to a number**: the whole string has to be one number, and anything else is 0, for every target type. `cast " 5"` and `cast "12abc"` are 0, `cast "3.7"` is 3 as an `Integer`, and `cast "1/2"` is 0.5 as a `Double`. RefC uses C's conversions, which read as far as they can and differ from type to type. See [`rc2/doc/cast-fold-scope.md`](rc2/doc/cast-fold-scope.md).
+- **Shifts by any count**: a count past every bit of the value gives 0, or -1 for a negative value shifted right, and a negative count shifts the other way. RefC keeps only the low 64 bits of an `Integer`'s count and drops its sign, so 12345 shifted right by 2^64 is 12345 there. See [`rc2/doc/shifts.md`](rc2/doc/shifts.md), also for the one case where rc2 cuts an answer to the type and the type checker doesn't.
+- **Very small `Double` literals** (below about 2.2e-308, such as `5.0e-324`): the literal keeps its value. RefC writes C that doesn't compile, or a pattern that matches every number.
+
+A program that relied on the old answers has to change: to read `" 5"` as 5, for example, `trim` the string first.
 
 ---
 
