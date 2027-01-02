@@ -77,8 +77,9 @@ code (`show`, `printLn`) or in a shared Prelude function, not in what
 the section tests. Deep-recursion sections keep their real check: they
 overflow the C stack unless the pass they test fires.
 
-Tests with a `check.sh` are not merged: it names functions in one
-program's generated C.
+A `check.sh` that names generated functions must check the program that
+contains them. Test118 checks the portable FFI calls and Test119 checks
+the GMP expressions that need rc2's `Integer` calling convention.
 
 ## Language basics
 
@@ -226,12 +227,12 @@ program's generated C.
 | `Test118FFI/FFIStrings` | direct FFI and `fastPack`/`fastConcat`/`fastUnpack` | refc valgrind C |
 | `Test118FFI/WideDualABIWorker` | a dual-ABI worker with more parameters than the closure calling convention allows | refc valgrind C |
 | `Test118FFI/FFIMalloc` | `System.FFI` `malloc`/`free` | refc valgrind C |
-| `Test118FFI/FFIInteger` | `Integer` arguments and results of `%foreign` | refc valgrind C |
-| `Test118FFI/FFICExpr` | `%foreign "CExpr:..."` (`doc/ffi-cexpr.md`): constants, placeholders, `Integer` results via `$r` (GMP functions, heap Integers, closures), `$$`, nested commas and quotes, pointers, the generic wrapper. Each declaration has a `C:` twin shim; `check.sh` asserts the shim is never used, the argument parenthesisation, and (`CExprErrors/`) the compile-time error messages. The one `check.sh` in a merged test, since it names nothing section-specific but the generated C as a whole | saved valgrind check.sh C |
+| `Test118FFI/FFICExpr` | `CExpr:` constants, placeholders, `$$`, nested commas and quotes, pointers and the generic wrapper (`doc/ffi-cexpr.md`). RefC calls the C twins. The script checks that rc2 uses the expressions, parenthesises arguments and rejects the inputs in `CExprErrors/`. | refc valgrind check.sh C |
 | `Test118FFI/ForeignErrors` | programs that must fail to compile with the message in their `.err` file, never imported by the test: a `%foreign` with no implementation (`CExpr`/`RC2`/`RefC`/`C`), one returning a function, `getField` on a struct no `%foreign` signature names, `%export` of a `List` argument and of a `GCPtr` result. `check.sh` runs them with `CExprErrors/` and also fails on an `INTERNAL ERROR` or a compiled executable | check.sh |
 | `Test119FFINoRefc/GCPtrAliasString` | a `String` aliasing its `GCAnyPtr` argument is packed before the drop | saved valgrind C |
 | `Test119FFINoRefc/ConstCFStringReturn` | a `const char *` return compiles under `-Werror` | saved valgrind C |
 | `Test119FFINoRefc/CExprPriority` | `CExpr:` outranks `C:`/`RefC:` whatever the string order | saved valgrind C |
+| `Test119FFINoRefc/FFIInteger` | `Integer` arguments and results of `%foreign`, including GMP calls with `$r`, heap integers and closures. Check the inline and wrapper calls and reject use of the C twins. | saved valgrind check.sh C |
 | `Test27FFIDualABI` | FFI calls inlined with native arguments; no constant argument dropped | saved valgrind check.sh C |
 | `Test46FastPackUnconditional` | `fastPack`/`fastConcat` redirected to rc2's leak-free versions (`doc/fastpack-fix.md`) | refc valgrind |
 | `Test24CStructSupport` | `getField`/`setField` on a struct rc2 declares (`doc/c-struct-support.md`) | saved valgrind C |

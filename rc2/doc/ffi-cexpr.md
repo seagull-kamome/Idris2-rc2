@@ -24,7 +24,9 @@ prim__integerAdd : Integer -> Integer -> Integer
 Implementation: `Compiler.RC2.ForeignSpec` (parsing and checking),
 `Compiler.RC2.Emit.Foreign` (`ffiRawCall`, `emitGenericForeignWrapper`).
 Tests: `rc2/tests/Test118FFI/FFICExpr.idr`, its `check.sh` and
-`CExprErrors/`, and `rc2/tests/Test119FFINoRefc/CExprPriority.idr`.
+`CExprErrors/`. In `rc2/tests/Test119FFINoRefc/`, `CExprPriority.idr`
+checks tag priority and `FFIInteger.idr` exercises GMP arguments and
+results. Its `check.sh` checks the generated `$r` calls.
 
 ## Options
 

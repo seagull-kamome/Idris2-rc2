@@ -6,3 +6,4 @@
 #include "Test47ConstCFStringReturn.c"
 #include "Test129CExprPriority.c"
 #include "CollectSafe.c"
+#include "Test54FFIInteger.c"
