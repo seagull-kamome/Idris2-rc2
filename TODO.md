@@ -126,6 +126,20 @@ finding, it's the same gap `rc2/doc/concurrency.md`'s "Design: joinable
 fork" section already documents at length -- included here only so
 this survey is a complete index.
 
+## 上流の直しを取り込んだら外すもの: `currentDir`の差し替え(2027-01-02)
+
+`prim__currentDir`を`idris2rc2_currentDirFixed`に差し替えているのは、上流の`idris2_currentDirectory`
+(`support/c/idris_directory.c`)が、`getcwd`が失敗したときに自分のバッファを解放しないためだけ。
+上流には直しの提案がある(上流のPR 3998、2027-01-02の時点で未マージ)。`.github/ci/idris2-rev`を
+その直しを含む版に上げたら、次を外す。
+
+- `ForeignDivert.idr`の`diverted`の`prim__currentDir`の行と、その上のコメントの理由。
+- `idris2rc2_ioprims.c`/`.h`の`idris2rc2_currentDirFixed`。
+- `rc2/doc/fastpack-fix.md`と`rc2/doc/ja/fastpack-fix.md`の表の行、`Test37SystemMisc`の先頭のコメント。
+
+`Test37SystemMisc`の、消したフォルダの中で`currentDir`を呼ぶ部分は残す。外した後にvalgrindで漏れが
+0なら、上流の直しが入っている。
+
 ## ASCII以外の長い文字列リテラルの`strIndex` (2026-12-28)
 文字位置のアクセスは`rc2/doc/string-positions.md`の仕組みで速くなったが、リテラルは読み取り専用の領域に
 あるので、前回の位置も位置の表も持てない。ASCII以外の長いリテラルを`strIndex`で順に読むと、毎回先頭から
