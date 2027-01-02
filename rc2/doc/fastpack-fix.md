@@ -44,6 +44,7 @@ list):
 | `prim__setString` | `Data.Buffer` | `idris2rc2_setBufferStringFixed` | NUL (`strlen` of the argument) |
 | `prim__getString` | `Data.Buffer` | `idris2rc2_getBufferStringFixed` | NUL (`strncpy`, then a C string becomes the `String`) |
 | `prim__getStr` (`getLine`) | `Prelude.IO` | `idris2rc2_getStrFixed` | leak (upstream's `idris2_getStr` returns its malloc'd `getline` buffer, 8 KB a call), and NUL |
+| `prim__currentDir` (`currentDir`) | `System.Directory` | `idris2rc2_currentDirFixed` | leak (upstream's `idris2_currentDirectory` loses its 1,024-byte buffer when `getcwd` fails) |
 
 An alias of `idris2_getStr` of type `PrimIO String` uses the same counted
 line reader as `getLine`, including for embedded NUL bytes and at EOF.

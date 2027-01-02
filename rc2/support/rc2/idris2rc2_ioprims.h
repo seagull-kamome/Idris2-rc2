@@ -107,3 +107,5 @@ IDRIS2RC2_Value *idris2rc2_ioref_cas(IDRIS2RC2_Value *, IDRIS2RC2_Value *ioref, 
 
 // What Prelude.IO.prim__getStr is sent to instead; see idris2rc2_ioprims.c.
 IDRIS2RC2_Value *idris2rc2_getStrFixed(void);
+// The same for System.Directory.prim__currentDir.
+IDRIS2RC2_Value *idris2rc2_currentDirFixed(void);

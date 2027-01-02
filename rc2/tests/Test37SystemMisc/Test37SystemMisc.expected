@@ -5,6 +5,7 @@ has a.txt: True
 has b.txt: True
 changeDir back: ok
 removeDir: ok
+currentDir in a removed directory: []
 done
 collectSignal: ok
 raiseSignal: ok

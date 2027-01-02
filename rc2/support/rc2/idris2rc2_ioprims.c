@@ -308,3 +308,20 @@ IDRIS2RC2_Value *idris2rc2_getStrFixed(void) {
   free(buf);
   return r;
 }
+
+// What System.Directory.prim__currentDir (`currentDir`) is sent to instead
+// (Compiler/RC2/ForeignDivert.idr). Upstream's `idris2_currentDirectory` returns what
+// `getcwd` made of its own 1,024-byte malloc: NULL when it fails, and the buffer is lost.
+// The result here is a boxed `Ptr String`, which `currentDir` frees unless it is NULL.
+// The limit of 1,024 bytes is upstream's: a longer path is a failure.
+IDRIS2RC2_Value *idris2rc2_currentDirFixed(void) {
+  char *buf = malloc(1024);
+  IDRIS2RC2_VERIFY(buf, "malloc failed");
+  char *cwd = getcwd(buf, 1024);
+  if (cwd == NULL) {
+    int err = errno;
+    free(buf);
+    errno = err;
+  }
+  return idris2rc2_mkPtr(cwd);
+}

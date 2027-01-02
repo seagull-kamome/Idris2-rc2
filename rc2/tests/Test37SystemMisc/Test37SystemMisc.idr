@@ -5,8 +5,9 @@ module Main
 
 -- Smoke test for System.Directory (idris_directory.c, still a
 -- libidris2_support.a fallback -- rc2 has no native port of this one,
--- unlike Data.Buffer/System.Clock/network's idrnet_*): currentDir,
--- createDir, changeDir, openDir/nextDirEntry/closeDir, removeDir.
+-- unlike Data.Buffer/System.Clock/network's idrnet_*, except for
+-- currentDir, see doc/fastpack-fix.md): currentDir, createDir,
+-- changeDir, openDir/nextDirEntry/closeDir, removeDir.
 -- Membership-only checks on directory listing (never order -- the
 -- underlying readdir(3) order is not specified). Formerly
 -- Test37SystemDirectory.idr -- renamed Test37SystemMisc and absorbed
@@ -16,6 +17,7 @@ module Main
 -- compiler-internals angle of their own, so kept as a light-touch
 -- concatenation rather than woven together.
 
+import Data.List
 import System.Directory
 import System.File
 import System.File.Permissions
@@ -70,6 +72,18 @@ main = do
 
   removeDir dirName
   putStrLn "removeDir: ok"
+
+  -- A working directory that no longer exists: `getcwd` fails, and each call must
+  -- still free its buffer (valgrind).
+  Right () <- createDir dirName
+    | Left err => putStrLn ("createDir failed: " ++ show err)
+  True <- changeDir dirName
+    | False => putStrLn "changeDir failed"
+  removeDir (startDir ++ "/" ++ dirName)
+  gone <- for [1 .. 10] (\_ => currentDir)
+  putStrLn ("currentDir in a removed directory: " ++ show (catMaybes gone))
+  True <- changeDir startDir
+    | False => putStrLn "changeDir back failed"
 
   putStrLn "done"
 

@@ -31,10 +31,11 @@ record Diverted where
   arity : Nat
   cFunction : String
 
-||| The replaced functions. Two reasons (fastpack-fix.md): the result of
+||| The replaced functions. Three reasons (fastpack-fix.md): the result of
 ||| `fastPack`/`fastConcat`, and of `prim__getStr` (`getLine`), is a `char *` that
-||| the generic wrapper copies and never frees (a leak); every other entry takes a String as a `char *`, or gives a
-||| `char *` back, and loses the String's length at its first NUL byte.
+||| the generic wrapper copies and never frees (a leak); `prim__currentDir` loses its
+||| own buffer when `getcwd` fails; every other entry takes a String as a `char *`, or
+||| gives a `char *` back, and loses the String's length at its first NUL byte.
 diverted : List Diverted
 diverted =
   [ MkDiverted "Prelude.Types" "fastPack" 1 "idris2rc2_fastPackFixed"
@@ -48,6 +49,7 @@ diverted =
   , MkDiverted "Data.Buffer" "prim__setString" 4 "idris2rc2_setBufferStringFixed"
   , MkDiverted "Data.Buffer" "prim__getString" 4 "idris2rc2_getBufferStringFixed"
   , MkDiverted "Prelude.IO" "prim__getStr" 1 "idris2rc2_getStrFixed"
+  , MkDiverted "System.Directory" "prim__currentDir" 1 "idris2rc2_currentDirFixed"
   ]
 
 ||| The C function that replaces the declaration `n`, if it is one of the list.
