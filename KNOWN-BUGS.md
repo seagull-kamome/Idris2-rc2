@@ -243,6 +243,18 @@ If one of these stops reproducing, or a fix lands, remove the entry.
   copies the upstream C. Left as is; nothing in rc2 or `libs/` calls
   them (`rc2base` uses plain `send`/`recv`).
 
+- **Upstream `network`'s `sendBuf` and `recvBuf` need the same pieces on
+  both ends.** Each call reverses the bytes of every whole 4-byte word it
+  handles and leaves a shorter tail as it is. TCP does not keep message
+  boundaries, so a read can end inside a word, and the rest of the message
+  then comes out in the wrong order: 8 bytes sent at once and read as 6
+  and 2 arrive as `[1,2,3,4,8,7,6,5]`. The Chez backend has the same
+  problem. rc2 leaves it as is: without the reversal, an rc2 program could
+  no longer exchange such messages with one built by another backend. Read
+  in pieces that end at a multiple of 4 bytes or where a send ended, or use
+  calls that do not reverse bytes: `System.Posix.Socket` of `rc2base`, or
+  `sendBytes`/`recvBytes`.
+
 ## `Nat` division and remainder are slow
 
 `div` and `mod` on a `Nat` (`Integral Nat` in `Data.Nat` of the base library) subtract

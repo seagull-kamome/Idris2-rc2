@@ -42,6 +42,9 @@ static void buf_htonl(void *buf, int len) {
   }
 }
 
+// The inverse of buf_htonl, which leaves a tail shorter than a word as it is: `len`
+// has to be the number of bytes received, not the size of the buffer, so that both
+// ends agree on which bytes are the tail.
 static void buf_ntohl(void *buf, int len) {
   int *buf_i = (int *)buf;
   for (int i = 0; i < len / (int)sizeof(int); i++) {
@@ -237,8 +240,8 @@ int idrnet_recv_bytes(int sockfd, void *buf, int len, int flags) {
 
 int idrnet_recv_buf(int sockfd, void *buf, int len) {
   int recv_res = (int)recv(sockfd, buf, len, 0);
-  if (recv_res != -1) {
-    buf_ntohl(buf, len);
+  if (recv_res > 0) {
+    buf_ntohl(buf, recv_res);
   }
   return recv_res;
 }
@@ -335,7 +338,7 @@ void *idrnet_recvfrom_buf(int sockfd, void *buf, int len) {
   if (recv_res == -1) {
     free(remote_addr);
   } else if (recv_res > 0) {
-    buf_ntohl(buf, len);
+    buf_ntohl(buf, recv_res);
     ret->remote_addr = remote_addr;
   } else {
     free(remote_addr);
